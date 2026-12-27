@@ -3,6 +3,8 @@
 import type { RefObject } from "react";
 import { goalStatusTone, type Goal } from "../../api";
 import { SettingsIcon, TargetIcon } from "../icons";
+import type { ChatVoiceController } from "./useChatVoice";
+import { VolumeIcon, VolumeOffIcon } from "./voiceIcons";
 
 interface ChatHeaderProps {
   sidebarOpen: boolean;
@@ -16,6 +18,7 @@ interface ChatHeaderProps {
   sessionPendingCount: number;
   onOpenSettings: () => void;
   onNewSession: () => void;
+  voice?: ChatVoiceController;
 }
 
 export default function ChatHeader({
@@ -30,6 +33,7 @@ export default function ChatHeader({
   sessionPendingCount,
   onOpenSettings,
   onNewSession,
+  voice,
 }: ChatHeaderProps) {
   return (
     <div className="chat-panel-header">
@@ -94,6 +98,19 @@ export default function ChatHeader({
       </div>
 
       <div className="chat-panel-actions">
+        {voice ? (
+          <button
+            type="button"
+            className={`voice-header-toggle${voice.autoSpeak ? " active" : ""}`}
+            onClick={voice.toggleAutoSpeak}
+            aria-pressed={voice.autoSpeak}
+            aria-label={voice.autoSpeak ? "Disable auto-speak replies" : "Enable auto-speak replies"}
+            title={voice.autoSpeak ? "Auto-speak replies is on" : "Auto-speak replies is off"}
+          >
+            {voice.autoSpeak ? <VolumeIcon size={14} /> : <VolumeOffIcon size={14} />}
+            <span>{voice.autoSpeak ? "Voice On" : "Voice Off"}</span>
+          </button>
+        ) : null}
         <button
           type="button"
           className="ghost chat-settings-btn"

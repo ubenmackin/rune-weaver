@@ -10,7 +10,7 @@ extension IndexClosureStage {
         store: DocIndexStore,
         extractor: any DocumentTextExtracting = DocumentTextExtractor(),
         embedder: any EmbeddingsBackend? = nil,
-        makeEmbeddingsBackend: (@Sendable () -> (any EmbeddingsBackend)?)? = nil,
+        makeEmbeddingsBackend: (@Sendable () -> any EmbeddingsBackend?)? = nil,
         accessGuard: any FilesIndexAccessGuard,
         vectorPolicy: FilesVectorPolicy = FilesVectorPolicy(),
         homeDirectoryURL: URL? = nil,

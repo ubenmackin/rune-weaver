@@ -478,7 +478,7 @@ extension ServeCommand {
         hub: WSHub,
         embedder: any EmbeddingsBackend?
     ) -> ServerIndexComponents? {
-        let makeEmbeddingsBackend: @Sendable () -> (any EmbeddingsBackend)? =
+        let makeEmbeddingsBackend: @Sendable () -> any EmbeddingsBackend? =
             EmbeddingsBackendFactory.makePoolFactory(
                 memoryEmbeddingBackend: loaded.config.memory.embeddingBackend,
                 providers: allProviders

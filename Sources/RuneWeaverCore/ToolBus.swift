@@ -370,7 +370,7 @@ public actor ToolBus {
     /// Looks up a tool by name or alias.
     /// - Parameter name: Tool name.
     /// - Returns: The tool, or nil when not registered.
-    public func tool(named name: String) -> (any Tool)? {
+    public func tool(named name: String) -> any Tool? {
         let target = aliases[name] ?? name
         return tools[target]
     }

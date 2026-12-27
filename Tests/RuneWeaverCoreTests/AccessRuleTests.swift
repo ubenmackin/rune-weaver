@@ -364,7 +364,7 @@ struct AccessRuleTests {
     }
 
     @Test
-    func `an unknown envelope kind fails decoding and never matches`() throws {
+    func `an unknown envelope kind fails decoding and never matches`() {
         let unknown = #"{"kind":"futureKind","value":"a@x.com"}"#
         #expect(throws: DecodingError.self) {
             _ = try JSONDecoder().decode(AccessScope.self, from: Data(unknown.utf8))
@@ -379,7 +379,7 @@ struct AccessRuleTests {
     }
 
     @Test
-    func `a non-canonical or valueless envelope fails decoding`() throws {
+    func `a non-canonical or valueless envelope fails decoding`() {
         let wildcardHost = #"{"kind":"domain","value":{"host":"*.example.com","subdomains":false}}"#
         #expect(throws: DecodingError.self) {
             _ = try JSONDecoder().decode(AccessScope.self, from: Data(wildcardHost.utf8))

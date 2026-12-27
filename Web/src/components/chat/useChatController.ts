@@ -46,6 +46,7 @@ import { useChatActions } from "./useChatActions";
 import { useChatApprovals } from "./useChatApprovals";
 import { useChatHistoryLoader } from "./useChatHistoryLoader";
 import { useChatSession } from "./useChatSession";
+import { useChatVoice } from "./useChatVoice";
 import { useChatWebSocketHandler } from "./useChatWebSocketHandler";
 import { useParkedFlights } from "./useParkedFlights";
 
@@ -630,8 +631,17 @@ export function useChatController({
     reloadActiveHistory(sessionIDRef.current);
   }, [armTurnTimeout, clearTurnTimeout, markBackgroundRunning, reloadActiveHistory, reapExpiredFlightsAndSurface, tryAdoptReloadedTurn, sessionIDRef]);
 
+  const voiceFrameHandlerRef = useRef<((data: Parameters<typeof handleWSMessage>[0]) => boolean) | null>(null);
+  const handleWSWithVoice = useCallback(
+    (data: Parameters<typeof handleWSMessage>[0]) => {
+      if (voiceFrameHandlerRef.current?.(data)) return;
+      handleWSMessage(data);
+    },
+    [handleWSMessage],
+  );
+
   const { sendMessage, isOpen, retryConnection } = useSharedWebSocket(
-    handleWSMessage,
+    handleWSWithVoice,
     handleWSClose,
     handleWSOpen,
   );
@@ -794,7 +804,7 @@ export function useChatController({
       if (pending) {
         handleSteer();
       } else {
-        void send();
+        void send(undefined, undefined, chatSettings.autoSpeakReplies ? { speakResponse: true } : undefined);
       }
     }
   };
@@ -814,6 +824,21 @@ export function useChatController({
   const sessionShort = formatSessionShort(safeSessionTokens);
   const sessionApprovals = approvalsForSession(pendingApprovals, sessionID);
   const sessionPendingCount = sessionApprovals.length;
+
+  const voice = useChatVoice({
+    sessionIDRef,
+    pending,
+    inFlightText: inFlightTurn?.text ?? "",
+    sessionApprovals,
+    chatSettings,
+    updateChatSettings,
+    setInput,
+    sendPrompt: (overrideText, overrideSessionID, options) =>
+      send(overrideText, overrideSessionID, options),
+    cancelTurn: handleCancel,
+    sendWSMessage: (msg) => sendMessage(msg as Parameters<typeof sendMessage>[0]),
+  });
+  voiceFrameHandlerRef.current = voice.handleVoiceWSFrame;
 
   const renderedActions = renderedToolActions(
     messages,
@@ -892,5 +917,6 @@ export function useChatController({
     pendingApprovals,
     backgroundRunningIDs,
     isActive,
+    voice,
   };
 }

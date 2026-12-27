@@ -169,6 +169,11 @@ extension RuneWeaverConfig {
             "stt_provider = \(Self.tomlQuoted(voice.sttProvider))",
             "whisper_model = \(Self.tomlQuoted(voice.whisperModel))",
             "tts_provider = \(Self.tomlQuoted(voice.ttsProvider))",
+            "tts_voice = \(Self.tomlQuoted(voice.ttsVoice))",
+            "tts_speed = \(voice.ttsSpeed)",
+            "language = \(Self.tomlQuoted(voice.language))",
+            "auto_bootstrap = \(voice.autoBootstrap)",
+            "idle_unload_seconds = \(voice.idleUnloadSeconds)",
             ""
         ]
     }

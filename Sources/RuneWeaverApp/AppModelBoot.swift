@@ -65,7 +65,7 @@ extension AppModel {
 
     /// Shares one embeddings backend across memory tools and served recall. Nil keeps keyword-only
     /// behavior when vectors are disabled, matching the CLI ranking path.
-    func makeBootEmbedder(config: RuneWeaverConfig, providers: [any LLMProvider]) -> (any EmbeddingsBackend)? {
+    func makeBootEmbedder(config: RuneWeaverConfig, providers: [any LLMProvider]) -> any EmbeddingsBackend? {
         EmbeddingsBackendFactory.makeBackend(
             memoryEmbeddingBackend: config.memory.embeddingBackend,
             router: LLMRouter(providers: providers)
@@ -151,7 +151,7 @@ extension AppModel {
         let memoryEngine = makeBootMemoryEngine(config: config)
         let conversations = await loadBootConversations(config: config)
         let embedder = makeBootEmbedder(config: config, providers: providers)
-        let makeEmbeddingsBackend: @Sendable () -> (any EmbeddingsBackend)? =
+        let makeEmbeddingsBackend: @Sendable () -> any EmbeddingsBackend? =
             EmbeddingsBackendFactory.makePoolFactory(
                 memoryEmbeddingBackend: config.memory.embeddingBackend,
                 providers: providers

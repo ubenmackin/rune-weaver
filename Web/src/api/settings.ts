@@ -152,6 +152,11 @@ export interface SettingsResponse {
   voiceSTTProvider: string;
   voiceWhisperModel: string;
   voiceTTSProvider: string;
+  voiceTTSVoice?: string;
+  voiceTTSSpeed?: number;
+  voiceLanguage?: string;
+  voiceAutoBootstrap?: boolean;
+  voiceIdleUnloadSeconds?: number;
   // Unified container runtime policy under [containers]; optional for back-compat with older
   // engines that predate the section.
   containers?: ContainersConfigData;
@@ -245,6 +250,11 @@ export interface UpdateSettingsInput {
   voiceSTTProvider?: string;
   voiceWhisperModel?: string;
   voiceTTSProvider?: string;
+  voiceTTSVoice?: string;
+  voiceTTSSpeed?: number;
+  voiceLanguage?: string;
+  voiceAutoBootstrap?: boolean;
+  voiceIdleUnloadSeconds?: number;
   // Partial containers patch; an omitted patch preserves the stored
   // [containers] section.
   containers?: ContainersSettingsUpdate;

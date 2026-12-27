@@ -39,7 +39,7 @@ private struct FailingEmbeddingsBackend: EmbeddingsBackend, Sendable {
     /// Rejects every batch so callers must use keyword storage and recall.
     /// - Parameter texts: Ignored input texts.
     /// - Returns: Never returns.
-    func embed(_ _: [String]) async throws -> [[Float]] {
+    func embed(_: [String]) async throws -> [[Float]] {
         throw NSError(domain: "TestEmbeddings", code: -1, userInfo: [NSLocalizedDescriptionKey: "stub embedding failure"])
     }
 }

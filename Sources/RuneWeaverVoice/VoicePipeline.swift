@@ -37,18 +37,19 @@ public actor VoicePipeline {
     public let sttProvider: STTProvider
     /// Text-to-speech backend.
     public let ttsProvider: TTSProvider
-    /// Whisper CLI executable (resolved from `WHISPER_BINARY` or `PATH`
-    /// when nil).
-    private let whisperBinary: String?
+    /// Resolves the Whisper CLI executable; production uses trusted-directory
+    /// resolution over the process environment, never a raw configured path.
+    private let whisperBinaryResolver: @Sendable () -> String?
 
     /// Creates a voice pipeline with the configured backends.
     public init(
         sttProvider: STTProvider = .whisper,
-        ttsProvider: TTSProvider = .system
+        ttsProvider: TTSProvider = .system,
+        whisperBinaryResolver: @escaping @Sendable () -> String? = { WhisperSTTBackend.resolveWhisperCLI() }
     ) {
         self.sttProvider = sttProvider
         self.ttsProvider = ttsProvider
-        self.whisperBinary = ProcessInfo.processInfo.environment["WHISPER_BINARY"]
+        self.whisperBinaryResolver = whisperBinaryResolver
     }
 
     /// Transcribes audio to text via the local Whisper CLI.
@@ -67,7 +68,7 @@ public actor VoicePipeline {
             // atomic write would inherit the process umask and read world-readable.
             inputURL = try stageSecureBytes(Data(audio), filename: "runeweaver-stt-\(UUID().uuidString).wav")
         } catch {
-            throw VoicePipelineError.transcriptionFailed("Could not stage audio: \(error.localizedDescription)")
+            throw VoicePipelineError.transcriptionFailed("Could not stage audio.")
         }
         // Whisper writes the transcript beside the staged input; reading the
         // file verifies success rather than trusting stdout.
@@ -125,7 +126,7 @@ public actor VoicePipeline {
                 } catch {
                     outputPipe.fileHandleForReading.readabilityHandler = nil
                     errorPipe.fileHandleForReading.readabilityHandler = nil
-                    continuation.resume(throwing: VoicePipelineError.transcriptionFailed("Could not launch Whisper: \(error.localizedDescription)"))
+                    continuation.resume(throwing: VoicePipelineError.transcriptionFailed("Could not launch Whisper."))
                 }
             }
         } onCancel: {
@@ -137,23 +138,18 @@ public actor VoicePipeline {
         if Task.isCancelled {
             throw CancellationError()
         }
-        let (_, errorData) = pipeBuffers.drain()
+        _ = pipeBuffers.drain()
         guard status == 0 else {
-            let detail = String(data: errorData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "unknown error"
-            throw VoicePipelineError.transcriptionFailed("Whisper failed: \(detail)")
+            throw VoicePipelineError.transcriptionFailed("Whisper failed.")
         }
 
         // Exit 0 does not guarantee output: a missing or empty transcript file
-        // fails closed with the stderr tail rather than an empty answer.
-        let stderrTail = String(data: errorData, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // fails closed rather than returning an empty answer.
         let transcriptFile = try? String(contentsOf: transcriptURL, encoding: .utf8)
         guard let transcript = transcriptFile,
               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
-            let suffix = stderrTail.isEmpty ? "" : ": \(stderrTail)"
-            throw VoicePipelineError.transcriptionFailed("Whisper wrote no transcript\(suffix)")
+            throw VoicePipelineError.transcriptionFailed("Whisper wrote no transcript.")
         }
         return transcript.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -167,7 +163,7 @@ public actor VoicePipeline {
             // Owner-only staging keeps the prompt private at every instant.
             inputURL = try stageSecureBytes(Data(trimmed.utf8), filename: "runeweaver-tts-input-\(UUID().uuidString).txt")
         } catch {
-            throw VoicePipelineError.synthesisFailed("Could not stage TTS input: \(error.localizedDescription)")
+            throw VoicePipelineError.synthesisFailed("Could not stage TTS input.")
         }
         defer { try? FileManager.default.removeItem(at: inputURL) }
         let outputURL: URL
@@ -177,7 +173,7 @@ public actor VoicePipeline {
             // creates with the process umask.
             outputURL = try reserveSecureOutput(filename: "runeweaver-tts-\(UUID().uuidString).aiff")
         } catch {
-            throw VoicePipelineError.synthesisFailed("Could not stage TTS output: \(error.localizedDescription)")
+            throw VoicePipelineError.synthesisFailed("Could not stage TTS output.")
         }
         defer { try? FileManager.default.removeItem(at: outputURL) }
         let process = Process()
@@ -196,7 +192,7 @@ public actor VoicePipeline {
                     try process.run()
                     processBox.set(process)
                 } catch {
-                    continuation.resume(throwing: VoicePipelineError.synthesisFailed("Could not launch system TTS: \(error.localizedDescription)"))
+                    continuation.resume(throwing: VoicePipelineError.synthesisFailed("Could not launch system TTS."))
                 }
             }
         } onCancel: {
@@ -217,7 +213,7 @@ public actor VoicePipeline {
         do {
             data = try Data(contentsOf: outputURL)
         } catch {
-            throw VoicePipelineError.synthesisFailed("System TTS output unreadable at \(outputURL.path): \(error.localizedDescription)")
+            throw VoicePipelineError.synthesisFailed("System TTS output unreadable.")
         }
         guard !data.isEmpty else {
             throw VoicePipelineError.synthesisFailed("System TTS produced no audio")
@@ -299,35 +295,10 @@ public actor VoicePipeline {
         try stageSecureBytes(Data(), filename: filename)
     }
 
-    /// Locates the Whisper CLI, preferring `WHISPER_BINARY` then `PATH`.
+    /// Locates the Whisper CLI through the injected resolver.
     /// - Returns: Executable path, or nil when absent.
     private func resolveWhisperBinary() -> String? {
-        if let configured = whisperBinary, !configured.isEmpty,
-           FileManager.default.isExecutableFile(atPath: configured)
-        {
-            return configured
-        }
-        for candidate in ["whisper-cli", "whisper-cpp", "whisper", "main"] {
-            if let found = Self.executableInPATH(candidate) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// Searches `PATH` for an executable.
-    /// - Parameter name: Binary name.
-    /// - Returns: Full path, or nil when not found.
-    private static func executableInPATH(_ name: String) -> String? {
-        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/local/bin:/usr/bin:/bin")
-            .components(separatedBy: ":")
-        for directory in paths {
-            let full = (directory as NSString).appendingPathComponent(name)
-            if FileManager.default.isExecutableFile(atPath: full) {
-                return full
-            }
-        }
-        return nil
+        whisperBinaryResolver()
     }
 }
 

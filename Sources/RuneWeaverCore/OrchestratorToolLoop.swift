@@ -347,7 +347,7 @@ public enum OrchestratorToolLoop {
         result: ToolResult,
         sessionID: UUID,
         labelingEnabled: Bool = true
-    ) async -> (any Tool)? {
+    ) async -> any Tool? {
         let tool = await bus.tool(named: toolName)
         await appendLabeledResult(for: tool, result: result, to: conversations, sessionID: sessionID, labelingEnabled: labelingEnabled)
         return tool

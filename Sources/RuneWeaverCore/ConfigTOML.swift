@@ -648,6 +648,21 @@ extension RuneWeaverConfig {
         if let provider = try voice.strictString("tts_provider", field: "voice.tts_provider") {
             config.voice.ttsProvider = provider
         }
+        if let ttsVoice = try voice.strictString("tts_voice", field: "voice.tts_voice") {
+            config.voice.ttsVoice = ttsVoice
+        }
+        if let ttsSpeed = try voice.strictDouble("tts_speed", field: "voice.tts_speed") {
+            config.voice.ttsSpeed = ttsSpeed
+        }
+        if let language = try voice.strictString("language", field: "voice.language") {
+            config.voice.language = language
+        }
+        if let autoBootstrap = try voice.strictBool("auto_bootstrap", field: "voice.auto_bootstrap") {
+            config.voice.autoBootstrap = autoBootstrap
+        }
+        if let idleUnload = try voice.strictInt("idle_unload_seconds", field: "voice.idle_unload_seconds") {
+            config.voice.idleUnloadSeconds = idleUnload
+        }
     }
 
     /// Decodes the additive `[containers]` section, defaulting omitted keys.

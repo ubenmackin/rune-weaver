@@ -46,6 +46,7 @@ import {
   validateContainersFields,
   validateGoalsFields,
   validateIdeasFields,
+  validateVoiceFields,
   validatePersonaFields,
   validateProactiveFields,
   validateWorkspaceFields,
@@ -604,6 +605,17 @@ export function useSettingsSave({
       return rebuilt;
     });
 
+    const voiceValidationError = validateVoiceFields(
+      form.voiceTTSSpeed,
+      form.voiceLanguage,
+      form.voiceIdleUnloadSeconds
+    );
+    if (voiceValidationError) {
+      setError(voiceValidationError);
+      setSaving(false);
+      return;
+    }
+
     try {
       const preservedEmbeddingModel =
         form.memoryEmbeddingModel || form.settings?.memoryEmbeddingModel || "";
@@ -669,6 +681,11 @@ export function useSettingsSave({
         voiceSTTProvider: form.voiceSTTProvider,
         voiceWhisperModel: form.voiceWhisperModel,
         voiceTTSProvider: form.voiceTTSProvider,
+        voiceTTSVoice: form.voiceTTSVoice.trim(),
+        voiceTTSSpeed: Number(form.voiceTTSSpeed),
+        voiceLanguage: form.voiceLanguage.trim() || "auto",
+        voiceAutoBootstrap: form.voiceAutoBootstrap,
+        voiceIdleUnloadSeconds: Number(form.voiceIdleUnloadSeconds),
         browserSearxngURL: trimmedSearxngURL,
         browserSearchTimeoutSeconds: timeoutNum,
         browserTimeoutSeconds:

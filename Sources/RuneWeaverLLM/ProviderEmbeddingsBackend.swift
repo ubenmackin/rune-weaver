@@ -54,7 +54,7 @@ public enum EmbeddingsBackendFactory: Sendable {
     public static func makeBackend(
         memoryEmbeddingBackend: String,
         router: LLMRouter
-    ) -> (any EmbeddingsBackend)? {
+    ) -> any EmbeddingsBackend? {
         switch memoryEmbeddingBackend {
         case MemoryConfig.embeddingBackendNone:
             nil
@@ -71,7 +71,7 @@ public enum EmbeddingsBackendFactory: Sendable {
     public static func makePoolFactory(
         memoryEmbeddingBackend: String,
         providers: [any LLMProvider]
-    ) -> (@Sendable () -> (any EmbeddingsBackend)?) {
+    ) -> (@Sendable () -> any EmbeddingsBackend?) {
         {
             makeBackend(
                 memoryEmbeddingBackend: memoryEmbeddingBackend,

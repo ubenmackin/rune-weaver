@@ -28,6 +28,16 @@ struct WSHubShutdownLifecycle: LifecycleHandler {
     }
 }
 
+/// Lifecycle hook stopping active voice synthesis and any supervised voice worker on shutdown.
+struct VoiceSupervisorLifecycle: LifecycleHandler {
+    let context: ServerContext
+
+    func shutdownAsync(_: Application) async {
+        await context.voiceStreams.stopAll()
+        await context.voiceService.shutdown()
+    }
+}
+
 /// Lifecycle hook managing the background scheduler worker on application start and stop.
 struct ServerSchedulerLifecycle: LifecycleHandler {
     let worker: ServerSchedulerWorker
@@ -98,6 +108,7 @@ public func configureRuneWeaver(_ app: Application, context: ServerContext, auth
     app.http.server.configuration.port = context.config.port
     app.http.server.configuration.shutdownTimeout = .seconds(2)
     app.lifecycle.use(WSHubShutdownLifecycle(hub: context.hub))
+    app.lifecycle.use(VoiceSupervisorLifecycle(context: context))
     app.lifecycle.use(ServerSchedulerLifecycle(worker: context.schedulerWorker))
     app.lifecycle.use(SandboxCleanupLifecycle(scheduler: context.sandboxCleanup, config: context.containersConfig, approvals: context.approvals))
     app.lifecycle.use(BrowserWarmupLifecycle())
@@ -160,6 +171,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerOnboardingRoutes(app)
     registerFileRoutes(app)
     registerPushRoutes(app)
+    registerVoiceRoutes(app)
     registerWebSocketRoute(app)
     registerDashboardRoutes(app, bundle: dashboardBundle)
 }

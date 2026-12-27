@@ -15,3 +15,4 @@ export * from "./api/settings";
 export * from "./api/indexing";
 export * from "./api/tools";
 export * from "./api/push";
+export * from "./api/voice";

@@ -31,6 +31,8 @@ import {
 } from "./chatHelpers";
 import type { InFlightTurn, MessageItem } from "./chatTypes";
 import RecallChip from "./RecallChip";
+import type { ChatVoiceController } from "./useChatVoice";
+import { StopSquareIcon, VolumeIcon } from "./voiceIcons";
 
 interface ChatMessageListProps {
   messages: MessageItem[];
@@ -63,6 +65,7 @@ interface ChatMessageListProps {
     scope?: AccessScopeDTO,
   ) => void;
   onRespondQuestion: (id: string, answer?: string, cancelled?: boolean) => void;
+  voice?: ChatVoiceController;
 }
 
 export default function ChatMessageList({
@@ -91,6 +94,7 @@ export default function ChatMessageList({
   decidingApprovalIDs,
   onDecideApproval,
   onRespondQuestion,
+  voice,
 }: ChatMessageListProps) {
   const hasRunningTools =
     inFlightTurn?.toolActions.some((action) => !action.result) ?? false;
@@ -281,33 +285,61 @@ export default function ChatMessageList({
                       <div />
                     )}
                     {copyContent.length > 0 ? (
-                      <button
-                        type="button"
-                        className={`message-copy-btn${copiedMessageId === message.id ? " copied" : ""}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleCopyMessage(message.id, copyContent);
-                        }}
-                        aria-label={
-                          copiedMessageId === message.id
-                            ? "Copied message to clipboard"
-                            : "Copy message"
-                        }
-                        title={
-                          copiedMessageId === message.id
-                            ? "Copied!"
-                            : "Copy message"
-                        }
-                      >
-                        {copiedMessageId === message.id ? (
-                          <>
-                            <CheckIcon size={12} className="copy-icon-success" />
-                            <span className="copy-status-text">Copied</span>
-                          </>
-                        ) : (
-                          <CopyIcon size={12} />
-                        )}
-                      </button>
+                      <div className="voice-input-actions">
+                        {voice && message.role === "assistant" && !message.isError ? (
+                          <button
+                            type="button"
+                            className={`voice-msg-play-btn${voice.playingMessageId === message.id ? " active" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void voice.toggleMessagePlayback(message.id, copyContent);
+                            }}
+                            aria-label={
+                              voice.playingMessageId === message.id
+                                ? "Stop reading message"
+                                : "Read message aloud"
+                            }
+                            title={
+                              voice.playingMessageId === message.id
+                                ? "Stop"
+                                : "Speak aloud"
+                            }
+                          >
+                            {voice.playingMessageId === message.id ? (
+                              <StopSquareIcon size={12} />
+                            ) : (
+                              <VolumeIcon size={12} />
+                            )}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className={`message-copy-btn${copiedMessageId === message.id ? " copied" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleCopyMessage(message.id, copyContent);
+                          }}
+                          aria-label={
+                            copiedMessageId === message.id
+                              ? "Copied message to clipboard"
+                              : "Copy message"
+                          }
+                          title={
+                            copiedMessageId === message.id
+                              ? "Copied!"
+                              : "Copy message"
+                          }
+                        >
+                          {copiedMessageId === message.id ? (
+                            <>
+                              <CheckIcon size={12} className="copy-icon-success" />
+                              <span className="copy-status-text">Copied</span>
+                            </>
+                          ) : (
+                            <CopyIcon size={12} />
+                          )}
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 );

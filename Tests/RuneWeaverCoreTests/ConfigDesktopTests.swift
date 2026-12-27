@@ -98,7 +98,7 @@ struct ConfigDesktopTests {
     }
 
     @Test
-    func `Invalid max_image_dimension fails validation`() throws {
+    func `Invalid max_image_dimension fails validation`() {
         var config = RuneWeaverConfig.default
         config.desktop.maxImageDimension = 100 // below minimum 256
         #expect(throws: ConfigError.self) {
@@ -112,7 +112,7 @@ struct ConfigDesktopTests {
     }
 
     @Test
-    func `Invalid jpeg_quality fails validation`() throws {
+    func `Invalid jpeg_quality fails validation`() {
         var config = RuneWeaverConfig.default
         config.desktop.jpegQuality = 0.05 // below minimum 0.1
         #expect(throws: ConfigError.self) {

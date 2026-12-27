@@ -153,7 +153,7 @@ private struct AssessorBudgetStubTool: Tool, Sendable {
     }
 }
 
-@Suite("Assessor Budget Prewarm and Queue Two-Phase")
+@Suite("Assessor Budget Prewarm and Queue Two-Phase", .serialized)
 struct AssessorBudgetQueueTwoPhaseTests {
     @Test
     func `Assessment timeout equals 2_5 seconds`() {

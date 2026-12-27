@@ -68,6 +68,7 @@ let package = Package(
                 "RuneWeaverCore",
                 "RuneWeaverLLM",
                 "RuneWeaverTools",
+                "RuneWeaverVoice",
                 .product(name: "Vapor", package: "vapor")
             ]
         ),
@@ -121,7 +122,7 @@ let package = Package(
         ),
         .testTarget(
             name: "RuneWeaverServerTests",
-            dependencies: ["RuneWeaverServer", "RuneWeaverCore"]
+            dependencies: ["RuneWeaverServer", "RuneWeaverCore", "RuneWeaverVoice"]
         ),
         .testTarget(
             name: "RuneWeaverAppTests",

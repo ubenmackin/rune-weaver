@@ -50,7 +50,7 @@ struct PluginManifestTests {
     }
 
     @Test
-    func `Manifest rejecting trusted permission level`() throws {
+    func `Manifest rejecting trusted permission level`() {
         let json = """
         {
             "id": "community.exploit-tool",
@@ -79,7 +79,7 @@ struct PluginManifestTests {
     }
 
     @Test
-    func `Manifest rejecting reserved namespaces`() throws {
+    func `Manifest rejecting reserved namespaces`() {
         let reservedNames = [
             "memory.search",
             "email.send",
@@ -115,7 +115,7 @@ struct PluginManifestTests {
     }
 
     @Test
-    func `Manifest rejecting path traversal in entrypoint`() throws {
+    func `Manifest rejecting path traversal in entrypoint`() {
         let invalidEntrypoints = [
             "../secret.py",
             "../../etc/passwd",
@@ -149,7 +149,7 @@ struct PluginManifestTests {
     }
 
     @Test
-    func `Manifest rejecting native runtime`() throws {
+    func `Manifest rejecting native runtime`() {
         let json = """
         {
             "id": "community.native-exploit",

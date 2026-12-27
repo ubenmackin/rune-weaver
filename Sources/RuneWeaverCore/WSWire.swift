@@ -12,13 +12,35 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
     public var source: String?
     /// Whether this message is a mid-turn steering injection.
     public var steer: Bool?
+    /// Whether the server should stream synthesized voice audio chunks for this turn.
+    public var speakResponse: Bool?
 
     /// Creates a WebSocket chat message.
-    public init(text: String, sessionID: UUID? = nil, source: String? = nil, steer: Bool? = nil) {
+    public init(
+        text: String,
+        sessionID: UUID? = nil,
+        source: String? = nil,
+        steer: Bool? = nil,
+        speakResponse: Bool? = nil
+    ) {
         self.text = text
         self.sessionID = sessionID
         self.source = source
         self.steer = steer
+        self.speakResponse = speakResponse
+    }
+}
+
+/// Request to stop queued or active TTS synthesis for a session (barge-in).
+public struct WSVoiceStopMessage: Codable, Sendable, Equatable {
+    /// Always `"voice_stop"`.
+    public let type: String
+    /// Target session whose speech playback should stop.
+    public var sessionID: UUID?
+
+    public init(sessionID: UUID? = nil) {
+        self.type = "voice_stop"
+        self.sessionID = sessionID
     }
 }
 

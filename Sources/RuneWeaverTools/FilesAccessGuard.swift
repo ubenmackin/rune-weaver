@@ -411,7 +411,7 @@ extension FilesAccessGuard {
                     let liveCloudDocs = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
                     var candidates = [liveCloudDocs]
                     let primaryCloudStorage = cloudStorageDirs(home: home, fileManager: fileManager) { name in
-                        guard !name.contains("(") && !name.contains(")") else { return false }
+                        guard !name.contains("("), !name.contains(")") else { return false }
                         return name == "icloud"
                             || name == "icloud drive"
                             || name == "iclouddrive"
@@ -420,7 +420,7 @@ extension FilesAccessGuard {
                     }
                     candidates.append(contentsOf: primaryCloudStorage)
                     let fallbackCloudStorage = cloudStorageDirs(home: home, fileManager: fileManager) { name in
-                        guard !name.contains("(") && !name.contains(")") else { return false }
+                        guard !name.contains("("), !name.contains(")") else { return false }
                         return matchesCloudMount(name, base: "icloud drive")
                             || matchesCloudMount(name, base: "iclouddrive")
                     }

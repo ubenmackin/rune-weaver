@@ -273,7 +273,7 @@ public actor LLMRouter {
         // builders log each skip, so router filtering stays quiet to avoid 2x per invalid tool.
         let prefiltered = VisionSchemaFilter.validatedTools(tools, logSkips: false)
         guard !supportsVision else { return prefiltered.valid }
-        return prefiltered.valid.compactMap { tool -> (any Tool)? in
+        return prefiltered.valid.compactMap { tool -> any Tool? in
             guard tool.name == BrowserScreenshotPolicy.navigateToolName else { return tool }
             let stripped = VisionSchemaFilter.strippedNavigateSchema(tool.inputSchema)
             // Stripping only removes optional keys, but omit defensively if it broke validity.

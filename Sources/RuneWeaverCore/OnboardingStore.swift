@@ -95,7 +95,7 @@ public struct ThrowingOnboardingStore: OnboardingStoring {
     }
 
     /// Always throws so unconfigured writes fail closed.
-    public func write(_ _: OnboardingState) throws {
+    public func write(_: OnboardingState) throws {
         throw OnboardingStoreError.storeUnavailable("onboarding unavailable")
     }
 }

@@ -74,6 +74,11 @@ import {
   DEFAULT_TOOLS_AUTO_RESCAN,
   DEFAULT_TOOLS_MARKETPLACE_INDEX_URL,
   DEFAULT_TOOLS_PLUGINS_DIR,
+  DEFAULT_VOICE_AUTO_BOOTSTRAP,
+  DEFAULT_VOICE_IDLE_UNLOAD_SECONDS,
+  DEFAULT_VOICE_LANGUAGE,
+  DEFAULT_VOICE_TTS_SPEED,
+  DEFAULT_VOICE_TTS_VOICE,
 } from "./settingsAdvancedCounts";
 
 export function useSettingsFormState() {
@@ -108,6 +113,13 @@ export function useSettingsFormState() {
   const [voiceSTTProvider, setVoiceSTTProvider] = useState("");
   const [voiceWhisperModel, setVoiceWhisperModel] = useState("");
   const [voiceTTSProvider, setVoiceTTSProvider] = useState("");
+  const [voiceTTSVoice, setVoiceTTSVoice] = useState(DEFAULT_VOICE_TTS_VOICE);
+  const [voiceTTSSpeed, setVoiceTTSSpeed] = useState<number | string>(DEFAULT_VOICE_TTS_SPEED);
+  const [voiceLanguage, setVoiceLanguage] = useState(DEFAULT_VOICE_LANGUAGE);
+  const [voiceAutoBootstrap, setVoiceAutoBootstrap] = useState(DEFAULT_VOICE_AUTO_BOOTSTRAP);
+  const [voiceIdleUnloadSeconds, setVoiceIdleUnloadSeconds] = useState<number | string>(
+    DEFAULT_VOICE_IDLE_UNLOAD_SECONDS
+  );
 
   // Search state
   const [searchSearxngURL, setSearchSearxngURL] = useState(DEFAULT_SEARCH_SEARXNG_URL);
@@ -511,6 +523,23 @@ export function useSettingsFormState() {
       setVoiceSTTProvider(data.voiceSTTProvider);
       setVoiceWhisperModel(data.voiceWhisperModel);
       setVoiceTTSProvider(data.voiceTTSProvider);
+      setVoiceTTSVoice(data.voiceTTSVoice ?? DEFAULT_VOICE_TTS_VOICE);
+      setVoiceTTSSpeed(
+        typeof data.voiceTTSSpeed === "number" && Number.isFinite(data.voiceTTSSpeed)
+          ? data.voiceTTSSpeed
+          : DEFAULT_VOICE_TTS_SPEED
+      );
+      setVoiceLanguage(data.voiceLanguage ?? DEFAULT_VOICE_LANGUAGE);
+      setVoiceAutoBootstrap(
+        typeof data.voiceAutoBootstrap === "boolean"
+          ? data.voiceAutoBootstrap
+          : DEFAULT_VOICE_AUTO_BOOTSTRAP
+      );
+      setVoiceIdleUnloadSeconds(
+        typeof data.voiceIdleUnloadSeconds === "number" && Number.isFinite(data.voiceIdleUnloadSeconds)
+          ? data.voiceIdleUnloadSeconds
+          : DEFAULT_VOICE_IDLE_UNLOAD_SECONDS
+      );
 
       setSearchSearxngURL(
         data.browserSearxngURL ??
@@ -816,6 +845,16 @@ export function useSettingsFormState() {
     setVoiceWhisperModel,
     voiceTTSProvider,
     setVoiceTTSProvider,
+    voiceTTSVoice,
+    setVoiceTTSVoice,
+    voiceTTSSpeed,
+    setVoiceTTSSpeed,
+    voiceLanguage,
+    setVoiceLanguage,
+    voiceAutoBootstrap,
+    setVoiceAutoBootstrap,
+    voiceIdleUnloadSeconds,
+    setVoiceIdleUnloadSeconds,
     searchSearxngURL,
     setSearchSearxngURL,
     searchTimeoutSeconds,

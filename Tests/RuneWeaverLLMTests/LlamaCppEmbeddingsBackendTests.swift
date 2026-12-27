@@ -47,7 +47,7 @@ struct LlamaCppEmbeddingsBackendTests {
     }
 
     @Test
-    func `LlamaCppEmbeddingsBackend throws on dimension mismatch in vector`() async throws {
+    func `LlamaCppEmbeddingsBackend throws on dimension mismatch in vector`() async {
         let backend = LlamaCppEmbeddingsBackend(
             socketPath: "/tmp/mock.sock",
             customEmbedder: { texts in

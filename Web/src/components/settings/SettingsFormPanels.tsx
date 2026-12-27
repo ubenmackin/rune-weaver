@@ -229,6 +229,16 @@ export function SettingsFormPanels({
           setVoiceTTSProvider={form.setVoiceTTSProvider}
           voiceWhisperModel={form.voiceWhisperModel}
           setVoiceWhisperModel={form.setVoiceWhisperModel}
+          voiceTTSVoice={form.voiceTTSVoice}
+          setVoiceTTSVoice={form.setVoiceTTSVoice}
+          voiceTTSSpeed={form.voiceTTSSpeed}
+          setVoiceTTSSpeed={form.setVoiceTTSSpeed}
+          voiceLanguage={form.voiceLanguage}
+          setVoiceLanguage={form.setVoiceLanguage}
+          voiceAutoBootstrap={form.voiceAutoBootstrap}
+          setVoiceAutoBootstrap={form.setVoiceAutoBootstrap}
+          voiceIdleUnloadSeconds={form.voiceIdleUnloadSeconds}
+          setVoiceIdleUnloadSeconds={form.setVoiceIdleUnloadSeconds}
           validationError={save.error}
         />
       )}

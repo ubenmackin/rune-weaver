@@ -37,6 +37,8 @@ describe("chatSettings", () => {
       fileWriteDefault: "expanded",
       sendOnEnter: false,
       autoScrollOnStream: false,
+      autoSpeakReplies: true,
+      autoSendVoice: false,
     };
     saveChatSettings(custom);
 
@@ -97,6 +99,8 @@ describe("chatSettings", () => {
       fileWriteDefault: "expanded",
       sendOnEnter: false,
       autoScrollOnStream: false,
+      autoSpeakReplies: true,
+      autoSendVoice: false,
     });
     expect(loadChatSettings().thinkingDefault).toBe("expanded");
 

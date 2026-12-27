@@ -47,6 +47,11 @@ import {
   DEFAULT_TOOLS_AUTO_RESCAN,
   DEFAULT_TOOLS_MARKETPLACE_INDEX_URL,
   DEFAULT_TOOLS_PLUGINS_DIR,
+  DEFAULT_VOICE_AUTO_BOOTSTRAP,
+  DEFAULT_VOICE_IDLE_UNLOAD_SECONDS,
+  DEFAULT_VOICE_LANGUAGE,
+  DEFAULT_VOICE_TTS_SPEED,
+  DEFAULT_VOICE_TTS_VOICE,
 } from "./settingsAdvancedCounts";
 import {
   areServerAllowedHostsEqual,
@@ -260,6 +265,29 @@ export function isSettingsFormDirty(form: SettingsForm): boolean {
   if (trimmed(form.voiceWhisperModel) !== trimmed(settings.voiceWhisperModel ?? ""))
     return true;
   if (trimmed(form.voiceTTSProvider) !== trimmed(settings.voiceTTSProvider ?? ""))
+    return true;
+  if (trimmed(form.voiceTTSVoice) !== trimmed(settings.voiceTTSVoice ?? DEFAULT_VOICE_TTS_VOICE))
+    return true;
+  if (
+    Number(form.voiceTTSSpeed) !==
+    (typeof settings.voiceTTSSpeed === "number" ? settings.voiceTTSSpeed : DEFAULT_VOICE_TTS_SPEED)
+  )
+    return true;
+  if (trimmed(form.voiceLanguage) !== trimmed(settings.voiceLanguage ?? DEFAULT_VOICE_LANGUAGE))
+    return true;
+  if (
+    form.voiceAutoBootstrap !==
+    (typeof settings.voiceAutoBootstrap === "boolean"
+      ? settings.voiceAutoBootstrap
+      : DEFAULT_VOICE_AUTO_BOOTSTRAP)
+  )
+    return true;
+  if (
+    Number(form.voiceIdleUnloadSeconds) !==
+    (typeof settings.voiceIdleUnloadSeconds === "number"
+      ? settings.voiceIdleUnloadSeconds
+      : DEFAULT_VOICE_IDLE_UNLOAD_SECONDS)
+  )
     return true;
 
   const storedSearchURL =

@@ -141,9 +141,14 @@ embedding_backend = "local"
 # recall_episodic_weight = 0.25  # Weight mapping episodic rank onto the shared recall scale (0.0-1.0).
 
 [voice]
-stt_provider = "whisper"
-whisper_model = "base"
-tts_provider = "system"  # macOS say command
+stt_provider = "whisper"      # "auto", "whisper", or "apple"
+whisper_model = "base"        # tiny, base, small, medium, large-v3-turbo (+ .en)
+tts_provider = "system"       # "auto", "kokoro", or "system"
+tts_voice = ""                # empty uses active provider default
+tts_speed = 1.0               # 0.5 - 2.0
+language = "auto"             # "auto" or BCP-47 tag (e.g. "en", "en-US")
+auto_bootstrap = true         # provision local ML voice runtimes on demand
+idle_unload_seconds = 300     # 0-3600 (0 disables idle unload)
 
 [containers]
 # Unified container policy for sandboxed execution and detonation work.
