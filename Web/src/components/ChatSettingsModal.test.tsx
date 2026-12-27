@@ -221,6 +221,8 @@ describe("ChatSettingsModal", () => {
           fileWriteDefault: "expanded",
           sendOnEnter: false,
           autoScrollOnStream: false,
+          autoSpeakReplies: false,
+          autoSendVoice: true,
         }}
         onUpdateSettings={vi.fn()}
         onResetSettings={handleReset}

@@ -208,7 +208,7 @@ public enum LLMProviderFactory: Sendable {
         entryName: String,
         config: RuneWeaverCore.ProviderConfig,
         apiKey: String? = nil
-    ) -> (any LLMProvider)? {
+    ) -> any LLMProvider? {
         guard config.enabled else { return nil }
         let kindHint = (config.providerType ?? entryName).lowercased()
         switch kindHint {
@@ -261,7 +261,7 @@ public enum LLMProviderFactory: Sendable {
         named override: String?,
         from providers: [any LLMProvider],
         config: RuneWeaverCore.LLMConfig
-    ) -> (any LLMProvider)? {
+    ) -> any LLMProvider? {
         if let override, !override.isEmpty {
             let wanted = override.lowercased()
             if let match = providers.first(where: { matchesProvider($0, wanted: wanted) }) {

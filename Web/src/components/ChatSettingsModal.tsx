@@ -249,6 +249,68 @@ export const ChatSettingsModal: FC<ChatSettingsModalProps> = ({
             </label>
           </div>
         </div>
+
+        {/* Section 5: Voice */}
+        <div className="chat-settings-section">
+          <div className="chat-settings-section-header">
+            <h4>Voice</h4>
+            <p className="chat-settings-hint">
+              Control spoken replies and dictation behavior for this browser.
+            </p>
+          </div>
+
+          <div className="chat-settings-toggle-row">
+            <div className="chat-settings-toggle-label">
+              <span className="chat-settings-option-title">Auto-speak replies</span>
+              <span className="chat-settings-option-desc">
+                Stream synthesized audio automatically as assistant replies arrive.
+              </span>
+            </div>
+            <label className="tool-switch" aria-label="Toggle auto-speak replies">
+              <input
+                type="checkbox"
+                className="tool-switch-input"
+                checked={settings.autoSpeakReplies}
+                onChange={() =>
+                  onUpdateSettings({ autoSpeakReplies: !settings.autoSpeakReplies })
+                }
+                aria-label="Auto-speak assistant replies"
+              />
+              <div
+                className="tool-switch-track"
+                data-on={settings.autoSpeakReplies ? "true" : "false"}
+              >
+                <div className="tool-switch-thumb" />
+              </div>
+            </label>
+          </div>
+
+          <div className="chat-settings-toggle-row">
+            <div className="chat-settings-toggle-label">
+              <span className="chat-settings-option-title">Auto-send dictated messages</span>
+              <span className="chat-settings-option-desc">
+                Submit transcribed speech immediately instead of leaving it in the draft box.
+              </span>
+            </div>
+            <label className="tool-switch" aria-label="Toggle auto-send dictated messages">
+              <input
+                type="checkbox"
+                className="tool-switch-input"
+                checked={settings.autoSendVoice}
+                onChange={() =>
+                  onUpdateSettings({ autoSendVoice: !settings.autoSendVoice })
+                }
+                aria-label="Auto-send dictated messages"
+              />
+              <div
+                className="tool-switch-track"
+                data-on={settings.autoSendVoice ? "true" : "false"}
+              >
+                <div className="tool-switch-thumb" />
+              </div>
+            </label>
+          </div>
+        </div>
       </div>
 
       <div className="modal-footer chat-settings-footer">

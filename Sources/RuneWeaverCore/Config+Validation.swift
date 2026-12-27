@@ -413,24 +413,6 @@ extension RuneWeaverConfig {
         // out-of-range `recall_*` reaches here at the nearest bound and never throws — a stray digit.
     }
 
-    private func validateVoiceSection() throws {
-        if voice.sttProvider.isEmpty {
-            throw ConfigError.validationError(
-                field: "voice.stt_provider", message: "must not be empty"
-            )
-        }
-        if voice.whisperModel.isEmpty {
-            throw ConfigError.validationError(
-                field: "voice.whisper_model", message: "must not be empty"
-            )
-        }
-        if voice.ttsProvider.isEmpty {
-            throw ConfigError.validationError(
-                field: "voice.tts_provider", message: "must not be empty"
-            )
-        }
-    }
-
     /// Validates the `[containers]` section.
     private func validateContainersSection() throws {
         if containers.memoryMB < ContainersConfig.minMemoryMB || containers.memoryMB > ContainersConfig.maxMemoryMB {

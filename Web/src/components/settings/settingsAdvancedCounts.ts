@@ -15,8 +15,13 @@ export const DEFAULT_TOOLS_MARKETPLACE_INDEX_URL =
   "https://raw.githubusercontent.com/ubenmackin/rune-weaver-marketplace/main/index.json";
 export const DEFAULT_TOOLS_AUTO_RESCAN = true;
 
-// Default whisper model; Advanced holds this knob alone.
+// Default voice settings shared by VoiceTab reset and form hydration.
 export const DEFAULT_VOICE_WHISPER_MODEL = "base";
+export const DEFAULT_VOICE_TTS_VOICE = "";
+export const DEFAULT_VOICE_TTS_SPEED = 1.0;
+export const DEFAULT_VOICE_LANGUAGE = "auto";
+export const DEFAULT_VOICE_AUTO_BOOTSTRAP = true;
+export const DEFAULT_VOICE_IDLE_UNLOAD_SECONDS = 300;
 
 // Default per-path write posture list mirroring the Files editor boundary:
 // personal directories request approval while working directories stage.

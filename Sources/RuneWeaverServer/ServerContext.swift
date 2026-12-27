@@ -4,6 +4,7 @@ import Foundation
 import os
 import RuneWeaverCore
 import RuneWeaverTools
+import RuneWeaverVoice
 import Vapor
 
 /// Live document index pair swapped by settings saves without a restart.
@@ -273,6 +274,15 @@ public final class ServerContext: Sendable {
     public let sovereignLedger: SovereignLedger
     /// Single-row onboarding persistence backing the setup wizard.
     public let onboarding: any OnboardingStoring
+    /// Active TTS synthesis stream registry keyed by session ID for barge-in cancellation.
+    public let voiceStreams: VoiceStreamRegistry
+    /// Backing lock for the live voice service (swappable in tests without widening init).
+    private let voiceServiceBox = OSAllocatedUnfairLock(initialState: VoiceService())
+    /// Unified voice actor serving STT, TTS, fallback, and on-demand provisioning.
+    public var voiceService: VoiceService {
+        get { voiceServiceBox.withLock { $0 } }
+        set { voiceServiceBox.withLock { $0 = newValue } }
+    }
 
     /// Creates a server context.
     public init(
@@ -454,6 +464,7 @@ public final class ServerContext: Sendable {
         self.watchdog = Self.resolveWatchdog(watchdog: watchdog, approvals: approvals, steeringQueue: steeringQueue, activeTurns: activeTurns)
         self.sovereignLedger = Self.resolveLedger(sovereignLedger, dbPath: defaultDBPath, secrets: secrets)
         self.onboarding = onboarding ?? OnboardingStore(dbPath: defaultDBPath)
+        self.voiceStreams = VoiceStreamRegistry()
         wireVerifiedPulse(goalEngine: resolvedEngine)
     }
 }

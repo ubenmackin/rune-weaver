@@ -15,6 +15,7 @@ import type {
   RecallDiagnostics,
   ToolAction,
   ToolResult,
+  VoiceStatusResponse,
 } from "../api";
 import { isApprovalFrame, isRecord } from "../approvalsSession";
 import { sanitizeWarnings } from "../warnings";
@@ -226,6 +227,25 @@ export interface WSEmbeddingsStatusFrame {
   error?: string | null;
 }
 
+export interface WSVoiceAudioChunkFrame {
+  type: "voice_audio_chunk";
+  sessionID: string;
+  turnID: string;
+  sequence: number;
+  mimeType: string;
+  audioBase64: string;
+  textPreview: string;
+  isFinal: boolean;
+  provider: string;
+  usedFallback?: boolean;
+  fallbackReason?: string | null;
+}
+
+export interface WSVoiceStatusUpdatedFrame {
+  type: "voice_status_updated";
+  status: VoiceStatusResponse;
+}
+
 export interface WSApprovalLifecycleFrame {
   type:
     | "approval_decided"
@@ -274,7 +294,9 @@ export type WSIncomingFrame =
   | WSFileDiscardedFrame
   | WSLiveResolvedFrame
   | WSFileSupersededFrame
-  | WSEmbeddingsStatusFrame;
+  | WSEmbeddingsStatusFrame
+  | WSVoiceAudioChunkFrame
+  | WSVoiceStatusUpdatedFrame;
 
 export type MessageHandler = (data: WSIncomingFrame) => void;
 
@@ -411,6 +433,16 @@ function isWSIncomingFrame(value: unknown): value is WSIncomingFrame {
       );
     case "approval":
       return isApprovalFrame(value);
+    case "voice_audio_chunk":
+      return (
+        typeof value.sessionID === "string" &&
+        typeof value.turnID === "string" &&
+        typeof value.audioBase64 === "string" &&
+        toNonNegativeInt(value.sequence) !== undefined &&
+        typeof value.isFinal === "boolean"
+      );
+    case "voice_status_updated":
+      return isRecord(value.status);
     default:
       return true;
   }

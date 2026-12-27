@@ -978,6 +978,15 @@ private func finalizeServerContext(
     await LlamaEmbeddingSupervisor.shared.setStatusHandler { status, message, error in
         await hub.broadcastEmbeddingsStatus(status: status, message: message, error: error)
     }
+    if let loadedVoice = try? RuneWeaverConfig.loadDefault().voice {
+        await context.voiceService.updateConfig(loadedVoice)
+    }
+    await context.voiceService.setStatusChangeHandler { snapshot in
+        let frame = WSVoiceStatusUpdatedFrame(status: snapshot)
+        if let text = encodeWSFrame(frame) {
+            await hub.broadcast(text: text)
+        }
+    }
     // Warm fills the 60s TTL snapshot so the first dashboard poll finds slow fields cached.
     let store = context.indexStore
     Task(priority: .utility) {

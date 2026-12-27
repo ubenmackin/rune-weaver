@@ -128,7 +128,7 @@ enum CLIProviderBuilder {
         named override: String?,
         from providers: [any LLMProvider],
         config: LLMConfig
-    ) -> (any LLMProvider)? {
+    ) -> any LLMProvider? {
         LLMProviderFactory.selectProvider(named: override, from: providers, config: config)
     }
 }

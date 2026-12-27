@@ -376,7 +376,7 @@ public struct WebPushSender: Sendable {
             return PushSendResult(delivered: false, status: status, errorBody: "Subscription expired or revoked on device (HTTP \(status))")
         }
 
-        if status >= 200 && status < 300 {
+        if status >= 200, status < 300 {
             return PushSendResult(delivered: true, status: status, errorBody: nil)
         }
 

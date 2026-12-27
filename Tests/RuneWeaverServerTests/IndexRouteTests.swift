@@ -1250,7 +1250,7 @@ struct FilesEmbeddingPoolTests {
         let policy = IndexConfig(enabled: true, files: true, roots: [], effort: "custom", workers: requested)
         let expected = policy.resolvedWorkerCount()
         let source = FilesPoolIDSource()
-        let factory: @Sendable () -> (any EmbeddingsBackend)? = {
+        let factory: @Sendable () -> any EmbeddingsBackend? = {
             FilesPoolTestEmbedder(id: source.next())
         }
         let stage = IndexClosureStage.files(
@@ -1277,7 +1277,7 @@ struct FilesEmbeddingPoolTests {
         let expected = policy.resolvedWorkerCount()
         let source = FilesPoolIDSource()
         let collector = FilesPoolCollector()
-        let factory: @Sendable () -> (any EmbeddingsBackend)? = {
+        let factory: @Sendable () -> any EmbeddingsBackend? = {
             let backend: any EmbeddingsBackend = FilesPoolTestEmbedder(id: source.next())
             collector.append(backend)
             return backend
@@ -1311,7 +1311,7 @@ struct FilesEmbeddingPoolTests {
         let policy = IndexConfig(enabled: true, files: true, roots: [], effort: "custom", workers: requested)
         let expected = policy.resolvedWorkerCount()
         let source = FilesPoolIDSource()
-        let nilFactory: @Sendable () -> (any EmbeddingsBackend)? = {
+        let nilFactory: @Sendable () -> any EmbeddingsBackend? = {
             _ = source.next()
             return nil
         }

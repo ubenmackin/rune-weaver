@@ -640,7 +640,7 @@ struct GoalSettingsMergeTests {
     }
 
     @Test
-    func `Proactive merge rejects unknown mode`() throws {
+    func `Proactive merge rejects unknown mode`() {
         // An unknown mode fails with the closed-set validation error instead
         // of persisting a mode the gate could never match.
         var config = RuneWeaverConfig.default

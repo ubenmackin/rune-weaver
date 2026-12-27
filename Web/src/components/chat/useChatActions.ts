@@ -360,7 +360,11 @@ export function useChatActions({
   }, [pending, lastSteerTimestampRef, turnSessionIDRef, sessionIDRef, sessionID, cancelledRef, pendingRef, inFlightTurnRef, clearTurnTimeout, clearAllToolProgress, activeTurnStartMsRef, pendingSteerRef, pendingNormalRef, parkedFlightsRef, markBackgroundRunning, isOpen, sendMessage, setInFlightTurn, setPending, setMessages, setError]);
 
   const send = useCallback(
-    async (overrideText?: string, overrideSessionID?: string) => {
+    async (
+      overrideText?: string,
+      overrideSessionID?: string,
+      options?: { source?: string; speakResponse?: boolean },
+    ) => {
       const text = (overrideText !== undefined ? overrideText : input).trim();
       if (!text || pending) return;
       const targetSid = overrideSessionID ?? sessionID;
@@ -417,18 +421,20 @@ export function useChatActions({
       activeTurnStartMsRef.current = Date.now();
       sessionBaseRef.current = sessionTokensRef.current;
 
+      const effectiveSource = options?.source ?? "dashboard";
       if (isOpen()) {
         sendMessage({
           text,
           sessionID: targetSid,
-          source: "dashboard",
+          source: effectiveSource,
+          ...(options?.speakResponse ? { speakResponse: true } : {}),
         });
         armTurnTimeout();
         return;
       }
 
       try {
-        const response = await postChat(text, targetSid, "dashboard");
+        const response = await postChat(text, targetSid, effectiveSource);
         reconcileReconnecting();
         pendingNormalRef.current = null;
         if (cancelledRef.current) return;

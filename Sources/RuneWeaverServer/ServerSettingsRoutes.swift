@@ -149,6 +149,7 @@ private func handlePutSettings(req: Request) async throws -> Response {
         await reloadLiveBashFilesTools(body: body, config: config, context: liveContext, bashChanged: bashChanged, containersChanged: containersChanged)
         await reloadLiveFanOut(body: body, config: config, context: liveContext)
         await reloadLiveNotifications(body: body, config: config, context: liveContext)
+        await liveContext.voiceService.updateConfig(config.voice)
         try await reloadLiveIndexPolicy(body: body, config: config, context: liveContext, prebuilt: prebuiltIndexComponents)
         // Configured services seed the allowlist through the shared derivation
         // the boot supervisor uses, so both paths pre-authorize exactly the

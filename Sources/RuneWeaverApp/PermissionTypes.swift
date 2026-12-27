@@ -104,7 +104,7 @@ extension PermissionKind {
         case .reminders:
             "Lets Rune Weaver search your reminders and create tasks when you ask it to."
         case .speechRecognition:
-            "Lets Rune Weaver transcribe speech from audio recordings, voice memos, and videos during indexing."
+            "Lets Rune Weaver transcribe spoken voice input on-device as well as audio recordings, voice memos, and videos during indexing."
         case .accessibility:
             "Lets Rune Weaver move the mouse, click, and type during approved desktop tasks."
         case .screenRecording:

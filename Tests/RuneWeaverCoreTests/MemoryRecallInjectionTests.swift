@@ -24,7 +24,7 @@ private struct CancellingEmbedder: EmbeddingsBackend, Sendable {
     let dimension: Int? = 2
 
     /// Throws cancellation for every batch.
-    func embed(_ _: [String]) async throws -> [[Float]] {
+    func embed(_: [String]) async throws -> [[Float]] {
         throw CancellationError()
     }
 }

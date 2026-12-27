@@ -139,13 +139,18 @@ embedding_backend = "local"
 
 ### `[voice]`
 
-Speech-to-text and text-to-speech providers.
+Speech-to-text and text-to-speech providers. All keys are exposed in **Settings → Voice** and apply live with no restart.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `stt_provider` | string | `"whisper"` | Speech-to-text provider. |
-| `whisper_model` | string | `"base"` | Whisper model size (e.g. `tiny`, `base`, `small`). |
-| `tts_provider` | string | `"system"` | Text-to-speech provider (`"system"` uses macOS `say`). |
+| `stt_provider` | string | `"whisper"` | Speech-to-text provider (`"auto"`, `"whisper"`, or `"apple"`). Whisper falls back to Apple on-device Speech while bootstrapping or when unavailable. |
+| `whisper_model` | string | `"base"` | Whisper model size (`tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v3-turbo`). |
+| `tts_provider` | string | `"system"` | Text-to-speech provider (`"auto"`, `"kokoro"`, or `"system"`). Kokoro falls back to macOS `say` while bootstrapping or when unavailable. |
+| `tts_voice` | string | `""` | Preferred TTS voice ID (empty uses the active provider's default voice; max 128 chars). |
+| `tts_speed` | double | `1.0` | Speaking speed multiplier (`0.5`–`2.0`). |
+| `language` | string | `"auto"` | Spoken language (`"auto"` or BCP-47 tag such as `"en"` or `"en-US"`). |
+| `auto_bootstrap` | bool | `true` | Automatically provision managed local Whisper/Kokoro runtimes on first use via Rune Weaver's own Python runtime. |
+| `idle_unload_seconds` | integer | `300` | Seconds of inactivity before unloading local ML voice weights from memory (`0`–`3600`; `0` disables unloading). |
 
 ### `[containers]`
 

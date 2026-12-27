@@ -1,0 +1,279 @@
+/* Rune Weaver Dashboard — Voice controls, recording indicators, Voice Mode overlay, and runtime card. */
+
+.voice-header-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.voice-header-toggle.active {
+  border-color: var(--accent-purple);
+  background: var(--accent-purple-glow);
+  color: var(--accent-purple-light);
+}
+
+.voice-input-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.voice-icon-btn:hover:not(:disabled) {
+  border-color: var(--border-focus);
+  color: var(--text-main);
+}
+
+.voice-icon-btn.recording {
+  border-color: var(--status-red);
+  background: var(--status-red-bg);
+  color: var(--status-red);
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+
+.voice-icon-btn.voice-mode-btn {
+  border-color: var(--accent-purple);
+  background: var(--accent-purple-glow);
+  color: var(--accent-purple-light);
+}
+
+.voice-recording-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--status-red-border);
+  background: var(--status-red-bg);
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.voice-recording-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-recording-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--status-red);
+  animation: voice-pulse 1s ease-in-out infinite;
+}
+
+.voice-msg-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.voice-msg-play-btn:hover,
+.voice-msg-play-btn.active {
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--text-main);
+}
+
+.voice-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg-main);
+}
+
+.voice-overlay-panel {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 28px 24px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+}
+
+.voice-overlay-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.voice-overlay-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.voice-orb-ring {
+  width: 136px;
+  height: 136px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-color);
+  background: var(--bg-card);
+  transition: border-color 180ms ease, transform 120ms ease;
+}
+
+.voice-orb-ring.listening {
+  border-color: var(--status-green);
+}
+
+.voice-orb-ring.speaking {
+  border-color: var(--accent-purple);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-orb-ring.thinking,
+.voice-orb-ring.transcribing {
+  border-color: var(--accent-blue);
+}
+
+.voice-orb-ring.awaiting-approval {
+  border-color: var(--status-amber);
+}
+
+.voice-overlay-transcript {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  min-height: 88px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.voice-transcript-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.voice-transcript-text {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.voice-overlay-approvals {
+  width: 100%;
+}
+
+.voice-overlay-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.voice-overlay-error {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--status-red-border);
+  background: var(--status-red-bg);
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.voice-runtime-card {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voice-runtime-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.voice-runtime-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voice-speed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-speed-value {
+  min-width: 40px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@keyframes voice-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}

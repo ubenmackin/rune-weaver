@@ -39,7 +39,7 @@ public enum ServerIndexBoot {
         runs: RunLogStore,
         hub: WSHub,
         embedder: any EmbeddingsBackend?,
-        makeEmbeddingsBackend: (@Sendable () -> (any EmbeddingsBackend)?)? = nil,
+        makeEmbeddingsBackend: (@Sendable () -> any EmbeddingsBackend?)? = nil,
         notifier: any SchedulerNotifier? = nil
     ) -> ServerIndexComponents? {
         guard config.index.enabled else { return nil }

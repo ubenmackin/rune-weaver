@@ -9,6 +9,7 @@ import ChatHeader from "./chat/ChatHeader";
 import ChatMessageList from "./chat/ChatMessageList";
 import ChatInputBar from "./chat/ChatInputBar";
 import ChatStatusBar from "./chat/ChatStatusBar";
+import VoiceModeOverlay from "./chat/VoiceModeOverlay";
 import { useChatController } from "./chat/useChatController";
 
 // Public backward-compatible exports
@@ -94,9 +95,7 @@ export default function ChatView(props: ChatViewProps) {
     safeContextLimit,
     safeSessionTokens,
     activeModel,
-    pendingApprovals,
-    backgroundRunningIDs,
-    isActive,
+    pendingApprovals, backgroundRunningIDs, isActive, voice,
   } = useChatController(props);
 
   return (
@@ -131,6 +130,7 @@ export default function ChatView(props: ChatViewProps) {
           sessionPendingCount={sessionPendingCount}
           onOpenSettings={() => setChatSettingsOpen(true)}
           onNewSession={handleNewSession}
+          voice={voice}
         />
 
         {/* Reconnect notice */}
@@ -191,9 +191,8 @@ export default function ChatView(props: ChatViewProps) {
           onDecideApproval={(id, approved, duration, scope) =>
             void handleDecideApproval(id, approved, duration, scope)
           }
-          onRespondQuestion={(id, answer, cancelled) =>
-            void handleRespondQuestion(id, answer, cancelled)
-          }
+          onRespondQuestion={(id, answer, cancelled) => void handleRespondQuestion(id, answer, cancelled)}
+          voice={voice}
         />
 
         {/* Input & Status Bar Container */}
@@ -207,8 +206,9 @@ export default function ChatView(props: ChatViewProps) {
             onKeyDown={handleKeyDown}
             onCancel={() => void handleCancel()}
             onSteer={handleSteer}
-            onSend={() => void send()}
+            onSend={() => void send(undefined, undefined, chatSettings.autoSpeakReplies ? { speakResponse: true } : undefined)}
             sessionID={sessionID}
+            voice={voice}
           />
 
           <ChatStatusBar
@@ -225,6 +225,14 @@ export default function ChatView(props: ChatViewProps) {
         </div>
       </section>
 
+      <VoiceModeOverlay
+        isOpen={voice.voiceModeOpen} state={voice.voiceModeState} muted={voice.voiceModeMuted}
+        rmsLevel={voice.rmsLevel} userTranscript={voice.lastUserTranscript} assistantTranscript={voice.lastAssistantTranscript}
+        activeTTSProvider={voice.activeTTSProvider} fallbackNotice={voice.fallbackNotice} error={voice.voiceError}
+        sessionApprovals={sessionApprovals} decidingApprovalIDs={decidingApprovalIDs}
+        onToggleMute={voice.toggleVoiceModeMute} onInterrupt={voice.interruptVoicePlayback} onClose={voice.closeVoiceMode}
+        onDecideApproval={(id, approved, duration, scope) => void handleDecideApproval(id, approved, duration, scope)}
+      />
       <ChatSettingsModal
         isOpen={chatSettingsOpen}
         onClose={() => setChatSettingsOpen(false)}

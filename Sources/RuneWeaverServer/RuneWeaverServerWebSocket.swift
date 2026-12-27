@@ -325,6 +325,12 @@ func handleWebSocketText(
         await handleWebSocketCancel(message, connectionID: connectionID, context: context)
     case let .toolCancel(message):
         await handleWebSocketToolCancel(message, connectionID: connectionID, context: context)
+    case let .voiceStop(message):
+        if let sid = message.sessionID {
+            _ = await context.voiceStreams.stop(sessionID: sid)
+        } else {
+            await context.voiceStreams.stopAll()
+        }
     case let .decision(message):
         let scopeOutcome = wsDecisionScope(from: text)
         if scopeOutcome.invalid {
@@ -525,6 +531,7 @@ func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: 
         sessionID: sessionID,
         source: source,
         trimmed: trimmed,
+        speakResponse: message.speakResponse == true,
         registration: registration,
         initialEntry: initialEntry
     )
@@ -541,6 +548,7 @@ private struct WebSocketTurnParameters: Sendable {
     let sessionID: UUID
     let source: String
     let trimmed: String
+    let speakResponse: Bool
     let registration: TurnRegistration
     let initialEntry: RunLogEntry
 }
@@ -558,6 +566,12 @@ private func executeWebSocketTurn(params: WebSocketTurnParameters) async {
     let heartbeat = startHeartbeat(context: context, sessionID: sessionID)
     defer { heartbeat.cancel() }
     let auditProgress = ChatTurnAuditProgress()
+    let voiceCoordinator: VoiceTurnStreamCoordinator? = params.speakResponse
+        ? VoiceTurnStreamCoordinator(sessionID: sessionID, voiceService: context.voiceService, hub: context.hub)
+        : nil
+    if let voiceCoordinator {
+        await context.voiceStreams.register(voiceCoordinator, for: sessionID)
+    }
     await context.activeTurns.registerSnapshotProvider(sessionID: sessionID) {
         let snap = auditProgress.snapshot()
         return LiveTurnSnapshot(
@@ -577,10 +591,17 @@ private func executeWebSocketTurn(params: WebSocketTurnParameters) async {
             ),
             onEvent: { event in
                 auditProgress.record(event)
+                if let voiceCoordinator, case let .textDelta(delta) = event {
+                    await voiceCoordinator.consumeDelta(delta)
+                }
                 await broadcastWSEventFrame(event, sessionID: sessionID, context: context)
             }
         )
         guard !Task.isCancelled else {
+            if let voiceCoordinator {
+                await voiceCoordinator.cancel()
+                await context.voiceStreams.remove(for: sessionID, matching: voiceCoordinator.turnID)
+            }
             await handleWebSocketTurnCancellation(
                 context: context,
                 sessionID: sessionID,
@@ -592,7 +613,15 @@ private func executeWebSocketTurn(params: WebSocketTurnParameters) async {
             return
         }
         await finishWebSocketSuccessfulTurn(params: params, response: response, startTime: startTime)
+        if let voiceCoordinator {
+            await voiceCoordinator.finish(isParked: response.isParked, fallbackText: response.text)
+            await context.voiceStreams.remove(for: sessionID, matching: voiceCoordinator.turnID)
+        }
     } catch is CancellationError {
+        if let voiceCoordinator {
+            await voiceCoordinator.cancel()
+            await context.voiceStreams.remove(for: sessionID, matching: voiceCoordinator.turnID)
+        }
         await handleWebSocketTurnCancellation(
             context: context,
             sessionID: sessionID,
@@ -602,6 +631,10 @@ private func executeWebSocketTurn(params: WebSocketTurnParameters) async {
             audit: auditProgress.snapshot()
         )
     } catch {
+        if let voiceCoordinator {
+            await voiceCoordinator.cancel()
+            await context.voiceStreams.remove(for: sessionID, matching: voiceCoordinator.turnID)
+        }
         guard !Task.isCancelled else {
             await handleWebSocketTurnCancellation(
                 context: context,
@@ -744,6 +777,7 @@ private func startHeartbeat(context: ServerContext, sessionID: UUID) -> Task<Voi
 func handleWebSocketCancel(_ message: WSCancelMessage, connectionID: UUID, context: ServerContext) async {
     var cancelled = false
     if let sid = message.sessionID {
+        _ = await context.voiceStreams.stop(sessionID: sid)
         cancelled = await requestTurnCancellation(context: context, sessionID: sid)
     }
     let cancelledFrame = WSCancelledFrame(sessionID: message.sessionID, cancelled: cancelled)

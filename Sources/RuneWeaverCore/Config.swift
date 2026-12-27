@@ -463,30 +463,89 @@ public struct MemoryConfig: Sendable, Codable, Equatable {
     }
 }
 
-/// `[voice]` — speech-to-text and text-to-speech providers.
+/// `[voice]` — speech-to-text and text-to-speech providers and runtime knobs.
 public struct VoiceConfig: Sendable, Codable, Equatable {
-    /// STT provider (e.g. `whisper`).
+    /// Allowed `stt_provider` values.
+    public static let allowedSTTProviders = ["auto", "whisper", "apple"]
+    /// Allowed `tts_provider` values.
+    public static let allowedTTSProviders = ["auto", "kokoro", "system"]
+    /// Allowed Whisper model sizes.
+    public static let allowedWhisperModels = [
+        "tiny", "tiny.en", "base", "base.en", "small", "small.en",
+        "medium", "medium.en", "large-v3-turbo"
+    ]
+    /// Default speaking speed multiplier.
+    public static let defaultTTSSpeed: Double = 1.0
+    /// Minimum speaking speed multiplier.
+    public static let minTTSSpeed: Double = 0.5
+    /// Maximum speaking speed multiplier.
+    public static let maxTTSSpeed: Double = 2.0
+    /// Maximum voice identifier length.
+    public static let maxTTSVoiceLength = 128
+    /// Default idle unload timeout in seconds before freeing ML memory.
+    public static let defaultIdleUnloadSeconds = 300
+    /// Maximum idle unload timeout in seconds (0 disables automatic unload).
+    public static let maxIdleUnloadSeconds = 3600
+
+    /// STT provider (`auto`, `whisper`, or `apple`).
     public var sttProvider: String
-    /// Whisper model size (e.g. `base`).
+    /// Whisper model size (e.g. `base`, `small.en`, `large-v3-turbo`).
     public var whisperModel: String
-    /// TTS provider (e.g. `system` for the macOS `say` command).
+    /// TTS provider (`auto`, `kokoro`, or `system`).
     public var ttsProvider: String
+    /// Preferred TTS voice identifier (empty uses provider default).
+    public var ttsVoice: String
+    /// Speaking speed multiplier (`0.5 ... 2.0`).
+    public var ttsSpeed: Double
+    /// Spoken language (`auto` or BCP-47 tag such as `en` or `en-US`).
+    public var language: String
+    /// Automatically bootstrap local Whisper/Kokoro runtimes on first use.
+    public var autoBootstrap: Bool
+    /// Seconds of inactivity before unloading local ML voice models (`0` disables).
+    public var idleUnloadSeconds: Int
 
     /// Creates a voice config.
     public init(
         sttProvider: String = "whisper",
         whisperModel: String = "base",
-        ttsProvider: String = "system"
+        ttsProvider: String = "system",
+        ttsVoice: String = "",
+        ttsSpeed: Double = VoiceConfig.defaultTTSSpeed,
+        language: String = "auto",
+        autoBootstrap: Bool = true,
+        idleUnloadSeconds: Int = VoiceConfig.defaultIdleUnloadSeconds
     ) {
         self.sttProvider = sttProvider
         self.whisperModel = whisperModel
         self.ttsProvider = ttsProvider
+        self.ttsVoice = ttsVoice
+        self.ttsSpeed = ttsSpeed
+        self.language = language
+        self.autoBootstrap = autoBootstrap
+        self.idleUnloadSeconds = idleUnloadSeconds
     }
 
     private enum CodingKeys: String, CodingKey {
         case sttProvider
         case whisperModel
         case ttsProvider
+        case ttsVoice
+        case ttsSpeed
+        case language
+        case autoBootstrap
+        case idleUnloadSeconds
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sttProvider = try container.decodeIfPresent(String.self, forKey: .sttProvider) ?? "whisper"
+        whisperModel = try container.decodeIfPresent(String.self, forKey: .whisperModel) ?? "base"
+        ttsProvider = try container.decodeIfPresent(String.self, forKey: .ttsProvider) ?? "system"
+        ttsVoice = try container.decodeIfPresent(String.self, forKey: .ttsVoice) ?? ""
+        ttsSpeed = try container.decodeIfPresent(Double.self, forKey: .ttsSpeed) ?? Self.defaultTTSSpeed
+        language = try container.decodeIfPresent(String.self, forKey: .language) ?? "auto"
+        autoBootstrap = try container.decodeIfPresent(Bool.self, forKey: .autoBootstrap) ?? true
+        idleUnloadSeconds = try container.decodeIfPresent(Int.self, forKey: .idleUnloadSeconds) ?? Self.defaultIdleUnloadSeconds
     }
 }
 

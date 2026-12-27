@@ -198,7 +198,7 @@ public struct ProductionMessagesGateway: MessagesGateway {
 
             for row in rows {
                 let resolved = MessagesIndexer.resolveText(for: row).text ?? ""
-                if !trimmedQuery.isEmpty && trimmedQuery != "*", !resolved.localizedCaseInsensitiveContains(trimmedQuery) {
+                if !trimmedQuery.isEmpty, trimmedQuery != "*", !resolved.localizedCaseInsensitiveContains(trimmedQuery) {
                     continue
                 }
                 let sender = row.isFromMe ? "Me" : MessagesIndexer.displayName(for: row, names: names)

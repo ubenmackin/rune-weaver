@@ -7,7 +7,7 @@ import Testing
 @Suite("Context Compaction")
 struct ContextCompactionTests {
     @Test
-    func `Engine config defaults compaction threshold to 80 and validates range`() throws {
+    func `Engine config defaults compaction threshold to 80 and validates range`() {
         var config = RuneWeaverConfig()
         config.llm.providers["mlx"] = ProviderConfig()
         #expect(config.engine.compactionThresholdPercent == 80)

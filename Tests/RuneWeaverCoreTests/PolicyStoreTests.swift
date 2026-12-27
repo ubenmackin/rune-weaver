@@ -556,7 +556,7 @@ struct PolicyStoreTests {
     // MARK: - TOML Injection Guards
 
     @Test
-    func `Append allowed domain rejects quotes and control characters`() async throws {
+    func `Append allowed domain rejects quotes and control characters`() async {
         // A percent-decoded `URL.host` can carry a quote or newline; writing it
         // raw would close the array element and inject real policy content, so
         // the append must refuse before touching the file.
@@ -584,7 +584,7 @@ struct PolicyStoreTests {
     }
 
     @Test
-    func `Append blocked domain rejects quotes and control characters`() async throws {
+    func `Append blocked domain rejects quotes and control characters`() async {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("rw-policy-hostile-block-\(UUID().uuidString).toml")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -700,7 +700,7 @@ struct PolicyStoreTests {
     }
 
     @Test
-    func `Save refuses a policy whose bytes would not reparse identically`() async throws {
+    func `Save refuses a policy whose bytes would not reparse identically`() async {
         // Escaping alone cannot save a key the parser reads back as different
         // content; the storage boundary must refuse the write rather than
         // persist a document that changes meaning on the next boot.

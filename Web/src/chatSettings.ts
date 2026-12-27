@@ -18,6 +18,10 @@ export interface ChatSettings {
    * Whether to auto-scroll the message stream as new tokens and tool actions arrive.
    */
   autoScrollOnStream: boolean;
+  /** Whether assistant replies are automatically spoken aloud via local TTS. */
+  autoSpeakReplies: boolean;
+  /** Whether dictated voice transcriptions submit immediately instead of filling the draft box. */
+  autoSendVoice: boolean;
 }
 
 export const CHAT_SETTINGS_STORAGE_KEY = "rw_chat_settings";
@@ -28,6 +32,8 @@ export const DEFAULT_CHAT_SETTINGS: Readonly<ChatSettings> = Object.freeze({
   fileWriteDefault: "collapsed",
   sendOnEnter: true,
   autoScrollOnStream: true,
+  autoSpeakReplies: false,
+  autoSendVoice: true,
 });
 
 /**
@@ -55,11 +61,23 @@ export function normalizeChatSettings(raw: unknown): ChatSettings {
       ? obj.autoScrollOnStream
       : DEFAULT_CHAT_SETTINGS.autoScrollOnStream;
 
+  const autoSpeakReplies =
+    typeof obj.autoSpeakReplies === "boolean"
+      ? obj.autoSpeakReplies
+      : DEFAULT_CHAT_SETTINGS.autoSpeakReplies;
+
+  const autoSendVoice =
+    typeof obj.autoSendVoice === "boolean"
+      ? obj.autoSendVoice
+      : DEFAULT_CHAT_SETTINGS.autoSendVoice;
+
   return {
     thinkingDefault,
     fileWriteDefault,
     sendOnEnter,
     autoScrollOnStream,
+    autoSpeakReplies,
+    autoSendVoice,
   };
 }
 

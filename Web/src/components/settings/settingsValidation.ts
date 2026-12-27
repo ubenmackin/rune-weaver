@@ -430,3 +430,25 @@ export function buildFanoutPayload(
   }
   return patch;
 }
+
+// --- Voice ---
+
+export function validateVoiceFields(
+  ttsSpeed: number | string,
+  language: string,
+  idleUnloadSeconds: number | string
+): string | null {
+  const speedNum = Number(ttsSpeed);
+  if (!Number.isFinite(speedNum) || speedNum < 0.5 || speedNum > 2.0) {
+    return "Invalid voice speed: speaking speed must be between 0.5 and 2.0.";
+  }
+  const lang = language.trim();
+  if (lang !== "" && lang !== "auto" && !/^[a-zA-Z0-9-]{2,16}$/.test(lang)) {
+    return "Invalid voice language: use 'auto' or a BCP-47 tag (e.g. en, en-US, es).";
+  }
+  const idleNum = Number(idleUnloadSeconds);
+  if (!Number.isInteger(idleNum) || idleNum < 0 || idleNum > 3600) {
+    return "Invalid voice idle unload: must be an integer between 0 and 3600 seconds.";
+  }
+  return null;
+}

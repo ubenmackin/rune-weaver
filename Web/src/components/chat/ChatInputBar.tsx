@@ -3,6 +3,8 @@
 import type { ChangeEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatSettings } from "../../chatSettings";
 import EphemeralTrustChip from "../EphemeralTrustChip";
+import type { ChatVoiceController } from "./useChatVoice";
+import { MicIcon, StopSquareIcon, WaveformIcon } from "./voiceIcons";
 
 interface ChatInputBarProps {
   textareaRef: RefObject<HTMLTextAreaElement>;
@@ -15,6 +17,7 @@ interface ChatInputBarProps {
   onSteer: () => void;
   onSend: () => void | Promise<void>;
   sessionID: string;
+  voice?: ChatVoiceController;
 }
 
 export default function ChatInputBar({
@@ -28,9 +31,46 @@ export default function ChatInputBar({
   onSteer,
   onSend,
   sessionID,
+  voice,
 }: ChatInputBarProps) {
   return (
     <>
+      {voice?.isRecording ? (
+        <div className="voice-recording-banner" role="status" aria-live="polite">
+          <div className="voice-recording-indicator">
+            <span className="voice-recording-dot" />
+            <span>Listening… {voice.recordingSeconds}s</span>
+          </div>
+          <div className="voice-input-actions">
+            <button
+              type="button"
+              className="ghost"
+              onClick={voice.cancelRecording}
+              aria-label="Cancel recording"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void voice.stopRecordingAndSend()}
+              aria-label="Stop recording and transcribe"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {voice?.isTranscribing ? (
+        <div className="voice-recording-banner" role="status" aria-live="polite">
+          <span>Transcribing speech locally…</span>
+        </div>
+      ) : null}
+      {voice?.voiceError ? (
+        <div className="voice-overlay-error" role="alert">
+          {voice.voiceError}
+        </div>
+      ) : null}
       <div className="chat-input-row">
         <textarea
           ref={textareaRef}
@@ -58,6 +98,33 @@ export default function ChatInputBar({
           data-1p-ignore="true"
           data-form-type="other"
         />
+        {voice ? (
+          <div className="voice-input-actions">
+            <button
+              type="button"
+              className={`voice-icon-btn${voice.isRecording ? " recording" : ""}`}
+              onClick={() =>
+                voice.isRecording
+                  ? void voice.stopRecordingAndSend()
+                  : void voice.startRecording()
+              }
+              disabled={voice.isTranscribing}
+              aria-label={voice.isRecording ? "Stop recording" : "Dictate message"}
+              title={voice.isRecording ? "Stop and transcribe" : "Push to talk / dictate"}
+            >
+              {voice.isRecording ? <StopSquareIcon size={14} /> : <MicIcon size={16} />}
+            </button>
+            <button
+              type="button"
+              className="voice-icon-btn voice-mode-btn"
+              onClick={() => void voice.openVoiceMode()}
+              aria-label="Start Voice Mode"
+              title="Start hands-free Voice Mode"
+            >
+              <WaveformIcon size={16} />
+            </button>
+          </div>
+        ) : null}
         {pending ? (
           <>
             <button
