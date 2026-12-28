@@ -101,6 +101,16 @@ enum CLIProviderBuilder {
     /// environment first with a Keychain fallback via `SecretsManager`.
     static func buildProviders(from llm: LLMConfig) async -> [any LLMProvider] {
         let secrets = SecretsManager()
+        let keysByEntry = await resolveAPIKeys(llm: llm, secrets: secrets)
+        return LLMProviderFactory.makeProviders(from: llm, apiKeysByEntry: keysByEntry)
+    }
+
+    /// Resolves per-entry API keys: the environment first, then Keychain via `secrets`.
+    /// - Parameters:
+    ///   - llm: The `[llm]` configuration.
+    ///   - secrets: Shared secrets manager for the Keychain fallback, or nil.
+    /// - Returns: Resolved keys keyed by provider entry name.
+    static func resolveAPIKeys(llm: LLMConfig, secrets: SecretsManager?) async -> [String: String] {
         var keysByEntry: [String: String] = [:]
         for (entryName, entry) in llm.providers {
             guard let envVar = entry.apiKeyEnv, !envVar.isEmpty else { continue }
@@ -108,17 +118,27 @@ enum CLIProviderBuilder {
                 keysByEntry[entryName] = key
             } else {
                 do {
-                    if let stored = try await secrets.retrieve(key: envVar) {
+                    if let stored = try await secrets?.retrieve(key: envVar) {
                         keysByEntry[entryName] = stored
                     }
                 } catch is CancellationError {
-                    return LLMProviderFactory.makeProviders(from: llm, apiKeysByEntry: keysByEntry)
+                    return keysByEntry
                 } catch {
                     RuneWeaverLog.tools.debug("buildProviders: failed to retrieve secret for \(envVar): \(error.localizedDescription)")
                 }
             }
         }
-        return LLMProviderFactory.makeProviders(from: llm, apiKeysByEntry: keysByEntry)
+        return keysByEntry
+    }
+
+    /// Builds the boot image-generation client for the first opted-in provider.
+    /// Generation selection is boot truth; a settings save never rebuilds this client.
+    static func makeImageGenerationClient(
+        llm: LLMConfig,
+        secrets: SecretsManager?
+    ) async -> any ImageGenerating? {
+        let keysByEntry = await resolveAPIKeys(llm: llm, secrets: secrets)
+        return LLMProviderFactory.makeImageGenerationClient(from: llm, apiKeysByEntry: keysByEntry)
     }
 
     /// Selects the active provider: `--provider` override first (matched against the provider name,

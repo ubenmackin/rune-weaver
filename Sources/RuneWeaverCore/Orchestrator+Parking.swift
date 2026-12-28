@@ -385,7 +385,7 @@ extension Orchestrator {
             switch outcome {
             case let .parked(parkedResponse):
                 return Self.responseWithRecall(parkedResponse, summary: parked.recallDiagnostics)
-            case let .finished(finalText, toolActions, loopBilled, contextTokens, isBudgetExceeded, reasoning):
+            case let .finished(finalText, toolActions, loopBilled, contextTokens, isBudgetExceeded, reasoning, _):
                 return try await finishResumedTurn(
                     finalText: finalText,
                     reasoning: reasoning,

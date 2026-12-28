@@ -42,6 +42,10 @@ const ADVANCED_ERROR_TOKENS = [
   "cache_prompt",
   "supportsVision",
   "supports_vision",
+  "supportsImageGeneration",
+  "supports_image_generation",
+  "imageModel",
+  "image_model",
   "apiStyle",
   "api_style",
 ];
@@ -82,6 +86,8 @@ export function ProvidersTab({
       handleProviderFieldChange(item.id, "slotCount", undefined);
       handleProviderFieldChange(item.id, "cachePrompt", undefined);
       handleProviderFieldChange(item.id, "supportsVision", undefined);
+      handleProviderFieldChange(item.id, "supportsImageGeneration", undefined);
+      handleProviderFieldChange(item.id, "imageModel", "");
     }
   };
 
@@ -466,6 +472,78 @@ export function ProvidersTab({
                       <option value="true">Enabled (Accepts images/screenshots)</option>
                       <option value="false">Disabled (Text-only)</option>
                     </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor={`imagegen-${item.id}`}>Supports Image Generation</label>
+                    <select
+                      id={`imagegen-${item.id}`}
+                      className="input-field"
+                      value={
+                        entry.supportsImageGeneration === undefined
+                          ? ""
+                          : entry.supportsImageGeneration
+                            ? "true"
+                            : "false"
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === "") {
+                          handleProviderFieldChange(
+                            item.id,
+                            "supportsImageGeneration",
+                            undefined
+                          );
+                          return;
+                        }
+                        if (raw === "true") {
+                          handleProviderFieldChange(
+                            item.id,
+                            "supportsImageGeneration",
+                            true
+                          );
+                          return;
+                        }
+                        if (raw === "false") {
+                          handleProviderFieldChange(
+                            item.id,
+                            "supportsImageGeneration",
+                            false
+                          );
+                          return;
+                        }
+                        const label =
+                          (item.name ?? "").trim() || "(unnamed)";
+                        setError(
+                          `Invalid supportsImageGeneration for provider "${label}": supportsImageGeneration must be true, false, or empty (unset).`
+                        );
+                      }}
+                    >
+                      <option value="">Unset</option>
+                      <option value="true">Enabled (can generate images)</option>
+                      <option value="false">Disabled</option>
+                    </select>
+                    <p className="settings-field-hint">
+                      Applies at boot; restart Rune Weaver after changing.
+                    </p>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor={`image-model-${item.id}`}>Image Model (Optional)</label>
+                    <input
+                      id={`image-model-${item.id}`}
+                      type="text"
+                      className="input-field"
+                      value={entry.imageModel ?? ""}
+                      onChange={(e) =>
+                        handleProviderFieldChange(
+                          item.id,
+                          "imageModel",
+                          e.target.value
+                        )
+                      }
+                      placeholder="Image model (optional; defaults to chat model)"
+                    />
                   </div>
                 </div>
               </div>

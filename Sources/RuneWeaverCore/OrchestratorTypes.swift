@@ -41,6 +41,8 @@ public struct UserInput: Sendable, Codable, Equatable {
     public let toolLimitPolicy: ToolLimitPolicy?
     /// Turn-level tool iteration limit override (defaults to nil, resolved by orchestrator).
     public let maxToolIterations: Int?
+    /// Media references attached to this turn's user message, if any.
+    public let media: [MediaReference]?
 
     /// Coding keys matching the persisted and wire shape, with the goal tag on
     /// the shared `goalId` spelling.
@@ -55,6 +57,7 @@ public struct UserInput: Sendable, Codable, Equatable {
         case parentSessionID
         case toolLimitPolicy = "tool_limit_policy"
         case maxToolIterations = "max_tool_iterations"
+        case media
     }
 
     /// Creates user input.
@@ -68,7 +71,8 @@ public struct UserInput: Sendable, Codable, Equatable {
         title: String? = nil,
         parentSessionID: UUID? = nil,
         toolLimitPolicy: ToolLimitPolicy? = nil,
-        maxToolIterations: Int? = nil
+        maxToolIterations: Int? = nil,
+        media: [MediaReference]? = nil
     ) {
         self.text = text
         self.sessionID = sessionID
@@ -80,6 +84,7 @@ public struct UserInput: Sendable, Codable, Equatable {
         self.parentSessionID = parentSessionID
         self.toolLimitPolicy = toolLimitPolicy
         self.maxToolIterations = maxToolIterations
+        self.media = media
     }
 
     /// Decodes user input, defaulting a missing goal tag to untagged, a missing tool subset to the
@@ -97,6 +102,7 @@ public struct UserInput: Sendable, Codable, Equatable {
         self.parentSessionID = try container.decodeIfPresent(UUID.self, forKey: .parentSessionID)
         self.toolLimitPolicy = try container.decodeIfPresent(ToolLimitPolicy.self, forKey: .toolLimitPolicy)
         self.maxToolIterations = try container.decodeIfPresent(Int.self, forKey: .maxToolIterations)
+        self.media = try container.decodeIfPresent([MediaReference].self, forKey: .media)
     }
 
     /// Encodes user input, omitting absent goal, tool-subset, title, and parent
@@ -114,6 +120,7 @@ public struct UserInput: Sendable, Codable, Equatable {
         try container.encodeIfPresent(parentSessionID, forKey: .parentSessionID)
         try container.encodeIfPresent(toolLimitPolicy, forKey: .toolLimitPolicy)
         try container.encodeIfPresent(maxToolIterations, forKey: .maxToolIterations)
+        try container.encodeIfPresent(media, forKey: .media)
     }
 
     /// Filters a tool snapshot down to the input's allowed subset.
@@ -306,6 +313,8 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
     /// Content-free recall counts plus source names plus skip flag for the chip.
     /// Nil on payloads from engines predating the chip, which render no chip.
     public let recallDiagnostics: RecallSummary?
+    /// Media references stamped onto the final assistant message, if any.
+    public let media: [MediaReference]?
 
     /// Coding keys matching the JSON wire shape.
     private enum CodingKeys: String, CodingKey {
@@ -335,6 +344,8 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
         case isBudgetExceeded = "is_budget_exceeded"
         /// Content-free recall summary for the chip.
         case recallDiagnostics
+        /// Media references stamped onto the final assistant message.
+        case media
     }
 
     /// Creates a response.
@@ -351,7 +362,8 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
         warnings: [String] = [],
         completedAt: Double? = nil,
         isBudgetExceeded: Bool = false,
-        recallDiagnostics: RecallSummary? = nil
+        recallDiagnostics: RecallSummary? = nil,
+        media: [MediaReference]? = nil
     ) {
         self.text = text
         self.sessionID = sessionID
@@ -369,6 +381,7 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
         self.completedAt = completedAt
         self.isBudgetExceeded = isBudgetExceeded
         self.recallDiagnostics = recallDiagnostics
+        self.media = media
     }
 
     /// Decodes a response, defaulting missing parked flags to not parked and missing warnings to
@@ -401,6 +414,7 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
         self.completedAt = try container.decodeIfPresent(Double.self, forKey: .completedAt)
         self.isBudgetExceeded = try container.decodeIfPresent(Bool.self, forKey: .isBudgetExceeded) ?? false
         self.recallDiagnostics = try container.decodeIfPresent(RecallSummary.self, forKey: .recallDiagnostics)
+        self.media = try container.decodeIfPresent([MediaReference].self, forKey: .media)
     }
 
     /// Encodes a response.
@@ -428,6 +442,8 @@ public struct OrchestratorResponse: Sendable, Codable, Equatable {
         }
         // Omit an absent summary so older dashboards see no new key and render no chip.
         try container.encodeIfPresent(recallDiagnostics, forKey: .recallDiagnostics)
+        // Omit absent media so pre-existing payloads stay byte-identical.
+        try container.encodeIfPresent(media, forKey: .media)
     }
 }
 
@@ -652,6 +668,9 @@ struct ParkGatedCallsContext {
 /// Inputs for one bounded tool-loop run.
 struct TurnLoopRequest {
     let workingMessages: [Message]
+    /// Appended user message of this turn, so tool rounds re-materialize its
+    /// media inline while older messages stay manifest-only.
+    let currentUserMessageID: UUID?
     let tools: [any Tool]
     let recall: Message?
     /// Starter footing built once at turn start and reused verbatim every
@@ -701,9 +720,11 @@ struct TurnLoopRequest {
         bashConfig: BashConfig? = nil,
         workspaceRoot: URL? = nil,
         strictRegistry: StrictTurnRegistry? = nil,
-        recallDiagnostics: RecallSummary? = nil
+        recallDiagnostics: RecallSummary? = nil,
+        currentUserMessageID: UUID? = nil
     ) {
         self.workingMessages = workingMessages
+        self.currentUserMessageID = currentUserMessageID
         self.tools = tools
         self.recall = recall
         self.starterPack = starterPack
@@ -732,7 +753,8 @@ enum TurnLoopOutcome {
         billedTokens: Int?,
         contextTokens: Int? = nil,
         isBudgetExceeded: Bool = false,
-        reasoning: String? = nil
+        reasoning: String? = nil,
+        presentedMedia: [MediaReference] = []
     )
     case parked(OrchestratorResponse)
 }

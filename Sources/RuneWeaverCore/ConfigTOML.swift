@@ -587,6 +587,11 @@ extension RuneWeaverConfig {
             apiStyle: apiStyle,
             contextLength: node.strictInt("context_length", field: "\(prefix).context_length"),
             supportsVision: node.strictBool("supports_vision", field: "\(prefix).supports_vision"),
+            supportsImageGeneration: node.strictBool(
+                "supports_image_generation",
+                field: "\(prefix).supports_image_generation"
+            ),
+            imageModel: node.strictString("image_model", field: "\(prefix).image_model"),
             slotCount: node.strictInt("slot_count", field: "\(prefix).slot_count"),
             cachePrompt: node.strictBool("cache_prompt", field: "\(prefix).cache_prompt")
         )

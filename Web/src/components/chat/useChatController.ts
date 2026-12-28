@@ -41,6 +41,7 @@ import {
   type ChatViewProps,
   type InFlightTurn,
   type MessageItem,
+  type PendingAttachment,
 } from "./chatTypes";
 import { useChatActions } from "./useChatActions";
 import { useChatApprovals } from "./useChatApprovals";
@@ -69,6 +70,8 @@ export function useChatController({
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [inFlightTurn, setInFlightTurn] = useState<InFlightTurn | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +174,40 @@ export function useChatController({
       }
     };
   }, []);
+
+  // Local image previews are object URLs kept in a ref so each update revokes the
+  // previews that left the chip list, whichever state updater produced it.
+  const attachmentsRef = useRef<PendingAttachment[]>([]);
+  useEffect(() => {
+    const previous = attachmentsRef.current;
+    const live = new Set(
+      attachments.map((entry) => entry.previewUrl).filter(Boolean),
+    );
+    for (const entry of previous) {
+      if (entry.previewUrl && !live.has(entry.previewUrl)) {
+        URL.revokeObjectURL(entry.previewUrl);
+      }
+    }
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  // Drains the remaining previews when the controller unmounts so none leak.
+  useEffect(() => {
+    return () => {
+      for (const entry of attachmentsRef.current) {
+        if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+      }
+      attachmentsRef.current = [];
+    };
+  }, []);
+
+  // Pairs a chip-list change with its selection error in one composer callback.
+  const handleAttachmentsChange = useCallback(
+    (next: PendingAttachment[], error: string | null) => {
+      setAttachments(next);
+      setAttachmentError(error);
+    },
+    [],
+  );
 
   const handleCopyMessage = async (id: string, text: string) => {
     const success = await copyToClipboard(text);
@@ -468,6 +505,8 @@ export function useChatController({
   } = useChatActions({
     input,
     setInput,
+    attachments,
+    setAttachments,
     pending,
     setPending,
     sessionID,
@@ -905,6 +944,9 @@ export function useChatController({
     handleCancel,
     handleSteer,
     send,
+    attachments,
+    attachmentError,
+    handleAttachmentsChange,
     footerExpanded,
     setFooterExpanded,
     pct,

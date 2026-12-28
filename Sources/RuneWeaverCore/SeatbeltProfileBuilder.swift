@@ -59,6 +59,7 @@ public struct SeatbeltProfileBuilder: Sendable, Equatable {
         "~/.netrc",
         "~/.runeweaver/memory",
         "~/.runeweaver/memory/vectors",
+        "~/.runeweaver/media",
         "~/.runeweaver/browser_profiles",
         "~/.runeweaver/config.toml",
         "~/.runeweaver/policy.toml",
@@ -102,6 +103,7 @@ public struct SeatbeltProfileBuilder: Sendable, Equatable {
         #"/\.gnupg/"#,
         #"/\.runeweaver/memory/"#,
         #"/\.runeweaver/memory/vectors/"#,
+        #"/\.runeweaver/media/"#,
         #"/\.runeweaver/browser_profiles/"#,
         // The bearer-token deny is filename-level so a `token_file` relocated
         // outside the default path still refuses; the SearXNG tree covers the

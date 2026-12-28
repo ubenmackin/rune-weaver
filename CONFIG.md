@@ -84,6 +84,8 @@ Each provider entry supports the same keys. Only set what that backend needs.
 | `api_style` | string | `"chat-completions"` | Request style: `"chat-completions"` (`POST /chat/completions`, default) or `"responses"` (`POST /responses`). Use `"responses"` for the `muse-spark` family. |
 | `context_length` | integer \| unset | `unset (backend default)` | Context window in tokens override (e.g. `1000000` for 1M endpoints). Omit to use the backend default (MLX `8192`, llama.cpp `4096`, OpenAI-compatible `128000`). |
 | `supports_vision` | boolean \| unset | unset | Whether the model accepts vision input (screenshots/images). Nil uses backend defaults (`true` for cloud endpoints, `false` for local servers). |
+| `supports_image_generation` | boolean \| unset | unset | Omitted/unset means `false` for every backend; `true` opts the entry into boot-time image-generation selection for `media.generate_image`. Selection happens once at engine start, so changes take effect on the next restart. |
+| `image_model` | string \| unset | unset | Model identifier sent with image-generation requests. Omitted falls back to the entry's chat model. |
 | `slot_count` | integer \| unset | `unset (server auto-assign)` | llama.cpp-only sticky `id_slot` pool size. Must be positive when set. Match `llama-server --parallel` to opt into prefix reuse; omit so the server auto-assigns. |
 | `cache_prompt` | boolean \| unset | `unset (enabled)` | llama.cpp-only prefix-cache hint sent as `cache_prompt`. Omit to keep the always-on default; set `false` to disable. |
 

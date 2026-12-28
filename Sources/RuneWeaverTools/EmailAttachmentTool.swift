@@ -592,7 +592,8 @@ extension EmailAttachmentTool {
                 if let vision = Self.cappedVisionBase64(for: entryData) {
                     imageDataBase64 = vision
                 } else {
-                    inlineNote = "Image entry omitted from inline vision payload (invalid image or over 500KB budget); use 'saveToPath' to export it."
+                    inlineNote = "Image entry omitted from inline vision payload (invalid image or over 500KB budget); "
+                        + "use 'saveToPath' to export it, then files.read the exported path to view it."
                 }
             } else if let capped = Self.cappedExtractedText(for: entryData) {
                 extractedText = capped.text

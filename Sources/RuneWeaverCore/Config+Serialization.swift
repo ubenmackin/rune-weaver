@@ -139,6 +139,13 @@ extension RuneWeaverConfig {
             if let supportsVision = entry.supportsVision {
                 lines.append("supports_vision = \(supportsVision ? "true" : "false")")
             }
+            if let supportsImageGeneration = entry.supportsImageGeneration {
+                lines.append("supports_image_generation = \(supportsImageGeneration ? "true" : "false")")
+            }
+            if let imageModel = entry.imageModel, !imageModel.isEmpty {
+                // Image generation keys render only when set so older files round-trip without new keys.
+                lines.append("image_model = \(Self.tomlQuoted(imageModel))")
+            }
             if let slotCount = entry.slotCount {
                 lines.append("slot_count = \(slotCount)")
             }

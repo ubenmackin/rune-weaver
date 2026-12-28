@@ -1,4 +1,4 @@
-// Rune Weaver Dashboard — Component tests for ChatView turns, history drawer, and status footer.
+// Rune Weaver Dashboard — Component tests for ChatView turns, history drawer, attachments, and status footer.
 
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

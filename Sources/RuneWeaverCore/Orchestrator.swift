@@ -60,6 +60,9 @@ public actor Orchestrator {
     /// Nil means the shared live registry; an injected registry keeps
     /// hermetic turns reaping the same registry execution used.
     private var strictRegistry: StrictTurnRegistry?
+    /// Media artifact store behind chat-attachment materialization, when wired.
+    /// Nil keeps turns media-free exactly as before wiring existed.
+    private let storedMediaStore: MediaStore?
     /// Handler invoked when an approval request is filed (including parked turns).
     var approvalRequestedHandler: (@Sendable (PermissionRequest) async -> Void)?
 
@@ -80,7 +83,8 @@ public actor Orchestrator {
         permissionGate: PermissionGate? = nil,
         recallBudgets: RecallBudgets = RecallBudgets(),
         persona: PersonaConfig = PersonaConfig(),
-        strictRegistry: StrictTurnRegistry? = nil
+        strictRegistry: StrictTurnRegistry? = nil,
+        mediaStore: MediaStore? = nil
     ) {
         self.conversationManager = conversations
         self.toolRegistry = toolBus
@@ -98,6 +102,7 @@ public actor Orchestrator {
         self.recallBudgets = recallBudgets.clamped()
         self.persona = persona
         self.strictRegistry = strictRegistry
+        self.storedMediaStore = mediaStore
     }
 
     /// Updates the strict container registry reaped at terminal turn end.
@@ -203,6 +208,11 @@ public actor Orchestrator {
         strictRegistry
     }
 
+    /// Read-only media store for the turn-loop extension.
+    var mediaStore: MediaStore? {
+        storedMediaStore
+    }
+
     /// Processes one user input through the full loop.
     public func process(input: UserInput) async throws -> OrchestratorResponse {
         try await process(input: input, onEvent: nil)
@@ -215,7 +225,8 @@ public actor Orchestrator {
     ) async throws -> OrchestratorResponse {
         try Task.checkCancellation()
         let text = input.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
+        let attachedMedia = input.media ?? []
+        guard !text.isEmpty || !attachedMedia.isEmpty else {
             throw OrchestratorError.emptyInput
         }
         let sessionID = input.sessionID
@@ -242,13 +253,21 @@ public actor Orchestrator {
         var didEmitRecallDiagnostics = false
 
         do {
-            await conversations.append(Message(role: .user, content: text), to: sessionID)
-            pendingEpisodic.append((text, .user))
+            let appended = await conversations.append(
+                Message(role: .user, content: text, media: attachedMedia.isEmpty ? nil : attachedMedia),
+                to: sessionID
+            )
+            // Attachment-only turns mirror a name-only entry: episodic rows
+            // carry no bytes, and empty text alone would mirror nothing.
+            let episodicUserText = text.isEmpty
+                ? "[attachment: \(attachedMedia.map(\.fileName).joined(separator: ", "))]"
+                : text
+            pendingEpisodic.append((episodicUserText, .user))
 
-            // Turns that answer before the model loop — an explicit remember
-            // request, then a repeated pure question served from the semantic
-            // answer cache — share one resolution plus one epilogue below.
-            if let earlyResponse = try await earlyTurnResponse(
+            // Turns answering before the model loop share one resolution plus
+            // one epilogue below; attachment-only turns skip them because
+            // both early keys predicate on text.
+            if !text.isEmpty, let earlyResponse = try await earlyTurnResponse(
                 text: text,
                 source: input.source,
                 sessionID: sessionID,
@@ -262,45 +281,18 @@ public actor Orchestrator {
             let (request, turnWarnings) = try await prepareTurnLoopRequest(
                 input: input,
                 text: text,
+                currentUserMessageID: appended.id,
                 didEmitRecallDiagnostics: &didEmitRecallDiagnostics,
                 onEvent: onEvent
             )
-            let outcome = try await runTurnLoop(request, pendingEpisodic: &pendingEpisodic)
-            switch outcome {
-            case let .parked(parkedResponse):
-                return Self.responseWithRecall(parkedResponse, summary: request.recallDiagnostics)
-            case let .finished(finalText, toolActions, loopBilled, contextTokens, isBudgetExceeded, reasoning):
-                let finalNote = await storeFinalAssistantText(finalText, reasoning: reasoning, sessionID: sessionID, pendingEpisodic: &pendingEpisodic)
-                try Task.checkCancellation()
-                await flushEpisodic(pendingEpisodic, sessionID: sessionID)
-                // A finished turn that ran no tools is pure Q&A, so its answer
-                // files for the next identical question. The parked branch
-                // returned earlier, which is what keeps approvals out.
-                await storeAnswerCacheIfPure(
-                    query: text,
-                    source: input.source,
-                    finalText: finalText,
-                    executedToolCalls: toolActions.count
-                )
-                let cumulativeTokens = accumulateSessionTokens(loopBilled, for: sessionID)
-                await permissionGate?.clearTaskGrants(for: sessionID)
-                // Nil when suppressed text persisted no note so equality stays deterministic
-                // and clients fall back to receipt time instead of a wall-clock sample.
-                return OrchestratorResponse(
-                    text: finalText,
-                    sessionID: sessionID,
-                    toolActions: toolActions,
-                    totalTokens: loopBilled,
-                    modelName: llm.modelInfo.name,
-                    contextLength: llm.modelInfo.contextLength,
-                    sessionTokens: cumulativeTokens,
-                    contextTokens: contextTokens,
-                    warnings: turnWarnings,
-                    completedAt: finalNote?.createdAt.timeIntervalSince1970,
-                    isBudgetExceeded: isBudgetExceeded,
-                    recallDiagnostics: request.recallDiagnostics
-                )
-            }
+            return try await settleTurnOutcome(
+                request: request,
+                turnWarnings: turnWarnings,
+                text: text,
+                source: input.source,
+                sessionID: sessionID,
+                pendingEpisodic: &pendingEpisodic
+            )
         } catch let error as CancellationError {
             await permissionGate?.clearTaskGrants(for: sessionID)
             await handleProcessCancellation(
@@ -459,6 +451,7 @@ public actor Orchestrator {
     public func removeSession(id: UUID) async {
         await conversations.removeSession(id: id)
         forgetSession(id: id)
+        if let mediaStore { _ = await mediaStore.sweep(liveIDs: conversations.liveMediaIDs(), minimumAge: 600) }
     }
 
     /// Removes every session and drops every billed total together.
@@ -468,12 +461,14 @@ public actor Orchestrator {
         parkedNarratedApprovals.removeAll()
         parkedBatchExecutedActions.removeAll()
         parkedBatchActiveResumes.removeAll()
+        if let mediaStore { _ = await mediaStore.sweep(liveIDs: conversations.liveMediaIDs(), minimumAge: 600) }
     }
 
     /// Clears one session's history and drops its billed total together.
     public func clearSession(_ sessionID: UUID) async {
         await conversations.clear(sessionID: sessionID)
         forgetSession(id: sessionID)
+        if let mediaStore { _ = await mediaStore.sweep(liveIDs: conversations.liveMediaIDs(), minimumAge: 600) }
     }
 
     /// Drops every cached session token total.
@@ -577,6 +572,7 @@ extension Orchestrator {
     private func prepareTurnLoopRequest(
         input: UserInput,
         text: String,
+        currentUserMessageID: UUID?,
         didEmitRecallDiagnostics: inout Bool,
         onEvent: (@Sendable (OrchestratorEvent) async -> Void)?
     ) async throws -> (request: TurnLoopRequest, warnings: [String]) {
@@ -607,10 +603,17 @@ extension Orchestrator {
             thresholdPercent: compactionThresholdPercent,
             reservedTokens: reservedToolTokens
         )
-        let workingMessages = await Self.stableHistoryWithRecallAndStarter(
+        let stableMessages = await Self.stableHistoryWithRecallAndStarter(
             conversations.workingHistory(for: input.sessionID, systemPrompt: effectiveSystemPrompt),
             recall: recall,
             starterPack: starterPack
+        )
+        // Materialize only the working copy: persisted history keeps refs
+        // while this turn's user message gains payloads for the model.
+        let workingMessages = await MediaMessageMaterializer.materialize(
+            messages: stableMessages,
+            currentUserMessageID: currentUserMessageID,
+            store: mediaStore
         )
         // Degraded tools stay out of the model request but must not fail the turn:
         // surface one static warning per skipped tool name mid-turn and again
@@ -640,7 +643,8 @@ extension Orchestrator {
             bashConfig: bashSnapshot,
             workspaceRoot: workspaceSnapshot,
             strictRegistry: strictRegistry,
-            recallDiagnostics: recallSummary
+            recallDiagnostics: recallSummary,
+            currentUserMessageID: currentUserMessageID
         )
         return (request, turnWarnings)
     }
@@ -981,4 +985,67 @@ private struct TurnRecallResolution: Sendable {
     let recall: Message?
     let starterPack: Message?
     let summary: RecallSummary
+}
+
+// MARK: - Turn outcome settlement
+
+/// Holds the terminal tool-loop settlement so the actor body and `process`
+/// stay within their length budgets while turn behavior stays untouched.
+extension Orchestrator {
+    /// Runs the bounded tool loop and settles its outcome into the terminal response,
+    /// persisting final text, episodic mirrors, the answer cache, and token totals.
+    private func settleTurnOutcome(
+        request: TurnLoopRequest,
+        turnWarnings: [String],
+        text: String,
+        source: String,
+        sessionID: UUID,
+        pendingEpisodic: inout [(content: String, role: Message.Role)]
+    ) async throws -> OrchestratorResponse {
+        let outcome = try await runTurnLoop(request, pendingEpisodic: &pendingEpisodic)
+        switch outcome {
+        case let .parked(parkedResponse):
+            return Self.responseWithRecall(parkedResponse, summary: request.recallDiagnostics)
+        case let .finished(finalText, toolActions, loopBilled, contextTokens, isBudgetExceeded, reasoning, presentedMedia):
+            let finalNote = await storeFinalAssistantText(
+                finalText,
+                reasoning: reasoning,
+                media: presentedMedia,
+                sessionID: sessionID,
+                pendingEpisodic: &pendingEpisodic
+            )
+            try Task.checkCancellation()
+            await flushEpisodic(pendingEpisodic, sessionID: sessionID)
+            // A finished turn that ran no tools is pure Q&A, so its answer
+            // files for the next identical question; attachment-only turns
+            // key on no text and never file, and parked approvals stay out.
+            if !text.isEmpty {
+                await storeAnswerCacheIfPure(
+                    query: text,
+                    source: source,
+                    finalText: finalText,
+                    executedToolCalls: toolActions.count
+                )
+            }
+            let cumulativeTokens = accumulateSessionTokens(loopBilled, for: sessionID)
+            await permissionGate?.clearTaskGrants(for: sessionID)
+            // Nil when suppressed text persisted no note so equality stays deterministic
+            // and clients fall back to receipt time instead of a wall-clock sample.
+            return OrchestratorResponse(
+                text: finalText,
+                sessionID: sessionID,
+                toolActions: toolActions,
+                totalTokens: loopBilled,
+                modelName: llm.modelInfo.name,
+                contextLength: llm.modelInfo.contextLength,
+                sessionTokens: cumulativeTokens,
+                contextTokens: contextTokens,
+                warnings: turnWarnings,
+                completedAt: finalNote?.createdAt.timeIntervalSince1970,
+                isBudgetExceeded: isBudgetExceeded,
+                recallDiagnostics: request.recallDiagnostics,
+                media: presentedMedia.isEmpty ? nil : presentedMedia
+            )
+        }
+    }
 }

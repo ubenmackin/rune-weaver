@@ -1,10 +1,20 @@
-// Rune Weaver Dashboard — Chat prompt input bar with send, steer, cancel controls and ephemeral trust chip.
+// Rune Weaver Dashboard — Chat prompt input bar with send, steer, cancel, attachments, and ephemeral trust chip.
 
 import type { ChangeEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatSettings } from "../../chatSettings";
 import EphemeralTrustChip from "../EphemeralTrustChip";
+import {
+  attachmentKindForFileName,
+  attachmentKindLabel,
+  formatBytes,
+  validateAttachmentSelection,
+} from "./chatHelpers";
+import type { PendingAttachment } from "./chatTypes";
 import type { ChatVoiceController } from "./useChatVoice";
 import { MicIcon, StopSquareIcon, WaveformIcon } from "./voiceIcons";
+
+const ATTACHMENT_ACCEPT =
+  ".png,.jpg,.jpeg,.webp,.gif,.heic,.heif,.pdf,.txt,.md,.markdown,.csv,.json,.log,.html,.rtf,.swift,.ts,.tsx,.js,.jsx,.py,.go,.rs,.css,.xml,.yaml,.yml,.toml,.sh,.sql";
 
 interface ChatInputBarProps {
   textareaRef: RefObject<HTMLTextAreaElement>;
@@ -18,6 +28,12 @@ interface ChatInputBarProps {
   onSend: () => void | Promise<void>;
   sessionID: string;
   voice?: ChatVoiceController;
+  attachments?: PendingAttachment[];
+  onAttachmentsChange?: (
+    next: PendingAttachment[],
+    error: string | null,
+  ) => void;
+  attachmentError?: string | null;
 }
 
 export default function ChatInputBar({
@@ -32,7 +48,42 @@ export default function ChatInputBar({
   onSend,
   sessionID,
   voice,
+  attachments = [],
+  onAttachmentsChange,
+  attachmentError = null,
 }: ChatInputBarProps) {
+  const revokePreview = (entry: PendingAttachment) => {
+    if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+  };
+
+  const handleAttachmentPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.target.files ?? []);
+    // Reset the input so picking the same file again still fires change.
+    event.target.value = "";
+    if (picked.length === 0 || !onAttachmentsChange) return;
+    const { accepted, error } = validateAttachmentSelection(attachments, picked);
+    const next: PendingAttachment[] = accepted.map((entry) => {
+      const kind = attachmentKindForFileName(entry.file.name);
+      return {
+        ...entry,
+        previewUrl:
+          kind === "image" && typeof URL.createObjectURL === "function"
+            ? URL.createObjectURL(entry.file)
+            : null,
+      };
+    });
+    // Rejected files never enter the chip list; the error string rides along.
+    onAttachmentsChange([...attachments, ...next], error);
+  };
+
+  const removeAttachment = (target: PendingAttachment) => {
+    revokePreview(target);
+    onAttachmentsChange?.(
+      attachments.filter((entry) => entry !== target),
+      null,
+    );
+  };
+
   return (
     <>
       {voice?.isRecording ? (
@@ -71,6 +122,45 @@ export default function ChatInputBar({
           {voice.voiceError}
         </div>
       ) : null}
+      {attachments.length > 0 ? (
+        <ul className="chat-attach-chips" aria-label="Attachments">
+          {attachments.map((entry) => {
+            const kind = attachmentKindForFileName(entry.file.name);
+            return (
+              <li className="chat-attach-chip" key={`${entry.file.name}-${entry.file.size}`}>
+                {entry.previewUrl ? (
+                  <img
+                    className="chat-attach-thumb"
+                    src={entry.previewUrl}
+                    alt={entry.file.name}
+                    width={40}
+                    height={40}
+                  />
+                ) : (
+                  <span className="chat-attach-kind">{attachmentKindLabel(kind)}</span>
+                )}
+                <span className="chat-attach-name" title={entry.file.name}>
+                  {entry.file.name}
+                </span>
+                <span className="chat-attach-size">{formatBytes(entry.file.size)}</span>
+                <button
+                  type="button"
+                  className="chat-attach-remove"
+                  onClick={() => removeAttachment(entry)}
+                  aria-label={`Remove ${entry.file.name}`}
+                >
+                  ×
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {attachmentError ? (
+        <div role="alert" className="chat-attach-error">
+          {attachmentError}
+        </div>
+      ) : null}
       <div className="chat-input-row">
         <textarea
           ref={textareaRef}
@@ -98,6 +188,18 @@ export default function ChatInputBar({
           data-1p-ignore="true"
           data-form-type="other"
         />
+        <label className="chat-attach-btn" title="Attach files">
+          <input
+            type="file"
+            className="chat-attach-input"
+            multiple
+            accept={ATTACHMENT_ACCEPT}
+            aria-label="Attach files"
+            disabled={pending}
+            onChange={handleAttachmentPick}
+          />
+          <span aria-hidden="true">+</span>
+        </label>
         {voice ? (
           <div className="voice-input-actions">
             <button
@@ -151,7 +253,7 @@ export default function ChatInputBar({
             type="button"
             className="primary chat-send-btn"
             onClick={() => void onSend()}
-            disabled={input.trim().length === 0}
+            disabled={input.trim().length === 0 && attachments.length === 0}
           >
             Send
           </button>

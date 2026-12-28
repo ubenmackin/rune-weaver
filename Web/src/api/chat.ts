@@ -184,6 +184,23 @@ export function textContainsPlaceholderForCall(
   return false;
 }
 
+export interface MediaReferenceDTO {
+  id: string;
+  kind: "image" | "pdf" | "textFile";
+  fileName: string;
+  mimeType: string;
+  byteCount: number;
+  source: string;
+}
+
+export interface MediaUploadResponse {
+  mediaID: string;
+  kind: string;
+  fileName: string;
+  mimeType: string;
+  byteCount: number;
+}
+
 export interface ChatMessage {
   id?: string;
   role: "system" | "user" | "assistant" | "tool";
@@ -191,6 +208,8 @@ export interface ChatMessage {
   reasoning?: string | null;
   toolCallID?: string | null;
   isError?: boolean | null;
+  // Stored media references for this message; absent on text-only messages.
+  media?: MediaReferenceDTO[] | null;
   // Creation time in either wire shape the engine emits: ISO-8601 strings from the Vapor API versus
   // Unix seconds as JSON numbers from SQLite persistence.
   createdAt?: string | number;
@@ -288,11 +307,46 @@ export function postChat(
   text: string,
   sessionID?: string,
   source = "dashboard",
+  mediaIDs?: string[],
 ): Promise<OrchestratorResponse> {
   return fetchJson<OrchestratorResponse>("/chat", {
     method: "POST",
-    body: JSON.stringify({ text, sessionID, source }),
+    body: JSON.stringify({
+      text,
+      sessionID,
+      source,
+      ...(mediaIDs && mediaIDs.length > 0 ? { mediaIDs } : {}),
+    }),
   }).then((response) => validateTurnResponse(response, "Invalid chat response"));
+}
+
+// Uploads one attachment for later turn attachment: the engine validates the bytes
+// by content and returns the stored reference shape used on chat frames.
+export function uploadMedia(
+  fileName: string,
+  dataBase64: string,
+): Promise<MediaUploadResponse> {
+  return fetchJson<MediaUploadResponse>("/media/uploads", {
+    method: "POST",
+    body: JSON.stringify({ fileName, dataBase64 }),
+  });
+}
+
+const MEDIA_BASE64_CHUNK_BYTES = 32 * 1024;
+
+// Base64 encoding over raw bytes without spreading them into one argument list,
+// which would overflow the call stack for multi-megabyte attachments.
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.byteLength; offset += MEDIA_BASE64_CHUNK_BYTES) {
+    const slice = bytes.subarray(offset, offset + MEDIA_BASE64_CHUNK_BYTES);
+    let chunk = "";
+    for (let index = 0; index < slice.length; index += 1) {
+      chunk += String.fromCharCode(slice[index]);
+    }
+    binary += chunk;
+  }
+  return btoa(binary);
 }
 
 export function cancelChat(sessionID: string): Promise<CancelChatResponse> {

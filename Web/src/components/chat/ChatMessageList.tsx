@@ -1,6 +1,10 @@
-// Rune Weaver Dashboard — Chat message stream, in-flight turns, tools, inline approvals, and liveness indicator.
+// Rune Weaver Dashboard — Chat message stream, in-flight turns, tools, inline media, approvals, and liveness indicator.
 
-import type { RefObject, TouchEvent, WheelEvent } from "react";
+import {
+  type RefObject,
+  type TouchEvent,
+  type WheelEvent,
+} from "react";
 import {
   isRecallDiagnosticsVisible,
   parseRecallDiagnostics,
@@ -24,15 +28,12 @@ import MarkdownText from "../MarkdownText";
 import ThoughtContainer from "../ThoughtContainer";
 import ToolActionRow from "../ToolActionRow";
 import { isWriteReviewOwner } from "../writeReviewOwnership";
-import {
-  extractTurnErrorText,
-  formatCompletionRelative,
-  getMessageCopyContent,
-} from "./chatHelpers";
+import { extractTurnErrorText } from "./chatHelpers";
 import type { InFlightTurn, MessageItem } from "./chatTypes";
 import RecallChip from "./RecallChip";
 import type { ChatVoiceController } from "./useChatVoice";
-import { StopSquareIcon, VolumeIcon } from "./voiceIcons";
+import MessageBubbleFooter from "./MessageBubbleFooter";
+import MessageMedia from "./MessageMedia";
 
 interface ChatMessageListProps {
   messages: MessageItem[];
@@ -136,7 +137,8 @@ export default function ChatMessageList({
             message.role === "assistant" ? (message.toolActions ?? []) : [];
           const hasTools = actions.length > 0;
           const hasText = Boolean(message.text && message.text.trim().length > 0);
-          if (!hasText && !hasTools && !message.isError) return null;
+          const hasMedia = (message.media?.length ?? 0) > 0;
+          if (!hasText && !hasTools && !hasMedia && !message.isError) return null;
           const isPersistedErrorText = (text: string) =>
             text.trim().startsWith("Error:") ||
             text.trim().startsWith("Chat request failed");
@@ -244,6 +246,12 @@ export default function ChatMessageList({
                     </div>
                   ) : null}
 
+                  {message.role === "user" &&
+                  message.media &&
+                  message.media.length > 0 ? (
+                    <MessageMedia media={message.media} />
+                  ) : null}
+
                   {hasText && (!message.isError || !isSuppressedErrorText(message.text)) ? (
                     <div className="message-text">
                       {message.role === "assistant" ? (
@@ -256,6 +264,12 @@ export default function ChatMessageList({
                 </>
               )}
 
+              {message.role === "assistant" &&
+              message.media &&
+              message.media.length > 0 ? (
+                <MessageMedia media={message.media} />
+              ) : null}
+
               {/* Turn error callout */}
               {message.isError ? (
                 <div className="chat-turn-error-card" role="alert">
@@ -266,84 +280,7 @@ export default function ChatMessageList({
                 </div>
               ) : null}
 
-              {(() => {
-                const copyContent = getMessageCopyContent(message);
-                const hasFooter =
-                  (message.role === "assistant" && message.completedAt != null) ||
-                  copyContent.length > 0;
-                if (!hasFooter) return null;
-                return (
-                  <div className="message-bubble-footer">
-                    {message.role === "assistant" && message.completedAt != null ? (
-                      <div
-                        className="message-completed-footer muted text-xs"
-                        title={new Date(message.completedAt).toLocaleString()}
-                      >
-                        {formatCompletionRelative(message.completedAt)}
-                      </div>
-                    ) : (
-                      <div />
-                    )}
-                    {copyContent.length > 0 ? (
-                      <div className="voice-input-actions">
-                        {voice && message.role === "assistant" && !message.isError ? (
-                          <button
-                            type="button"
-                            className={`voice-msg-play-btn${voice.playingMessageId === message.id ? " active" : ""}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void voice.toggleMessagePlayback(message.id, copyContent);
-                            }}
-                            aria-label={
-                              voice.playingMessageId === message.id
-                                ? "Stop reading message"
-                                : "Read message aloud"
-                            }
-                            title={
-                              voice.playingMessageId === message.id
-                                ? "Stop"
-                                : "Speak aloud"
-                            }
-                          >
-                            {voice.playingMessageId === message.id ? (
-                              <StopSquareIcon size={12} />
-                            ) : (
-                              <VolumeIcon size={12} />
-                            )}
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className={`message-copy-btn${copiedMessageId === message.id ? " copied" : ""}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleCopyMessage(message.id, copyContent);
-                          }}
-                          aria-label={
-                            copiedMessageId === message.id
-                              ? "Copied message to clipboard"
-                              : "Copy message"
-                          }
-                          title={
-                            copiedMessageId === message.id
-                              ? "Copied!"
-                              : "Copy message"
-                          }
-                        >
-                          {copiedMessageId === message.id ? (
-                            <>
-                              <CheckIcon size={12} className="copy-icon-success" />
-                              <span className="copy-status-text">Copied</span>
-                            </>
-                          ) : (
-                            <CopyIcon size={12} />
-                          )}
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })()}
+              <MessageBubbleFooter message={message} copiedMessageId={copiedMessageId} handleCopyMessage={handleCopyMessage} voice={voice} />
             </div>
           );
         })}

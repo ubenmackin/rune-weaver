@@ -100,14 +100,9 @@ export function useSettingsFormState() {
   const [memoryEpisodesDBPath, setMemoryEpisodesDBPath] = useState("");
   const [memoryEmbeddingModel, setMemoryEmbeddingModel] = useState("");
   const [memoryEmbeddingBackend, setMemoryEmbeddingBackend] = useState("local");
-  const [memoryRecallAutoLimit, setMemoryRecallAutoLimit] = useState<
-    number | string
-  >(DEFAULT_MEMORY_RECALL_AUTO_LIMIT);
-  const [memoryRecallDocPoolMultiplier, setMemoryRecallDocPoolMultiplier] =
-    useState<number | string>(DEFAULT_MEMORY_RECALL_DOC_POOL_MULTIPLIER);
-  const [memoryRecallEpisodicWeight, setMemoryRecallEpisodicWeight] = useState<
-    number | string
-  >(DEFAULT_MEMORY_RECALL_EPISODIC_WEIGHT);
+  const [memoryRecallAutoLimit, setMemoryRecallAutoLimit] = useState<number | string>(DEFAULT_MEMORY_RECALL_AUTO_LIMIT);
+  const [memoryRecallDocPoolMultiplier, setMemoryRecallDocPoolMultiplier] = useState<number | string>(DEFAULT_MEMORY_RECALL_DOC_POOL_MULTIPLIER);
+  const [memoryRecallEpisodicWeight, setMemoryRecallEpisodicWeight] = useState<number | string>(DEFAULT_MEMORY_RECALL_EPISODIC_WEIGHT);
 
   // Voice state
   const [voiceSTTProvider, setVoiceSTTProvider] = useState("");
@@ -491,6 +486,8 @@ export function useSettingsFormState() {
             slotCount: cfg.slotCount,
             cachePrompt: cfg.cachePrompt,
             supportsVision: cfg.supportsVision,
+            supportsImageGeneration: cfg.supportsImageGeneration,
+            imageModel: cfg.imageModel ?? "",
           },
         }));
       setProvidersList(pList);
@@ -659,6 +656,8 @@ export function useSettingsFormState() {
           slotCount: undefined,
           cachePrompt: undefined,
           supportsVision: undefined,
+          supportsImageGeneration: undefined,
+          imageModel: "",
         },
       },
     ]);
@@ -696,21 +695,22 @@ export function useSettingsFormState() {
     val: string | boolean | number | undefined,
     onError?: (msg: string) => void
   ) => {
-    let visionNext: boolean | undefined = undefined;
-    const isVisionField = field === "supportsVision";
-    if (isVisionField) {
+    const providerLabel =
+      (providersList.find((item) => item.id === id)?.name ?? "").trim() ||
+      "(unnamed)";
+    let triStateNext: boolean | undefined = undefined;
+    const isTriStateField =
+      field === "supportsVision" || field === "supportsImageGeneration";
+    if (isTriStateField) {
       if (val === "" || val === undefined) {
-        visionNext = undefined;
+        triStateNext = undefined;
       } else if (val === true || val === "true") {
-        visionNext = true;
+        triStateNext = true;
       } else if (val === false || val === "false") {
-        visionNext = false;
+        triStateNext = false;
       } else {
-        const label =
-          (providersList.find((item) => item.id === id)?.name ?? "").trim() ||
-          "(unnamed)";
         onError?.(
-          `Invalid supportsVision for provider "${label}": supportsVision must be true, false, or empty (unset).`
+          `Invalid ${field} for provider "${providerLabel}": ${field} must be true, false, or empty (unset).`
         );
         return;
       }
@@ -745,7 +745,13 @@ export function useSettingsFormState() {
             updated.cachePrompt = next;
           }
           if (field === "supportsVision") {
-            updated.supportsVision = visionNext;
+            updated.supportsVision = triStateNext;
+          }
+          if (field === "supportsImageGeneration") {
+            updated.supportsImageGeneration = triStateNext;
+          }
+          if (field === "imageModel") {
+            updated.imageModel = (val as string | undefined) ?? "";
           }
           return { ...item, config: updated };
         }

@@ -31,6 +31,17 @@ enum SessionStoreIO {
         #endif
     }
 
+    /// Reads persisted media identifiers without hydrating sessions.
+    /// - Parameter dbPath: SQLite path (or JSON sidecar anchor).
+    /// - Returns: Referenced media identifiers, empty when the store is missing.
+    static func readMediaIDs(dbPath: String) throws -> Set<UUID> {
+        #if canImport(SQLite3)
+            try SQLiteSessionStore.readMediaIDs(dbPath: dbPath)
+        #else
+            try JSONSessionStore.readMediaIDs(dbPath: dbPath)
+        #endif
+    }
+
     /// Reads a single session from the store.
     static func readSingle(sessionID: UUID, dbPath: String) throws -> ConversationSession? {
         #if canImport(SQLite3)
@@ -100,8 +111,30 @@ enum SessionStoreIO {
                 """,
                 failure: ConversationManagerError.persistenceFailed
             )
+            try migrateMediaColumnIfNeeded(handle: handle)
             try SQLiteHelpers.exec(handle: handle, sql: "PRAGMA foreign_keys = ON;", failure: ConversationManagerError.persistenceFailed)
             return handle
+        }
+
+        /// Adds `media_json` to databases created before message media persisted.
+        /// The pragma probe keeps the migration idempotent across repeated opens.
+        private static func migrateMediaColumnIfNeeded(handle: OpaquePointer?) throws {
+            var names: Set<String> = []
+            var statement: OpaquePointer?
+            if sqlite3_prepare_v2(handle, "PRAGMA table_info(messages);", -1, &statement, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(statement) }
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    if let name = SQLiteHelpers.columnText(statement, index: 1) {
+                        names.insert(name.lowercased())
+                    }
+                }
+            }
+            guard !names.contains("media_json") else { return }
+            try SQLiteHelpers.exec(
+                handle: handle,
+                sql: "ALTER TABLE messages ADD COLUMN media_json TEXT;",
+                failure: ConversationManagerError.persistenceFailed
+            )
         }
 
         /// Executes a multi-statement SQL string.
@@ -181,8 +214,8 @@ enum SessionStoreIO {
 
         /// Inserts one message row.
         private static func insertMessage(_ message: Message, sessionID: UUID, handle: OpaquePointer?) throws {
-            let messageSQL = "INSERT INTO messages(id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code) "
-                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
+            let messageSQL = "INSERT INTO messages(id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code, "
+                + "media_json) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
             var messageStatement: OpaquePointer?
             guard sqlite3_prepare_v2(handle, messageSQL, -1, &messageStatement, nil) == SQLITE_OK else {
                 let code = sqlite3_errcode(handle)
@@ -207,6 +240,18 @@ enum SessionStoreIO {
             } else {
                 sqlite3_bind_null(messageStatement, 10)
             }
+            // Media persists as JSON references only; nil or empty binds NULL
+            // so rows predating the column read back identically.
+            var mediaJSON: String?
+            if let media = message.media, !media.isEmpty {
+                do {
+                    let data = try JSONEncoder().encode(media)
+                    mediaJSON = String(data: data, encoding: .utf8)
+                } catch {
+                    throw ConversationManagerError.persistenceFailed("Could not encode media for message \(message.id)")
+                }
+            }
+            bindText(messageStatement, index: 11, value: mediaJSON)
             guard sqlite3_step(messageStatement) == SQLITE_DONE else {
                 throw ConversationManagerError.persistenceFailed("Could not write message \(message.id)")
             }
@@ -224,6 +269,17 @@ enum SessionStoreIO {
             var sessionsByID = loadedByID
             try SQLiteSessionReadSupport.appendAllMessages(handle: handle, sessionsByID: &sessionsByID)
             return order.compactMap { sessionsByID[$0] }
+        }
+
+        /// Reads persisted media identifiers with a media-only projection.
+        /// - Parameter dbPath: SQLite file path.
+        /// - Returns: Referenced media identifiers, empty when the file is missing.
+        static func readMediaIDs(dbPath: String) throws -> Set<UUID> {
+            let expanded = (dbPath as NSString).expandingTildeInPath
+            guard FileManager.default.fileExists(atPath: expanded) else { return [] }
+            let handle = try open(dbPath: dbPath)
+            defer { sqlite3_close(handle) }
+            return try SQLiteSessionReadSupport.loadAllMediaIDs(handle: handle)
         }
 
         /// Reads a single session with its messages.
@@ -312,6 +368,21 @@ enum SessionStoreIO {
             } catch {
                 throw ConversationManagerError.persistenceFailed("Could not read sessions: \(error.localizedDescription)")
             }
+        }
+
+        /// Reads persisted media identifiers from every session file.
+        /// - Parameter dbPath: Anchor path for the sidecar directory.
+        /// - Returns: Referenced media identifiers, empty when the directory is missing.
+        static func readMediaIDs(dbPath: String) throws -> Set<UUID> {
+            var ids: Set<UUID> = []
+            for session in try read(dbPath: dbPath) {
+                for message in session.messages {
+                    if let media = message.media {
+                        ids.formUnion(media.map(\.id))
+                    }
+                }
+            }
+            return ids
         }
 
         /// Reads a single JSON session file.

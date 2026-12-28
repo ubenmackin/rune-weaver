@@ -90,6 +90,8 @@ extension AppModel {
         /// The one security policy store for this process, shared by the
         /// served egress supervisor and the settings policy routes.
         let policyStore: PolicyStore
+        /// Boot-built image-generation client, or nil when no provider opts in.
+        let imageGenerator: any ImageGenerating?
     }
 
     /// Builds the permission gate and served prompt from the live registry so served turns see
@@ -147,6 +149,8 @@ extension AppModel {
         let secrets = SecretsManager()
         let keysByEntry = await resolveBootAPIKeys(config: config, secrets: secrets)
         let providers = LLMProviderFactory.makeProviders(from: config.llm, apiKeysByEntry: keysByEntry)
+        // Generation selection is boot truth; this client is never rebuilt on a settings save.
+        let imageGenerator = LLMProviderFactory.makeImageGenerationClient(from: config.llm, apiKeysByEntry: keysByEntry)
         let selectedProvider = selectBootProvider(config: config, providers: providers)
         let memoryEngine = makeBootMemoryEngine(config: config)
         let conversations = await loadBootConversations(config: config)
@@ -222,7 +226,8 @@ extension AppModel {
             indexComponents: indexComponents,
             permissionGate: permissionGate,
             effectiveSystemPrompt: effectiveSystemPrompt,
-            policyStore: policyStore
+            policyStore: policyStore,
+            imageGenerator: imageGenerator
         )
     }
 
@@ -268,7 +273,8 @@ extension AppModel {
             policyStore: pipeline.policyStore,
             workspaceConfig: pipeline.config.workspace,
             persona: pipeline.config.persona,
-            notificationsConfig: pipeline.config.notifications
+            notificationsConfig: pipeline.config.notifications,
+            imageGenerator: pipeline.imageGenerator
         )
         // The boot pipeline reporter carries desktop-only alerts; swap in the combined
         // notifier so index failures push too while keeping one coordinator for worker and routes.

@@ -108,6 +108,8 @@ function canonicalProvider(value: ProviderConfigData) {
     slotCount: numberOrUndefined(value.slotCount),
     cachePrompt: optBool(value.cachePrompt),
     supportsVision: optBool(value.supportsVision),
+    supportsImageGeneration: optBool(value.supportsImageGeneration),
+    imageModel: trimOrUndefined(value.imageModel),
   };
 }
 
@@ -141,6 +143,9 @@ function providersDiffer(
       return true;
     if (draftConfig.cachePrompt !== storedConfig.cachePrompt) return true;
     if (draftConfig.supportsVision !== storedConfig.supportsVision) return true;
+    if (draftConfig.supportsImageGeneration !== storedConfig.supportsImageGeneration)
+      return true;
+    if (draftConfig.imageModel !== storedConfig.imageModel) return true;
   }
   return false;
 }

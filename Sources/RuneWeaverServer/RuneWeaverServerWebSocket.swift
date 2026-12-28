@@ -458,9 +458,22 @@ func broadcastStreamDone(
 
 /// Executes a chat turn over WebSocket with real-time streaming and cooperative cancellation.
 func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: ServerContext) async {
+    let resolvedMedia: [MediaReference]
+    do {
+        resolvedMedia = try await ChatAttachmentResolver.resolve(
+            mediaIDs: message.mediaIDs,
+            store: context.mediaStore
+        )
+    } catch let abort as Abort {
+        await sendWSError(abort.reason, connectionID: connectionID, context: context, sessionID: message.sessionID)
+        return
+    } catch {
+        await sendWSError(error.localizedDescription, connectionID: connectionID, context: context, sessionID: message.sessionID)
+        return
+    }
     let trimmed: String
     do {
-        trimmed = try validatedChatText(message.text)
+        trimmed = try validatedChatText(message.text, hasMedia: !resolvedMedia.isEmpty)
     } catch let abort as Abort {
         await sendWSError(abort.reason, connectionID: connectionID, context: context, sessionID: message.sessionID)
         return
@@ -474,6 +487,15 @@ func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: 
     // Steering frames never start a fresh turn: they either join the live turn or fail honestly so
     // the dashboard can roll back its optimistic bubble.
     if message.steer == true {
+        guard message.mediaIDs?.isEmpty != false else {
+            await sendWSError(
+                "Attachments cannot be sent as steering. Send them as a new message.",
+                connectionID: connectionID,
+                context: context,
+                sessionID: sessionID
+            )
+            return
+        }
         guard await context.activeTurns.isActive(sessionID: sessionID) else {
             await sendWSError(
                 "No active turn for this session. Steering was not applied. Send as a new message.",
@@ -518,7 +540,7 @@ func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: 
     let initialEntry = await context.runs.append(
         kind: "chat",
         status: "running",
-        message: trimmed,
+        message: chatRunLogMessage(text: trimmed, attachmentCount: resolvedMedia.count),
         sessionID: sessionID,
         durationMs: 0
     )
@@ -533,7 +555,8 @@ func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: 
         trimmed: trimmed,
         speakResponse: message.speakResponse == true,
         registration: registration,
-        initialEntry: initialEntry
+        initialEntry: initialEntry,
+        media: resolvedMedia
     )
     let chatTask: Task<Void, Never> = Task.detached {
         await executeWebSocketTurn(params: params)
@@ -551,6 +574,7 @@ private struct WebSocketTurnParameters: Sendable {
     let speakResponse: Bool
     let registration: TurnRegistration
     let initialEntry: RunLogEntry
+    let media: [MediaReference]
 }
 
 /// Runs one chat turn's liveness heartbeat, inference process, and status updates.
@@ -587,7 +611,8 @@ private func executeWebSocketTurn(params: WebSocketTurnParameters) async {
             input: UserInput(
                 text: trimmed,
                 sessionID: sessionID,
-                source: source.isEmpty ? "websocket" : source
+                source: source.isEmpty ? "websocket" : source,
+                media: params.media.isEmpty ? nil : params.media
             ),
             onEvent: { event in
                 auditProgress.record(event)

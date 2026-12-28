@@ -9,6 +9,7 @@ import {
   placeholderCallIDsInText,
   sortToolActionsByRound,
   type ChatSegment,
+  type MediaReferenceDTO,
   type SessionMessageToolActions,
   type ToolAction,
   type ToolResult,
@@ -482,6 +483,18 @@ export function isToolAction(value: unknown): value is ToolAction {
   return result == null || isToolResult(result);
 }
 
+// Validates one stored media reference before it enters message state so a
+// malformed wire entry never renders as a broken image or an empty link.
+export function isMediaReference(value: unknown): value is MediaReferenceDTO {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== "string" || value.id.trim().length === 0) return false;
+  if (typeof value.fileName !== "string" || value.fileName.trim().length === 0)
+    return false;
+  return (
+    value.kind === "image" || value.kind === "pdf" || value.kind === "textFile"
+  );
+}
+
 // Normalizes a completion instant from either wire shape the engine emits (ISO-8601 strings from
 // Vapor versus Unix seconds as JSON numbers from SQLite persistence) into milliseconds since the
 // epoch.
@@ -536,6 +549,7 @@ export function reconstructMessages(
     reasoning?: string | null;
     toolCallID?: string | null;
     isError?: boolean | null;
+    media?: MediaReferenceDTO[] | null;
     createdAt?: string | number;
   }> = [],
   // Authoritative server-derived actions keyed by parent message ID (from `GET /sessions/:id/tool-
@@ -576,6 +590,17 @@ export function reconstructMessages(
     if (current == null) return candidate;
     return Math.max(current, candidate);
   };
+  // Unions one note's media into the pending turn's list, order-preserved and
+  // deduped by id, so folded notes never duplicate a stored reference.
+  const mergeMedia = (
+    current: MediaReferenceDTO[] | undefined,
+    incoming: MediaReferenceDTO[] | undefined,
+  ): MediaReferenceDTO[] | undefined => {
+    if (!incoming || incoming.length === 0) return current;
+    if (!current || current.length === 0) return incoming;
+    const seen = new Set(current.map((ref) => ref.id));
+    return [...current, ...incoming.filter((ref) => !seen.has(ref.id))];
+  };
   // Flushes one turn's ordered timeline while keeping flat summaries:
   // text joins text segments and actions flatten tool batches in order.
   const flushTurn = (
@@ -583,6 +608,7 @@ export function reconstructMessages(
     id: string,
     completedAt?: number,
     isError?: boolean,
+    media?: MediaReferenceDTO[],
   ): MessageItem => {
     const text = flatTextFromSegments(segments);
     const flat = flatActionsFromSegments(segments);
@@ -594,26 +620,36 @@ export function reconstructMessages(
       segments: [...segments],
       ...(completedAt != null ? { completedAt } : {}),
       ...(isError ? { isError: true } : {}),
+      ...(media && media.length > 0 ? { media } : {}),
     };
   };
   const result: MessageItem[] = [];
   let pendingSegments: ChatSegment[] = [];
   let pendingCompletedAt: number | undefined;
+  let pendingMedia: MediaReferenceDTO[] | undefined;
 
   for (let i = 0; i < rawMessages.length; i++) {
     const m = rawMessages[i];
     if (m.role === "user") {
       if (pendingSegments.length > 0) {
         result.push(
-          flushTurn(pendingSegments, `interim_${i}`, pendingCompletedAt),
+          flushTurn(
+            pendingSegments,
+            `interim_${i}`,
+            pendingCompletedAt,
+            undefined,
+            pendingMedia,
+          ),
         );
         pendingSegments = [];
         pendingCompletedAt = undefined;
+        pendingMedia = undefined;
       }
       result.push({
         id: m.id || `${m.createdAt || i}`,
         role: "user",
         text: m.content,
+        media: m.media ?? undefined,
       });
       continue;
     }
@@ -656,6 +692,9 @@ export function reconstructMessages(
         }
       }
 
+      // Stored media rides with the note that produced it; folded notes pool
+      // their references so a reloaded turn shows every generated attachment.
+      pendingMedia = mergeMedia(pendingMedia, m.media ?? undefined);
       // Completion for this note prefers the persisted history instant so
       // reloads agree with live server times; the tool-actions timestamp only
       // fills gaps where history omits the creation time.
@@ -687,10 +726,12 @@ export function reconstructMessages(
               m.id || `${m.createdAt || i}`,
               pendingCompletedAt,
               true,
+              pendingMedia,
             ),
           );
           pendingSegments = [];
           pendingCompletedAt = undefined;
+          pendingMedia = undefined;
         }
         continue;
       }
@@ -711,10 +752,12 @@ export function reconstructMessages(
             m.id || `${m.createdAt || i}`,
             pendingCompletedAt,
             m.isError ?? false,
+            pendingMedia,
           ),
         );
         pendingSegments = [];
         pendingCompletedAt = undefined;
+        pendingMedia = undefined;
       } else if (pendingSegments.length > 0) {
         continue;
       } else {
@@ -731,12 +774,17 @@ export function reconstructMessages(
         `trailing_${rawMessages.length}`,
         pendingCompletedAt,
         lastRaw?.isError ?? false,
+        pendingMedia,
       ),
     );
   }
 
   return result.filter(
-    (m) => m.text.trim().length > 0 || (m.toolActions && m.toolActions.length > 0) || m.isError
+    (m) =>
+      m.text.trim().length > 0 ||
+      (m.toolActions && m.toolActions.length > 0) ||
+      m.isError ||
+      (m.media && m.media.length > 0),
   );
 }
 

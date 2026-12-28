@@ -83,6 +83,8 @@ public final class ServerContext: Sendable {
     public let config: ServerConfig
     /// Session and history owner.
     public let conversations: ConversationManager
+    /// Chat/media artifact bytes owner shared by upload, chat, and serving routes.
+    public let mediaStore: MediaStore
     /// Tool registry consulted for model-requested calls.
     public let toolBus: ToolBus
     /// Core orchestration loop serving chat turns.
@@ -354,10 +356,12 @@ public final class ServerContext: Sendable {
         onboarding: any OnboardingStoring? = nil,
         approvalDecisions: any ApprovalDecisionRecording? = nil,
         pushSubscriptions: PushSubscriptionStore? = nil,
-        webPushSender: WebPushSender? = nil
+        webPushSender: WebPushSender? = nil,
+        mediaStore: MediaStore = MediaStore()
     ) {
         self.config = config
         self.conversations = conversations
+        self.mediaStore = mediaStore
         self.toolBus = toolBus
         self.orchestrator = orchestrator
         self.memoryEngine = memoryEngine
@@ -587,6 +591,13 @@ extension ServerContext {
         await goalEngine.setAnswerCache(sharedCache)
         await policyStore.setAnswerCache(sharedCache)
         await toolBus.setWatchdog(watchdog)
+    }
+
+    /// Snapshots one registered tool by name so boot tests can assert the wiring a
+    /// live turn would reach (same store and generator instance as the turn path).
+    /// - Returns: The registered tool instance, or nil when it is not registered.
+    func registeredTool(named name: String) async -> any Tool? {
+        await toolBus.tool(named: name)
     }
 
     /// Reapplies every persisted tool toggle onto the live bus.

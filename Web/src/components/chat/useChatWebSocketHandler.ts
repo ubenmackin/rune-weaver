@@ -54,6 +54,7 @@ import {
   deduplicateToolActionsByCallID,
   flatActionsFromSegments,
   flatTextFromSegments,
+  isMediaReference,
   isToolAction,
   isToolResult,
   normalizeCompletedAtMs,
@@ -669,6 +670,12 @@ export function useChatWebSocketHandler({
         const doneRecall = parseRecallDiagnostics(
           (data as unknown as Record<string, unknown>).recallDiagnostics,
         );
+        // Stored references ride the terminal frame; malformed entries drop so
+        // a drifted payload never renders a broken attachment.
+        const rawDoneMedia: unknown = doneRecord.media;
+        const doneMedia = Array.isArray(rawDoneMedia)
+          ? rawDoneMedia.filter(isMediaReference)
+          : undefined;
         const finalMsg: MessageItem = {
           id: newSessionId(),
           role: "assistant",
@@ -677,6 +684,7 @@ export function useChatWebSocketHandler({
           segments: doneSegments.length > 0 ? doneSegments : undefined,
           ...(doneCompletedAt != null ? { completedAt: doneCompletedAt } : {}),
           ...(doneRecall ? { recallDiagnostics: doneRecall } : {}),
+          ...(doneMedia && doneMedia.length > 0 ? { media: doneMedia } : {}),
         };
         setMessages((prev) => {
           const withoutOverlaps = prev.filter((m) => {

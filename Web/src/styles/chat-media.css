@@ -1,0 +1,170 @@
+/* Rune Weaver Dashboard — chat attachments chips and inline media rendering. */
+
+/* Composer attachments: hidden file input behind the + button, chips row above the
+ * input, and the validation alert between chips and input. */
+.chat-attach-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chat-attach-btn:hover {
+  border-color: var(--border-focus);
+  color: var(--text-main);
+}
+
+.chat-attach-btn:has(.chat-attach-input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chat-attach-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.chat-attach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.chat-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.chat-attach-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.chat-attach-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.chat-attach-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.chat-attach-size {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.chat-attach-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.chat-attach-remove:hover {
+  color: var(--text-main);
+  background: var(--bg-subtle);
+}
+
+.chat-attach-error {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-red-border);
+  background: var(--status-red-bg);
+  color: var(--status-red);
+  font-size: 12px;
+}
+
+/* Inline message media: images scale inside the bubble and documents open in
+ * a new tab; a failed image load swaps to the muted unavailable label. */
+.chat-media-img {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--radius-md);
+  display: block;
+  margin: 4px 0;
+}
+
+.chat-media-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--accent-blue);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-media-file:hover {
+  border-color: var(--border-focus);
+  color: var(--accent-sky);
+}
+
+.chat-media-missing {
+  display: block;
+  margin: 4px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}

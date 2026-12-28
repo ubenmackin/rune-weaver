@@ -20,6 +20,34 @@ struct StructuredCallPartition {
     var refused: [RefusedAdmission] = []
 }
 
+/// Round-budget boundary driving the forced-synthesis path.
+private struct SynthesisBudget: Sendable {
+    /// Tool rounds completed when the limit fired.
+    let toolRounds: Int
+    /// Effective maximum tool iterations for the turn.
+    let maxLimit: Int
+}
+
+/// Assistant note inputs carried through round execution.
+private struct AssistantNarration: Sendable {
+    /// Draft text produced by the latest round.
+    let text: String
+    /// Reasoning accumulated across rounds, if any.
+    let reasoning: String?
+    /// Calls named in the assistant note ahead of the admitted subset.
+    let noteCalls: [ToolInput]
+}
+
+/// Round-produced synthesis metadata carried into the terminal finished outcome.
+private struct FinishedTurnSynthesis: Sendable {
+    /// Reasoning accumulated across rounds, if any.
+    let reasoning: String?
+    /// Billed tokens accumulated so far.
+    let billedTokens: Int?
+    /// Window occupancy measured in the latest round.
+    let lastRoundContextTokens: Int?
+}
+
 /// Minimal typed view of the desktop action envelope for takeover detection.
 private struct DesktopTakeoverSignal: Decodable {
     /// True when the desktop tool paused for operator takeover.
@@ -155,6 +183,7 @@ extension Orchestrator {
         toolRounds: Int,
         request: TurnLoopRequest,
         pendingEpisodic: inout [(content: String, role: Message.Role)],
+        presentedMedia: inout [MediaReference],
         noteCalls: [ToolInput]? = nil
     ) async throws -> (actions: [ToolAction], operatorTakeover: Bool) {
         let noteInputs = noteCalls ?? calls
@@ -166,6 +195,7 @@ extension Orchestrator {
             roundIndex: toolRounds - 1,
             onEvent: request.onEvent,
             pendingEpisodic: &pendingEpisodic,
+            presentedMedia: &presentedMedia,
             isDryRun: request.isDryRun
         )
     }
@@ -286,6 +316,7 @@ extension Orchestrator {
         toolRounds: Int,
         parkContext: ParkTurnContext,
         refusedCalls: [RefusedAdmission],
+        presentedMedia: [MediaReference],
         request: TurnLoopRequest,
         pendingEpisodic: inout [(content: String, role: Message.Role)]
     ) async throws -> TurnLoopOutcome? {
@@ -293,10 +324,10 @@ extension Orchestrator {
         guard OrchestratorToolLoop.isLimitExceeded(rounds: toolRounds, max: maxLimit) else { return nil }
         if request.toolLimitPolicy == .forceSynthesis {
             return try await forceSynthesisForBudgetLimit(
-                toolRounds: toolRounds,
-                maxLimit: maxLimit,
+                budget: SynthesisBudget(toolRounds: toolRounds, maxLimit: maxLimit),
                 parkContext: parkContext,
                 refusedCalls: refusedCalls,
+                presentedMedia: presentedMedia,
                 request: request,
                 pendingEpisodic: &pendingEpisodic
             )
@@ -352,14 +383,14 @@ extension Orchestrator {
     /// Injects diagnostic synthesis instruction when budget limit is reached, suppresses further tool execution,
     /// and completes the turn marked with `isBudgetExceeded: true`.
     private func forceSynthesisForBudgetLimit(
-        toolRounds: Int,
-        maxLimit: Int,
+        budget: SynthesisBudget,
         parkContext: ParkTurnContext,
         refusedCalls: [RefusedAdmission],
+        presentedMedia: [MediaReference],
         request: TurnLoopRequest,
         pendingEpisodic: inout [(content: String, role: Message.Role)]
     ) async throws -> TurnLoopOutcome {
-        let completedRounds = max(0, toolRounds - 1)
+        let completedRounds = max(0, budget.toolRounds - 1)
         var updatedActions = parkContext.toolActions
         if !refusedCalls.isEmpty {
             let refusalNote = assistantNoteMessage(
@@ -369,7 +400,7 @@ extension Orchestrator {
             await conversations.append(refusalNote, to: request.sessionID)
             let refusedActions = try await recordRefusedAdmissions(
                 refusedCalls,
-                roundIndex: toolRounds - 1,
+                roundIndex: budget.toolRounds - 1,
                 request: request,
                 pendingEpisodic: &pendingEpisodic
             )
@@ -380,13 +411,14 @@ extension Orchestrator {
             sessionID: request.sessionID,
             recall: request.recall,
             starterPack: request.starterPack,
-            systemPrompt: request.systemPrompt
+            systemPrompt: request.systemPrompt,
+            currentUserMessageID: request.currentUserMessageID
         )
 
         let notice = Message(
             role: .system,
             content: """
-            [System Notice]: Maximum tool iteration budget reached (\(completedRounds)/\(maxLimit) rounds). Tool execution is terminated for this turn.
+            [System Notice]: Maximum tool iteration budget reached (\(completedRounds)/\(budget.maxLimit) rounds). Tool execution is terminated for this turn.
             1. Explicitly identify which requested actions were completed and which were NOT completed (e.g. unsent messages, incomplete exports).
             2. Present the full draft or compiled data collected so far so the user can inspect or manually deliver it.
             """
@@ -419,7 +451,8 @@ extension Orchestrator {
             billedTokens: effectiveBilled,
             contextTokens: contextTokens,
             isBudgetExceeded: true,
-            reasoning: synthesisDraft.reasoning
+            reasoning: synthesisDraft.reasoning,
+            presentedMedia: presentedMedia
         )
     }
 
@@ -486,7 +519,8 @@ extension Orchestrator {
         parkContext: ParkTurnContext,
         toolRounds: inout Int,
         request: TurnLoopRequest,
-        pendingEpisodic: inout [(content: String, role: Message.Role)]
+        pendingEpisodic: inout [(content: String, role: Message.Role)],
+        presentedMedia: [MediaReference]
     ) async throws -> (outcome: TurnLoopOutcome?, shouldStop: Bool) {
         if admissions.allowed.isEmpty, admissions.refusedCalls.isEmpty {
             if !admissions.combinedGated.isEmpty, let parked = await parkTurnIfGated(
@@ -514,6 +548,7 @@ extension Orchestrator {
             toolRounds: toolRounds,
             parkContext: activeContext,
             refusedCalls: admissions.refusedCalls,
+            presentedMedia: presentedMedia,
             request: request,
             pendingEpisodic: &pendingEpisodic
         ) {
@@ -524,21 +559,21 @@ extension Orchestrator {
 
     private func executeAndRecordRoundCalls(
         admissions: RoundAdmissions,
-        noteCalls: [ToolInput],
-        finalText: String,
-        reasoning: String? = nil,
+        narration: AssistantNarration,
         toolRounds: Int,
         request: TurnLoopRequest,
-        pendingEpisodic: inout [(content: String, role: Message.Role)]
+        pendingEpisodic: inout [(content: String, role: Message.Role)],
+        presentedMedia: inout [MediaReference]
     ) async throws -> (actions: [ToolAction], operatorTakeover: Bool) {
         let (executed, operatorTakeover) = try await recordAndExecuteCalls(
             calls: admissions.allowed,
-            finalText: finalText,
-            reasoning: reasoning,
+            finalText: narration.text,
+            reasoning: narration.reasoning,
             toolRounds: toolRounds,
             request: request,
             pendingEpisodic: &pendingEpisodic,
-            noteCalls: noteCalls
+            presentedMedia: &presentedMedia,
+            noteCalls: narration.noteCalls
         )
         if operatorTakeover {
             return (executed, true)
@@ -566,16 +601,16 @@ extension Orchestrator {
     private func executeRoundAndCheckParking(
         params: RoundExecutionParams,
         toolActions: inout [ToolAction],
-        pendingEpisodic: inout [(content: String, role: Message.Role)]
+        pendingEpisodic: inout [(content: String, role: Message.Role)],
+        presentedMedia: inout [MediaReference]
     ) async throws -> TurnLoopOutcome? {
         let (roundActions, operatorTakeover) = try await executeAndRecordRoundCalls(
             admissions: params.admissions,
-            noteCalls: params.calls,
-            finalText: params.finalText,
-            reasoning: params.reasoning,
+            narration: AssistantNarration(text: params.finalText, reasoning: params.reasoning, noteCalls: params.calls),
             toolRounds: params.toolRounds,
             request: params.request,
-            pendingEpisodic: &pendingEpisodic
+            pendingEpisodic: &pendingEpisodic,
+            presentedMedia: &presentedMedia
         )
         toolActions.append(contentsOf: roundActions)
         if operatorTakeover {
@@ -610,21 +645,21 @@ extension Orchestrator {
     private func makeFinishedTurnOutcome(
         toolActions: [ToolAction],
         finalText: String,
-        reasoning: String? = nil,
-        billedTokens: Int?,
+        synthesis: FinishedTurnSynthesis,
         workingMessages: [Message],
         request: TurnLoopRequest,
-        lastRoundContextTokens: Int?
+        presentedMedia: [MediaReference]
     ) -> TurnLoopOutcome {
-        let contextTokens = lastRoundContextTokens ?? Self.estimatedContextTokens(
+        let contextTokens = synthesis.lastRoundContextTokens ?? Self.estimatedContextTokens(
             for: workingMessages, tools: request.tools, finalText: finalText
         )
         return .finished(
             finalText: finalText,
             toolActions: toolActions,
-            billedTokens: billedTokens,
+            billedTokens: synthesis.billedTokens,
             contextTokens: contextTokens,
-            reasoning: reasoning
+            reasoning: synthesis.reasoning,
+            presentedMedia: presentedMedia
         )
     }
 
@@ -639,6 +674,8 @@ extension Orchestrator {
         var lastRoundContextTokens: Int?
         var llmRoundIndex: Int
         var attemptedEmptyRoundSynthesis = false
+        /// Media refs presented by tools this turn, deduped by id in presentation order.
+        var presentedMedia: [MediaReference] = []
 
         init(request: TurnLoopRequest) {
             workingMessages = request.workingMessages
@@ -701,7 +738,8 @@ extension Orchestrator {
             parkContext: parkContext,
             toolRounds: &state.toolRounds,
             request: request,
-            pendingEpisodic: &pendingEpisodic
+            pendingEpisodic: &pendingEpisodic,
+            presentedMedia: state.presentedMedia
         )
         return RoundDisposition(
             admissions: admissions,
@@ -763,7 +801,8 @@ extension Orchestrator {
         if let parkedOutcome = try await executeRoundAndCheckParking(
             params: executionParams,
             toolActions: &state.toolActions,
-            pendingEpisodic: &pendingEpisodic
+            pendingEpisodic: &pendingEpisodic,
+            presentedMedia: &state.presentedMedia
         ) {
             return .terminal(parkedOutcome)
         }
@@ -771,7 +810,8 @@ extension Orchestrator {
             sessionID: request.sessionID,
             recall: request.recall,
             starterPack: request.starterPack,
-            systemPrompt: request.systemPrompt
+            systemPrompt: request.systemPrompt,
+            currentUserMessageID: request.currentUserMessageID
         )
         state.finalText = ""
         state.reasoning = nil
@@ -840,11 +880,14 @@ extension Orchestrator {
             let terminal = makeFinishedTurnOutcome(
                 toolActions: state.toolActions,
                 finalText: state.finalText,
-                reasoning: state.reasoning,
-                billedTokens: state.billedTokens,
+                synthesis: FinishedTurnSynthesis(
+                    reasoning: state.reasoning,
+                    billedTokens: state.billedTokens,
+                    lastRoundContextTokens: state.lastRoundContextTokens
+                ),
                 workingMessages: state.workingMessages,
                 request: request,
-                lastRoundContextTokens: state.lastRoundContextTokens
+                presentedMedia: state.presentedMedia
             )
             await reapRegistry(strictRegistry, sessionID: strictSessionID, outcome: terminal)
             return terminal
@@ -886,6 +929,18 @@ extension Orchestrator {
         return (draft, shouldRetry)
     }
 
+    /// Appends resolved, deduped media refs for the given ids in first-seen order. A missing
+    /// store drops ids silently so a media-free wiring stays behaviorally identical.
+    private func appendPresentedMedia(_ ids: [UUID], to presented: inout [MediaReference]) async {
+        guard let mediaStore, !ids.isEmpty else { return }
+        var seen = Set(presented.map(\.id))
+        for id in ids where !seen.contains(id) {
+            guard let ref = await mediaStore.reference(id: id) else { continue }
+            seen.insert(id)
+            presented.append(ref)
+        }
+    }
+
     /// Executes tool calls in sequence, publishing real-time events and recording outcomes.
     /// Dry-run turns preview through the same bus path so gated calls keep their
     /// would-act envelopes instead of filing approvals.
@@ -895,6 +950,7 @@ extension Orchestrator {
         roundIndex: Int,
         onEvent: (@Sendable (OrchestratorEvent) async -> Void)?,
         pendingEpisodic: inout [(content: String, role: Message.Role)],
+        presentedMedia: inout [MediaReference],
         isDryRun: Bool = false
     ) async throws -> (actions: [ToolAction], operatorTakeover: Bool) {
         var actions: [ToolAction] = []
@@ -918,6 +974,7 @@ extension Orchestrator {
                 // result, so the loop records it and keeps going; only turn-level
                 // cancellation throws past the check below and aborts the turn.
                 let result = await toolBus.execute(toolCall: call, context: context)
+                await appendPresentedMedia(result.mediaIDs, to: &presentedMedia)
                 let action = ToolAction(
                     toolName: call.toolName,
                     callID: call.callID,

@@ -16,6 +16,10 @@ public enum ServerPaths {
     public static let rebaseline = "rebaseline"
     /// Chat turn.
     public static let chat = "chat"
+    /// Media artifact serving group.
+    public static let media = "media"
+    /// Media upload subpath under `/media`.
+    public static let uploads = "uploads"
     /// Per-tool cancellation subpath under `/chat`.
     /// Distinct from the turn-wide `/chat/cancel`: this aborts one running tool
     /// call and leaves its turn alive, so the model can reason about the result.
@@ -384,12 +388,15 @@ public struct ChatRequest: Content, Equatable {
     public var sessionID: UUID?
     /// Input origin (e.g. `"dashboard"`). Defaults to `"api"`.
     public var source: String?
+    /// Uploaded artifact identifiers attached to this turn. Nil or empty means text-only.
+    public var mediaIDs: [UUID]?
 
     /// Creates a chat request.
-    public init(text: String, sessionID: UUID? = nil, source: String? = nil) {
+    public init(text: String, sessionID: UUID? = nil, source: String? = nil, mediaIDs: [UUID]? = nil) {
         self.text = text
         self.sessionID = sessionID
         self.source = source
+        self.mediaIDs = mediaIDs
     }
 
     /// Session to process under, generating one when omitted.
@@ -402,6 +409,52 @@ public struct ChatRequest: Content, Equatable {
     /// - Returns: Trimmed source, or `"api"` when blank.
     public var resolvedSource: String {
         DTODefaults.source(source)
+    }
+}
+
+/// Media upload request for `POST /media/uploads`.
+public struct MediaUploadRequest: Content {
+    /// Original client file name; kind detection reads its extension but never trusts its MIME.
+    public let fileName: String
+    /// Base64-encoded raw artifact bytes.
+    public let dataBase64: String
+
+    public init(fileName: String, dataBase64: String) {
+        self.fileName = fileName
+        self.dataBase64 = dataBase64
+    }
+}
+
+/// Media upload response for `POST /media/uploads`.
+public struct MediaUploadResponse: Content {
+    /// Stored artifact identifier, usable on chat turns and `GET /media/:id`.
+    public let mediaID: UUID
+    /// Resolved artifact family (`MediaKind` raw value).
+    public let kind: String
+    /// Stored file name (sanitized, first store wins on dedupe).
+    public let fileName: String
+    /// Resolved MIME type.
+    public let mimeType: String
+    /// Stored byte count.
+    public let byteCount: Int
+
+    public init(mediaID: UUID, kind: String, fileName: String, mimeType: String, byteCount: Int) {
+        self.mediaID = mediaID
+        self.kind = kind
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.byteCount = byteCount
+    }
+
+    /// Creates the response from a stored reference.
+    public init(_ reference: MediaReference) {
+        self.init(
+            mediaID: reference.id,
+            kind: reference.kind.rawValue,
+            fileName: reference.fileName,
+            mimeType: reference.mimeType,
+            byteCount: reference.byteCount
+        )
     }
 }
 

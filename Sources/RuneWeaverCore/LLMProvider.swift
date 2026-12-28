@@ -260,13 +260,18 @@ public enum VisionGate: Sendable {
     }
 
     /// Strips vision payloads from history when the model is text-only.
-    /// Copies through `withContent` so future `Message` fields survive the stripped path.
+    /// Keeps non-image media references; only image refs and inline pixels are removed.
     public static func stripMessages(_ messages: [Message], supportsVision: Bool) -> [Message] {
         guard !supportsVision else { return messages }
         return messages.map { message in
-            let stripped = strippedContent(message.content)
-            guard stripped != message.content else { return message }
-            return message.withContent(stripped)
+            var newContent = strippedContent(message.content)
+            let existingMedia = message.media ?? []
+            let filteredMedia = existingMedia.filter { $0.kind != .image }
+            let removedImage = existingMedia.contains { $0.kind == .image }
+            if removedImage, !newContent.contains(strippedPlaceholder) {
+                newContent += " " + strippedPlaceholder
+            }
+            return message.withContent(newContent).withMedia(filteredMedia.isEmpty ? nil : filteredMedia)
         }
     }
 
@@ -708,4 +713,14 @@ extension LLMProvider {
     public func chat(messages: [Message], tools: [any Tool], session: UUID?) -> AsyncStream<LLMResponse> {
         chat(messages: messages, tools: tools, sessionID: session?.uuidString)
     }
+}
+
+/// Abstraction over an image generation backend.
+public protocol ImageGenerating: Sendable {
+    /// Generates one image from a prompt and returns its raw bytes.
+    /// - Parameters:
+    ///   - prompt: Natural-language description of the desired image.
+    ///   - size: Requested dimensions (e.g. `1024x1024`).
+    /// - Returns: Encoded image bytes.
+    func generateImage(prompt: String, size: String) async throws -> Data
 }

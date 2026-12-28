@@ -3,9 +3,18 @@
 import type {
   ChatSegment,
   HealthResponse,
+  MediaReferenceDTO,
   RecallDiagnostics,
   ToolAction,
 } from "../../api";
+
+// One composer attachment before send: the chosen file, its optional local image
+// preview URL, and the stored reference once uploaded.
+export interface PendingAttachment {
+  file: File;
+  previewUrl: string | null;
+  uploaded?: MediaReferenceDTO;
+}
 
 export interface MessageItem {
   id: string;
@@ -15,6 +24,8 @@ export interface MessageItem {
   // reloads and older engines, which render no chip and no placeholder.
   recallDiagnostics?: RecallDiagnostics | null;
   toolActions?: ToolAction[];
+  // Stored media references carried by this message; absent on text-only messages.
+  media?: MediaReferenceDTO[];
   // Chronological timeline for this turn: text and tool batches alternate in the order the engine
   // produced them so multi-round turns never collapse into one lumped bucket.
   segments?: ChatSegment[];
