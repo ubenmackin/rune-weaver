@@ -1,8 +1,9 @@
 // Rune Weaver Dashboard — Chat action dispatchers for send, steer, cancel, and tool-level aborts.
 
-import { useCallback, type MutableRefObject, type RefObject } from "react";
+import { useCallback, type MutableRefObject, type RefObject, useRef } from "react";
 import {
   ApiError,
+  bytesToBase64,
   cancelChat,
   compareToolActionsByRound,
   concurrentTurnsBusyMessage,
@@ -14,6 +15,7 @@ import {
   toNonNegativeInt,
   toolCancel,
   updateSessionTitle,
+  uploadMedia,
   type HealthResponse,
 } from "../../api";
 import { sanitizeWarnings } from "../../warnings";
@@ -24,6 +26,7 @@ import {
   autoTitleFromPrompt,
   chatTextLength,
   isTooLongText,
+  mediaReferenceFromUpload,
   mergeWarningLists,
   parkedFlightKey,
 } from "./chatHelpers";
@@ -39,6 +42,7 @@ import {
   commitCancelledMessage,
   flatActionsFromSegments,
   flatTextFromSegments,
+  isMediaReference,
   normalizeCompletedAtMs,
 } from "./chatTimeline";
 import {
@@ -49,11 +53,14 @@ import {
   type InFlightTurn,
   type MessageItem,
   type ParkedFlight,
+  type PendingAttachment,
 } from "./chatTypes";
 
 interface UseChatActionsOptions {
   input: string;
   setInput: (value: string | ((prev: string) => string)) => void;
+  attachments: PendingAttachment[];
+  setAttachments: (updater: PendingAttachment[]) => void;
   pending: boolean;
   setPending: (pending: boolean) => void;
   sessionID: string;
@@ -113,6 +120,8 @@ interface UseChatActionsOptions {
 export function useChatActions({
   input,
   setInput,
+  attachments,
+  setAttachments,
   pending,
   setPending,
   sessionID,
@@ -161,6 +170,10 @@ export function useChatActions({
   userHasScrolledUpRef,
   parkedFlightsRef,
 }: UseChatActionsOptions) {
+  // Latest-ref mirror of the chips so rollback restores what the composer
+  // holds now, not the list captured when the turn started.
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
   const preNameSessionIfFirst = useCallback(
     (sessionId: string, promptText: string) => {
       if (!isFirstMessageRef.current) return;
@@ -366,7 +379,11 @@ export function useChatActions({
       options?: { source?: string; speakResponse?: boolean },
     ) => {
       const text = (overrideText !== undefined ? overrideText : input).trim();
-      if (!text || pending) return;
+      // Attachments are sendable on their own; voice/override sends stay text-only
+      // because a parked transcript never carries composer chips.
+      const outgoingAttachments =
+        overrideText === undefined ? attachments : [];
+      if ((!text && outgoingAttachments.length === 0) || pending) return;
       const targetSid = overrideSessionID ?? sessionID;
       if (chatTextLength(text) > MAX_CHAT_TEXT_LENGTH) {
         setError(
@@ -389,6 +406,47 @@ export function useChatActions({
       setError(null);
       setTurnWarnings([]);
 
+      // Upload happens before the optimistic bubble so a failed upload leaves
+      // the composer exactly as the owner left it.
+      const uploaded: PendingAttachment[] = [];
+      if (outgoingAttachments.length > 0) {
+        try {
+          for (const entry of outgoingAttachments) {
+            if (entry.uploaded) {
+              uploaded.push(entry);
+              continue;
+            }
+            const bytes = new Uint8Array(await entry.file.arrayBuffer());
+            const dataBase64 = bytesToBase64(bytes);
+            const response = await uploadMedia(entry.file.name, dataBase64);
+            uploaded.push({ ...entry, uploaded: mediaReferenceFromUpload(response) });
+          }
+        } catch (failure) {
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Attachment upload failed",
+          );
+          pendingRef.current = false;
+          setPending(false);
+          return;
+        }
+      }
+      const refs = uploaded
+        .map((entry) => entry.uploaded)
+        .filter((ref): ref is NonNullable<typeof ref> => ref != null);
+      const mediaIDs = refs.map((ref) => ref.id);
+      // Upload is idempotent per file, so keep the uploaded refs on the chips:
+      // a REST 413 rollback restores chips that retry without re-uploading.
+      const uploadedByFile = new Map(
+        uploaded.map((entry) => [entry.file, entry] as const),
+      );
+      if (outgoingAttachments.length > 0) {
+        setAttachments(
+          attachmentsRef.current.map((entry) => uploadedByFile.get(entry.file) ?? entry),
+        );
+      }
+
       const isFirst = messages.length === 0;
       if (isFirst) {
         isFirstMessageRef.current = true;
@@ -399,18 +457,21 @@ export function useChatActions({
         id: newSessionId(),
         role: "user",
         text,
+        ...(refs.length > 0 ? { media: refs } : {}),
       };
       pendingNormalRef.current = { id: userMessage.id, text };
 
       userHasScrolledUpRef.current = false;
       setMessages((prev) => [...prev, userMessage].slice(-MAX_MESSAGES));
       setInput("");
-      inputHistoryRef.current = [...inputHistoryRef.current, text].slice(
-        -MAX_INPUT_HISTORY,
-      );
-      historyIndexRef.current = -1;
-      draftRef.current = "";
-      persistInputHistory(targetSid, inputHistoryRef.current);
+      if (text) {
+        inputHistoryRef.current = [...inputHistoryRef.current, text].slice(
+          -MAX_INPUT_HISTORY,
+        );
+        historyIndexRef.current = -1;
+        draftRef.current = "";
+        persistInputHistory(targetSid, inputHistoryRef.current);
+      }
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
@@ -423,18 +484,31 @@ export function useChatActions({
 
       const effectiveSource = options?.source ?? "dashboard";
       if (isOpen()) {
-        sendMessage({
+        const sent = sendMessage({
           text,
           sessionID: targetSid,
           source: effectiveSource,
+          ...(mediaIDs.length > 0 ? { mediaIDs } : {}),
           ...(options?.speakResponse ? { speakResponse: true } : {}),
         });
+        if (sent && mediaIDs.length > 0) {
+          setAttachments([]);
+        }
         armTurnTimeout();
         return;
       }
 
       try {
-        const response = await postChat(text, targetSid, effectiveSource);
+        const response = await postChat(
+          text,
+          targetSid,
+          effectiveSource,
+          mediaIDs.length > 0 ? mediaIDs : undefined,
+        );
+        if (mediaIDs.length > 0) {
+          // REST dispatch began, so the composer chips have left the owner's hands.
+          setAttachments([]);
+        }
         reconcileReconnecting();
         pendingNormalRef.current = null;
         if (cancelledRef.current) return;
@@ -516,6 +590,13 @@ export function useChatActions({
         const restRecall = parseRecallDiagnostics(
           (response as unknown as Record<string, unknown>).recallDiagnostics,
         );
+        // Stored references ride the REST response; malformed entries drop
+        // so a drifted payload never renders a broken attachment.
+        const rawResponseMedia: unknown = (response as unknown as Record<string, unknown>)
+          .media;
+        const responseMedia = Array.isArray(rawResponseMedia)
+          ? rawResponseMedia.filter(isMediaReference)
+          : undefined;
         const assistantMessage: MessageItem = {
           id: newSessionId(),
           role: "assistant",
@@ -524,6 +605,7 @@ export function useChatActions({
           segments: restSegments.length > 0 ? restSegments : undefined,
           ...(restCompletedAt != null ? { completedAt: restCompletedAt } : {}),
           ...(restRecall ? { recallDiagnostics: restRecall } : {}),
+          ...(responseMedia && responseMedia.length > 0 ? { media: responseMedia } : {}),
         };
 
         setMessages((prev) => [...prev, assistantMessage].slice(-MAX_MESSAGES));
@@ -546,7 +628,16 @@ export function useChatActions({
           const optimisticId = userMessage.id;
           pendingNormalRef.current = null;
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
-          setInput((prev) => (prev ? `${prev}\n${text}` : text));
+          if (text) {
+            setInput((prev) => (prev ? `${prev}\n${text}` : text));
+          }
+          if (mediaIDs.length > 0) {
+            setAttachments(
+              attachmentsRef.current.map(
+                (entry) => uploadedByFile.get(entry.file) ?? entry,
+              ),
+            );
+          }
         } else {
           pendingNormalRef.current = null;
         }
@@ -561,7 +652,7 @@ export function useChatActions({
         publishAgentActivity(Date.now());
       }
     },
-    [input, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout],
+    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout],
   );
 
   return {

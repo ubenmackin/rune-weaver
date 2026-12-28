@@ -17,6 +17,9 @@ public struct ToolResult: Sendable, Codable, Equatable {
     /// carried end-to-end (wire, SQLite, dashboard) so exit badges never depend on parsing untrusted
     /// `content`.
     public let exitCode: Int32?
+    /// Media artifact ids presented by this result, resolved by the loop into the final assistant
+    /// message refs. Empty for tools that present none; never emitted as envelope text.
+    public let mediaIDs: [UUID]
 
     /// Creates a tool result.
     public init(
@@ -24,13 +27,15 @@ public struct ToolResult: Sendable, Codable, Equatable {
         content: String,
         isError: Bool = false,
         errorKind: ToolErrorKind? = nil,
-        exitCode: Int32? = nil
+        exitCode: Int32? = nil,
+        mediaIDs: [UUID] = []
     ) {
         self.toolCallID = toolCallID
         self.content = content
         self.isError = isError
         self.errorKind = isError ? (errorKind ?? .executionError) : nil
         self.exitCode = exitCode
+        self.mediaIDs = mediaIDs
     }
 
     /// Convenience success result.
@@ -49,6 +54,7 @@ public struct ToolResult: Sendable, Codable, Equatable {
         self.content = output.content
         self.isError = output.isError
         self.exitCode = output.exitCode
+        self.mediaIDs = output.mediaIDs
         if output.isError {
             if let kind = output.errorKind {
                 // An explicit kind is authoritative: a tool that can tell a configuration or
@@ -70,7 +76,7 @@ public struct ToolResult: Sendable, Codable, Equatable {
     /// Converts this result back to a ``ToolOutput``.
     /// - Returns: Equivalent tool output.
     public func asToolOutput() -> ToolOutput {
-        ToolOutput(content: content, isError: isError, callID: toolCallID, errorKind: errorKind, exitCode: exitCode)
+        ToolOutput(content: content, isError: isError, callID: toolCallID, errorKind: errorKind, exitCode: exitCode, mediaIDs: mediaIDs)
     }
 
     /// Converts this result to a `tool`-role ``Message`` for LLM history.

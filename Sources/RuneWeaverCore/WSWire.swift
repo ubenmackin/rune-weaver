@@ -14,6 +14,8 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
     public var steer: Bool?
     /// Whether the server should stream synthesized voice audio chunks for this turn.
     public var speakResponse: Bool?
+    /// Uploaded artifact identifiers attached to this turn. Nil or empty means text-only.
+    public var mediaIDs: [UUID]?
 
     /// Creates a WebSocket chat message.
     public init(
@@ -21,13 +23,15 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
         sessionID: UUID? = nil,
         source: String? = nil,
         steer: Bool? = nil,
-        speakResponse: Bool? = nil
+        speakResponse: Bool? = nil,
+        mediaIDs: [UUID]? = nil
     ) {
         self.text = text
         self.sessionID = sessionID
         self.source = source
         self.steer = steer
         self.speakResponse = speakResponse
+        self.mediaIDs = mediaIDs
     }
 }
 
@@ -147,6 +151,9 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
     /// Content-free recall counts plus source names plus skip flag for the chip.
     /// Nil on frames from engines predating the chip, which render no chip.
     public var recallDiagnostics: RecallSummary?
+    /// Media references presented by tools and stamped onto the final assistant message.
+    /// Nil for text-only turns, so pre-existing frames stay byte-identical.
+    public var media: [MediaReference]?
 
     /// Creates a stream done frame.
     public init(
@@ -163,7 +170,8 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
         roundIndex: Int? = nil,
         completedAt: Double? = nil,
         retainedSteerCount: Int? = nil,
-        recallDiagnostics: RecallSummary? = nil
+        recallDiagnostics: RecallSummary? = nil,
+        media: [MediaReference]? = nil
     ) {
         self.type = "done"
         self.text = text
@@ -188,6 +196,7 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
             retainedSteerCount
         }
         self.recallDiagnostics = recallDiagnostics
+        self.media = media
         // Derive the turn's highest round from its actions when the caller omits it,
         // so multi-round turns advertise their boundary count without extra bookkeeping.
         if let roundIndex {
@@ -229,6 +238,8 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
         case retainedSteerCount
         /// Content-free recall summary for the chip.
         case recallDiagnostics
+        /// Media references presented onto the final assistant message.
+        case media
     }
 
     /// Decodes a terminal frame, defaulting a missing parked flag for back-compat while rejecting
@@ -271,6 +282,7 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
             retainedSteerCount
         }
         self.recallDiagnostics = try container.decodeIfPresent(RecallSummary.self, forKey: .recallDiagnostics)
+        self.media = try container.decodeIfPresent([MediaReference].self, forKey: .media)
     }
 
     /// Encodes a terminal frame, omitting an absent round so older decoders see no new key.
@@ -295,6 +307,8 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
         try container.encodeIfPresent(retainedSteerCount, forKey: .retainedSteerCount)
         // Omit an absent summary so older dashboards see no new key and render no chip.
         try container.encodeIfPresent(recallDiagnostics, forKey: .recallDiagnostics)
+        // Omit absent media so pre-existing frames decode byte-identically.
+        try container.encodeIfPresent(media, forKey: .media)
     }
 
     /// Creates a terminal frame from an orchestrator response.
@@ -314,7 +328,8 @@ public struct WSStreamDone: Codable, Sendable, Equatable {
             warnings: response.warnings.isEmpty ? nil : response.warnings,
             completedAt: response.completedAt,
             retainedSteerCount: retainedSteerCount,
-            recallDiagnostics: response.recallDiagnostics
+            recallDiagnostics: response.recallDiagnostics,
+            media: response.media
         )
     }
 }

@@ -600,6 +600,39 @@ public actor ConversationManager {
         await deletePersistedSessionUncancellable(id: id)
     }
 
+    /// Union of media identifiers across all in-memory sessions.
+    /// Actor-isolated snapshot with no disk read, so sweep never resurrects
+    /// ids from sessions this process has already dropped.
+    public func liveMediaIDs() async -> Set<UUID> {
+        inMemoryLiveMediaIDs()
+    }
+
+    /// Boot-sweep live set: in-memory references unioned with persisted ones.
+    /// The persisted read never populates sessions or reconciles dangling calls,
+    /// so boot cannot rewrite histories or drop unpersisted in-memory sessions.
+    public func liveMediaIDsIncludingPersisted() async throws -> Set<UUID> {
+        var ids = inMemoryLiveMediaIDs()
+        guard let path = episodesDBPath else { return ids }
+        let persisted = try await SQLiteSerialIO.run {
+            try SessionStoreIO.readMediaIDs(dbPath: path)
+        }
+        ids.formUnion(persisted)
+        return ids
+    }
+
+    /// Snapshot of media identifiers across in-memory sessions only.
+    private func inMemoryLiveMediaIDs() -> Set<UUID> {
+        var ids: Set<UUID> = []
+        for session in sessions.values {
+            for message in session.messages {
+                if let media = message.media {
+                    ids.formUnion(media.map(\.id))
+                }
+            }
+        }
+        return ids
+    }
+
     /// Removes all sessions from memory and the persisted store.
     public func removeAllSessions() async {
         sessions.removeAll()

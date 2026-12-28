@@ -9,8 +9,8 @@ extension ConversationManager {
     }
 
     /// Copy safe for durable history with transient screenshot pixels removed.
-    /// Keeps the content hash plus surrounding text so the audit trail can
-    /// correlate the capture without retaining recoverable pixels.
+    /// Media references ride along verbatim; only inline pixels are replaced,
+    /// keeping surrounding text and the hash so audit can correlate the capture.
     static func redactedForPersistence(_ session: ConversationSession) -> ConversationSession {
         var copy = session
         copy.messages = session.messages.map { message in

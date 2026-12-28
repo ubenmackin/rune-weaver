@@ -149,6 +149,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     }
     registerHealthRoute(app)
     registerChatRoute(app)
+    registerMediaRoutes(app)
     registerSessionRoutes(app)
     registerToolRoutes(app)
     registerPluginRoutes(app)
@@ -733,8 +734,13 @@ private func registerHealthRoute(_ app: Application) {
 
 /// Validates chat text once for REST and WebSocket.
 func validatedChatText(_ raw: String) throws -> String {
+    try validatedChatText(raw, hasMedia: false)
+}
+
+/// Validates chat text with attachment awareness: empty text is allowed when media is attached.
+func validatedChatText(_ raw: String, hasMedia: Bool) throws -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else {
+    guard !trimmed.isEmpty || hasMedia else {
         throw Abort(.badRequest, reason: "text must not be empty")
     }
     guard trimmed.count <= ChatRequest.maxTextLength else {

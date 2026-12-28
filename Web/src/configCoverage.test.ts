@@ -33,6 +33,8 @@ const EXPECTED_LEAF_KEYS: readonly string[] = [
   "llm.providers.*.api_style",
   "llm.providers.*.context_length",
   "llm.providers.*.supports_vision",
+  "llm.providers.*.supports_image_generation",
+  "llm.providers.*.image_model",
   "llm.providers.*.slot_count",
   "llm.providers.*.cache_prompt",
   "memory.vector_db_path",
@@ -434,6 +436,8 @@ describe("configCoverage", () => {
 
   it("resolves concrete dynamic instances through wildcard templates", () => {
     expect(coverageForConfigKey("llm.providers.mlx.enabled")).toBe("llm-pane");
+    expect(coverageForConfigKey("llm.providers.mlx.supports_image_generation")).toBe("llm-pane");
+    expect(coverageForConfigKey("llm.providers.mlx.image_model")).toBe("llm-pane");
     expect(coverageForConfigKey("email.accounts.icloud.host")).toBe("scheduler-pane");
     expect(coverageForConfigKey("scheduler.jobs.morning digest.prompt")).toBe(
       "scheduler-pane",

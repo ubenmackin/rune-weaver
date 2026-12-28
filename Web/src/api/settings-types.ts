@@ -31,6 +31,8 @@ export interface ProviderConfigData {
   slotCount?: number;
   cachePrompt?: boolean;
   supportsVision?: boolean;
+  supportsImageGeneration?: boolean;
+  imageModel?: string;
 }
 
 export interface EmailAccountData {

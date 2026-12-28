@@ -25,6 +25,9 @@ public struct Message: Sendable, Codable, Equatable, Identifiable {
     public let role: Role
     /// Text content of the message.
     public let content: String
+    /// Media references attached to this message, if any.
+    /// Persisted as references only; bytes live in the media store.
+    public let media: [MediaReference]?
     /// Tool-call identifier this message answers, if `role == .tool`.
     public let toolCallID: String?
     /// Whether a `tool`-role message represents a failure.
@@ -48,6 +51,7 @@ public struct Message: Sendable, Codable, Equatable, Identifiable {
         id: UUID = UUID(),
         role: Role,
         content: String,
+        media: [MediaReference]? = nil,
         toolCallID: String? = nil,
         isError: Bool? = nil,
         errorKind: ToolErrorKind? = nil,
@@ -58,6 +62,7 @@ public struct Message: Sendable, Codable, Equatable, Identifiable {
         self.id = id
         self.role = role
         self.content = content
+        self.media = media
         self.toolCallID = toolCallID
         self.isError = isError
         self.errorKind = errorKind
@@ -79,6 +84,23 @@ public struct Message: Sendable, Codable, Equatable, Identifiable {
             id: id,
             role: role,
             content: content,
+            media: media,
+            toolCallID: toolCallID,
+            isError: isError,
+            errorKind: errorKind,
+            createdAt: createdAt,
+            reasoning: reasoning,
+            exitCode: exitCode
+        )
+    }
+
+    /// Returns a copy with updated media, preserving other properties.
+    public func withMedia(_ media: [MediaReference]?) -> Message {
+        Message(
+            id: id,
+            role: role,
+            content: content,
+            media: media,
             toolCallID: toolCallID,
             isError: isError,
             errorKind: errorKind,
@@ -94,6 +116,7 @@ public struct Message: Sendable, Codable, Equatable, Identifiable {
             id: id,
             role: role,
             content: content,
+            media: media,
             toolCallID: toolCallID,
             isError: isError,
             errorKind: errorKind,

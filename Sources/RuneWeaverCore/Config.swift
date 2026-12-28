@@ -195,6 +195,10 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
     /// Whether the model accepts vision input (screenshots, images).
     /// Nil uses backend defaults (true for cloud endpoints, false for local servers).
     public var supportsVision: Bool?
+    /// Whether the endpoint serves image generation through `images/generations`.
+    public var supportsImageGeneration: Bool?
+    /// Image model identifier for generation; nil reuses `model`.
+    public var imageModel: String?
     /// Sticky slot pool size for llama.cpp prefix reuse. Nil keeps server
     /// auto-assignment so small `--parallel` servers never see an out-of-range
     /// id; set it to the server's `--parallel` value to opt into pinning.
@@ -214,6 +218,8 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
         apiStyle: APIStyle = .chatCompletions,
         contextLength: Int? = nil,
         supportsVision: Bool? = nil,
+        supportsImageGeneration: Bool? = nil,
+        imageModel: String? = nil,
         slotCount: Int? = LlamaPrefixReuse.defaultSlotCount,
         cachePrompt: Bool? = LlamaPrefixReuse.defaultCachePrompt
     ) {
@@ -225,6 +231,8 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
         self.apiStyle = apiStyle
         self.contextLength = contextLength
         self.supportsVision = supportsVision
+        self.supportsImageGeneration = supportsImageGeneration
+        self.imageModel = imageModel
         self.slotCount = slotCount
         self.cachePrompt = cachePrompt
     }
@@ -239,6 +247,8 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
         case apiStyle
         case contextLength
         case supportsVision
+        case supportsImageGeneration
+        case imageModel
         case slotCount
         case cachePrompt
     }
@@ -253,6 +263,8 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
         self.apiStyle = try container.decodeIfPresent(APIStyle.self, forKey: .apiStyle) ?? .chatCompletions
         self.contextLength = try container.decodeIfPresent(Int.self, forKey: .contextLength)
         self.supportsVision = try container.decodeIfPresent(Bool.self, forKey: .supportsVision)
+        self.supportsImageGeneration = try container.decodeIfPresent(Bool.self, forKey: .supportsImageGeneration)
+        self.imageModel = try container.decodeIfPresent(String.self, forKey: .imageModel)
         self.slotCount = try container.decodeIfPresent(Int.self, forKey: .slotCount)
         self.cachePrompt = try container.decodeIfPresent(Bool.self, forKey: .cachePrompt)
     }
@@ -267,6 +279,8 @@ public struct ProviderConfig: Sendable, Codable, Equatable {
         try container.encode(apiStyle, forKey: .apiStyle)
         try container.encodeIfPresent(contextLength, forKey: .contextLength)
         try container.encodeIfPresent(supportsVision, forKey: .supportsVision)
+        try container.encodeIfPresent(supportsImageGeneration, forKey: .supportsImageGeneration)
+        try container.encodeIfPresent(imageModel, forKey: .imageModel)
         try container.encodeIfPresent(slotCount, forKey: .slotCount)
         try container.encodeIfPresent(cachePrompt, forKey: .cachePrompt)
     }

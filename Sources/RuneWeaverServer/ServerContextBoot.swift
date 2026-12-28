@@ -79,6 +79,8 @@ extension ServerContext {
         let fanOutConfig: FanOutConfig
         let activeTurns: ActiveTurnTracker
         let persona: PersonaConfig
+        /// The one media artifact store shared with the tool bus, tools, and routes.
+        let mediaStore: MediaStore
     }
 
     /// Boot-time configuration resolved before durable stores open.
@@ -155,6 +157,10 @@ extension ServerContext {
         let transports: ToolTransports
         let memoryEngine: MemoryEngine
         let embedder: any EmbeddingsBackend?
+        /// The one media artifact store shared with chat attachments, serving, and media tools.
+        let mediaStore: MediaStore
+        /// Boot-built image-generation client, or nil when no provider opts in.
+        let imageGenerator: any ImageGenerating?
         let goals: GoalComponents
         let stagedFiles: StagedFilesStore
         /// Workspace store backing the shell default directory and quota gate.
@@ -216,7 +222,9 @@ extension ServerContext {
             policyStore: args.policyStore,
             egressSupervisor: args.egressSupervisor,
             workspaceConfig: args.configs.workspace,
-            workspaceStore: args.workspaceStore
+            workspaceStore: args.workspaceStore,
+            mediaStore: args.mediaStore,
+            imageGenerator: args.imageGenerator
         )
     }
 
@@ -245,7 +253,8 @@ extension ServerContext {
             securityConfig: args.securityConfig,
             permissionGate: args.permissionGate,
             recallBudgets: args.recallBudgets,
-            persona: args.persona
+            persona: args.persona,
+            mediaStore: args.mediaStore
         )
         // The serving provider doubles as the guarded judge so file mode plus
         // judge travel together from boot instead of defaulting to surfacing all.
@@ -412,6 +421,10 @@ extension ServerContext {
         let permissionGate: PermissionGate
         /// Prebuilt supervisor so boot builds the gateway once with one instance.
         let existingSupervisor: OutboundEgressSupervisor?
+        /// The one media artifact store shared with requests, tools, and chat routes.
+        let mediaStore: MediaStore
+        /// Boot-built image-generation client, or nil when no provider opts in.
+        let imageGenerator: any ImageGenerating?
     }
 
     /// Sets up egress supervision, re-evaluates plugins, and registers all builtin tools.
@@ -431,6 +444,7 @@ extension ServerContext {
         try await registerBuiltinTools(BuiltinToolArgs(
             bus: args.services.bus, configs: args.configs, transports: args.transports,
             memoryEngine: args.memoryEngine, embedder: args.embedder,
+            mediaStore: args.mediaStore, imageGenerator: args.imageGenerator,
             goals: args.goals, stagedFiles: args.stagedFiles,
             workspaceStore: args.workspaceStore,
             supersededReviewNotifier: makeStagedSupersedeNotifier(hub: args.services.durable.hub),
@@ -663,7 +677,9 @@ extension ServerContext {
         watchdog: BehaviorWatchdog? = nil,
         sovereignLedger: SovereignLedger? = nil,
         onboarding: any OnboardingStoring? = nil,
-        notificationsConfig: NotificationsConfig = NotificationsConfig()
+        notificationsConfig: NotificationsConfig = NotificationsConfig(),
+        imageGenerator: any ImageGenerating? = nil,
+        mediaStore: MediaStore? = nil
     ) async throws -> ServerContext {
         // Single store plus workspace resolve first so supervisor and routes share one instance.
         let (resolvedPolicyStore, resolvedWorkspaceStore) = await resolveMakePolicyWorkspace(
@@ -698,6 +714,10 @@ extension ServerContext {
         let bootSupervisor = egress.supervisor
         let resolvedBrowserGateway = egress.gateway
         let transports = egress.transports
+        // One artifact store per process so upload, chat, serving, and the media tools
+        // all observe the same index; an injected store roots the artifact directory
+        // for callers that isolate it, and the default home root serves production.
+        let resolvedMediaStore = mediaStore ?? MediaStore()
         // Goal plus ledger resolve together so restarts reuse one database path.
         let goalState = try await resolveMakeGoalState(
             services: services, conversations: conversations, episodesDBPath: episodesDBPath,
@@ -722,14 +742,15 @@ extension ServerContext {
             notifier: webPush.combinedNotifier, indexCoordinator: indexCoordinator,
             goalStore: services.goalStore, goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
             proactiveConfig: proactiveConfig, fanOutConfig: fanOutConfig,
-            activeTurns: activeTurns, persona: persona
+            activeTurns: activeTurns, persona: persona, mediaStore: resolvedMediaStore
         ))
         let egressSupervisor = try await registerAllTools(ToolRegistrationArgs(
             services: services, configs: toolConfigs, transports: transports,
             memoryEngine: memoryEngine, embedder: embedder, goals: goalComponents,
             stagedFiles: stagedFilesStore, workspaceStore: resolvedWorkspaceStore,
             fanOutEngine: engines.fanOutEngine, policyStore: resolvedPolicyStore,
-            secrets: secrets, permissionGate: permissionGate, existingSupervisor: bootSupervisor
+            secrets: secrets, permissionGate: permissionGate, existingSupervisor: bootSupervisor,
+            mediaStore: resolvedMediaStore, imageGenerator: imageGenerator
         ))
 
         let context = ServerContext(
@@ -758,8 +779,14 @@ extension ServerContext {
             persona: persona, watchdog: watchdog, sovereignLedger: resolvedSovereignLedger,
             onboarding: onboarding ?? OnboardingStore(dbPath: dbPath),
             approvalDecisions: ApprovalDecisionLogStore(dbPath: dbPath),
-            pushSubscriptions: webPush.subscriptions, webPushSender: webPush.sender
+            pushSubscriptions: webPush.subscriptions, webPushSender: webPush.sender,
+            mediaStore: resolvedMediaStore
         )
+        // Orphans from a prior process purged before serving: no in-flight upload can exist yet.
+        // The live set unions persisted references without loading sessions, so boot
+        // cannot reconcile-rewrite histories or drop unpersisted in-memory sessions.
+        let bootLiveIDs = try await conversations.liveMediaIDsIncludingPersisted()
+        _ = await resolvedMediaStore.sweep(liveIDs: bootLiveIDs, minimumAge: 0)
         // Await the verified-pulse wiring before serving so early tool calls
         // observe watchdog counts and goal/policy changes invalidate the
         // shared answer cache from the first turn.

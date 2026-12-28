@@ -1,6 +1,10 @@
 // Rune Weaver Dashboard — Chat interface formatting, clipboard, selection, and parked flight utilities.
 
-import { normalizeLineEndings, type PermissionRequest } from "../../api";
+import {
+  normalizeLineEndings,
+  type MediaReferenceDTO,
+  type PermissionRequest,
+} from "../../api";
 import {
   approvalSessionID,
   isSameSession,
@@ -14,6 +18,7 @@ import {
   type MessageItem,
   type ParkedFlight,
   type ParkedFlightStoreOutcome,
+  type PendingAttachment,
   type PrunedParkedFlights,
 } from "./chatTypes";
 import { flatTextFromSegments } from "./chatTimeline";
@@ -416,4 +421,115 @@ export function canAdoptFromLive(
   live: { active?: unknown } | null | undefined,
 ): boolean {
   return !!live && live.active === true;
+}
+
+// Mirrors the engine's fixed upload bounds so the composer refuses an oversized
+// attachment before spending a multi-megabyte upload on it.
+export const MAX_ATTACHMENTS = 4;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_PDF_BYTES = 25 * 1024 * 1024;
+export const MAX_TEXT_BYTES = 1 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+
+const IMAGE_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "gif",
+  "heic",
+  "heif",
+]);
+
+export type AttachmentKind = "image" | "pdf" | "text";
+
+// Client-side kind by extension: content proof belongs to the engine, so the UI
+// only needs the family to pick a cap and a chip label.
+export function attachmentKindForFileName(fileName: string): AttachmentKind {
+  const lowered = fileName.toLowerCase();
+  const dot = lowered.lastIndexOf(".");
+  const extension = dot === -1 ? "" : lowered.slice(dot + 1);
+  if (IMAGE_EXTENSIONS.has(extension)) return "image";
+  if (extension === "pdf") return "pdf";
+  return "text";
+}
+
+// Rejects a selection with stable user-facing strings: a count overrun adds
+// nothing, per-file caps drop only the offending file, and the window total
+// drops files until the combined selection fits.
+export function validateAttachmentSelection(
+  existing: PendingAttachment[],
+  incoming: File[],
+): { accepted: PendingAttachment[]; error: string | null } {
+  if (incoming.length === 0) return { accepted: [], error: null };
+  if (existing.length + incoming.length > MAX_ATTACHMENTS) {
+    return { accepted: [], error: "Only the first 4 files can be attached." };
+  }
+  const accepted: PendingAttachment[] = [];
+  let error: string | null = null;
+  let totalBytes = totalAttachmentBytes(existing);
+  for (const file of incoming) {
+    const kind = attachmentKindForFileName(file.name);
+    if (kind === "image" && file.size > MAX_IMAGE_BYTES) {
+      error = `${file.name} is too large: images are limited to 10 MiB.`;
+      continue;
+    }
+    if (kind === "pdf" && file.size > MAX_PDF_BYTES) {
+      error = `${file.name} is too large: PDFs are limited to 25 MiB.`;
+      continue;
+    }
+    if (kind === "text" && file.size > MAX_TEXT_BYTES) {
+      error = `${file.name} is too large: text files are limited to 1 MiB.`;
+      continue;
+    }
+    if (totalBytes + file.size > MAX_TOTAL_BYTES) {
+      error = "Attachments exceed the 32 MiB total limit.";
+      continue;
+    }
+    totalBytes += file.size;
+    accepted.push({ file, previewUrl: null });
+  }
+  return { accepted, error };
+}
+
+// Totals a chip list: restored attachments keep their original file sizes so a
+// rollback can re-check the same total bound the selection checked.
+function totalAttachmentBytes(attachments: PendingAttachment[]): number {
+  return attachments.reduce((sum, entry) => sum + entry.file.size, 0);
+}
+
+// Converts an uploaded response into the persisted reference shape shared by
+// optimistic bubbles and history messages.
+export function mediaReferenceFromUpload(response: {
+  mediaID: string;
+  kind: string;
+  fileName: string;
+  mimeType: string;
+  byteCount: number;
+}): MediaReferenceDTO {
+  const kind =
+    response.kind === "image" || response.kind === "pdf" ? response.kind : "textFile";
+  return {
+    id: response.mediaID,
+    kind,
+    fileName: response.fileName,
+    mimeType: response.mimeType,
+    byteCount: response.byteCount,
+    source: "chatAttachment",
+  };
+}
+
+// Local display size for a chip: one decimal of KiB/MiB so a multi-megabyte
+// attachment stays readable without a unit table.
+export function formatBytes(count: number): string {
+  if (count < 1024) return `${count} B`;
+  if (count < 1024 * 1024) return `${(count / 1024).toFixed(1)} KiB`;
+  return `${(count / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+// Short label for a chip without an image preview: image kinds are
+// previewable, so only the document families fall through here.
+export function attachmentKindLabel(kind: AttachmentKind): string {
+  if (kind === "pdf") return "PDF";
+  return "TXT";
 }

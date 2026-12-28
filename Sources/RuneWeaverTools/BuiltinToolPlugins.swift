@@ -7,7 +7,7 @@ public enum BuiltinToolPlugins {
     /// Tool names that ship disabled on every fresh registration. A stock install therefore never
     /// puts these tools in front of the model until the operator enables them.
     public static let shipsDisabledToolNames: Set<String> = Set(
-        DesktopTools.allToolNames + FanOutTools.toolNames
+        DesktopTools.allToolNames + FanOutTools.toolNames + [InlineMediaTools.generateToolName]
     )
 
     /// Builds the full built-in tool suite (Email, Messages, Calendar, Reminders, Files, Bash,
@@ -51,7 +51,9 @@ public enum BuiltinToolPlugins {
         policyStore: PolicyStore? = nil,
         egressSupervisor: OutboundEgressSupervisor? = nil,
         workspaceConfig: WorkspaceConfig = WorkspaceConfig(),
-        workspaceStore: WorkspaceStore? = nil
+        workspaceStore: WorkspaceStore? = nil,
+        mediaStore: MediaStore? = nil,
+        imageGenerator: any ImageGenerating? = nil
     ) async throws -> [any Tool] {
         // Resolve the one store first so exactly one instance backs this
         // build; the inner web/browser build reuses it instead of loading a
@@ -92,7 +94,8 @@ public enum BuiltinToolPlugins {
             stagedFilesStore: stagedFilesStore,
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
-            supersededReviewNotifier: supersededReviewNotifier
+            supersededReviewNotifier: supersededReviewNotifier,
+            mediaStore: mediaStore
         )
         // Bash always registers so GET /tools stays stable; a disabled config fails closed inside
         // BashTool.execute via its enabled guard.
@@ -136,6 +139,12 @@ public enum BuiltinToolPlugins {
         if let mediaConfig {
             tools += MediaTools.makeTools(mediaConfig: mediaConfig, transport: mediaTransport, secrets: mediaSecrets)
         }
+        tools += InlineMediaTools.makeTools(
+            mediaStore: mediaStore,
+            imageGenerator: imageGenerator,
+            homeDirectoryURL: nil,
+            filesConfig: filesConfig ?? FilesConfig()
+        )
         tools += DesktopTools.makeTools(
             desktopConfig: desktopConfig,
             captureBridge: desktopCaptureBridge,
@@ -179,7 +188,9 @@ public enum BuiltinToolPlugins {
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         workspaceStore: WorkspaceStore? = nil,
         calendarGateway: any CalendarGateway? = nil,
-        remindersGateway: any RemindersGateway? = nil
+        remindersGateway: any RemindersGateway? = nil,
+        mediaStore: MediaStore? = nil,
+        imageGenerator: any ImageGenerating? = nil
     ) async throws -> [any Tool] {
         let appLLMOrigins = LLMOrigins.serverURLs(from: config.llm)
         return try await makeAllTools(
@@ -214,7 +225,9 @@ public enum BuiltinToolPlugins {
             policyStore: policyStore,
             egressSupervisor: egressSupervisor,
             workspaceConfig: config.workspace,
-            workspaceStore: workspaceStore
+            workspaceStore: workspaceStore,
+            mediaStore: mediaStore,
+            imageGenerator: imageGenerator
         )
     }
 
@@ -261,7 +274,9 @@ public enum BuiltinToolPlugins {
         policyStore: PolicyStore? = nil,
         egressSupervisor: OutboundEgressSupervisor? = nil,
         workspaceConfig: WorkspaceConfig = WorkspaceConfig(),
-        workspaceStore: WorkspaceStore? = nil
+        workspaceStore: WorkspaceStore? = nil,
+        mediaStore: MediaStore? = nil,
+        imageGenerator: any ImageGenerating? = nil
     ) async throws {
         let shipsDisabled = Self.shipsDisabledToolNames
         for tool in try await makeAllTools(
@@ -303,7 +318,9 @@ public enum BuiltinToolPlugins {
             policyStore: policyStore,
             egressSupervisor: egressSupervisor,
             workspaceConfig: workspaceConfig,
-            workspaceStore: workspaceStore
+            workspaceStore: workspaceStore,
+            mediaStore: mediaStore,
+            imageGenerator: imageGenerator
         ) {
             // Every other builtin keeps the enabled-by-default registration; capabilities in
             // `shipsDisabledToolNames` ship disabled so only an operator-enabled tool goes live
@@ -451,6 +468,7 @@ extension BuiltinToolPlugins {
             + GoalTools.toolNames
             + toolNames
             + MediaTools.toolNames
+            + InlineMediaTools.toolNames
             + DesktopTools.allToolNames
             + FanOutTools.toolNames
     }
@@ -469,7 +487,8 @@ extension BuiltinToolPlugins {
         stagedFilesStore: StagedFilesStore? = nil,
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
-        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil
+        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
+        mediaStore: MediaStore? = nil
     ) -> [any Tool] {
         var tools: [any Tool] = []
         if let emailConfig {
@@ -504,10 +523,13 @@ extension BuiltinToolPlugins {
         #endif
         tools += CalendarTools.makeTools(gateway: effectiveCalendarGateway)
         tools += RemindersTools.makeTools(gateway: effectiveRemindersGateway)
+        // The shared store lets files.read image views persist fileView artifacts
+        // so history can re-view them instead of losing the bytes.
         tools += FilesTools.makeTools(
             filesConfig: filesConfig ?? FilesConfig(),
             stagedFilesStore: stagedFilesStore,
-            supersededReviewNotifier: supersededReviewNotifier
+            supersededReviewNotifier: supersededReviewNotifier,
+            mediaStore: mediaStore
         )
         return tools
     }

@@ -5,6 +5,12 @@ import os
 @testable import RuneWeaverCore
 @testable import RuneWeaverTools
 import Testing
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+#if canImport(CoreText)
+    import CoreText
+#endif
 
 /// Isolated filesystem helpers for the files suites.
 private enum FilesTestSupport {
@@ -57,6 +63,35 @@ private enum FilesTestSupport {
         let truncated: Bool
         /// Selected text.
         let content: String
+        /// Stored media artifact id, absent on text reads.
+        let mediaID: String?
+        /// Coarse media category, absent on text reads.
+        let mimeCategory: String?
+    }
+
+    /// Minimal 1x1 PNG bytes decoded without a client-side image library.
+    static func onePixelPNG() -> Data {
+        Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==") ?? Data()
+    }
+
+    /// Minimal text-bearing PDF bytes exercising the extractor's CoreGraphics path.
+    static func textPDF(_ text: String) -> Data {
+        let pdfData = NSMutableData()
+        var mediaBox = CGRect(x: 0, y: 0, width: 300, height: 200)
+        guard let consumer = CGDataConsumer(data: pdfData as CFMutableData),
+              let context = CGContext(consumer: consumer, mediaBox: &mediaBox, nil)
+        else {
+            return Data()
+        }
+        context.beginPDFPage(nil)
+        let font = CTFontCreateWithName("Helvetica" as CFString, 14, nil)
+        let attributes: [NSAttributedString.Key: Any] = [NSAttributedString.Key(kCTFontAttributeName as String): font]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        context.textPosition = CGPoint(x: 20, y: 100)
+        CTLineDraw(line, context)
+        context.endPDFPage()
+        context.closePDF()
+        return pdfData as Data
     }
 
     /// Decoded shape of one grep hit.
@@ -220,6 +255,83 @@ struct FilesToolsTests {
     }
 
     @Test
+    func `Media store is denied by default on read and write and survives an emptied deny list`() throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        // Media store holds user attachments; an ordinary read/write must never
+        // reach it, and the engine-owned always-deny keeps the boundary when
+        // an operator replaces the editable deny list with an empty array.
+        let protectedPaths = [
+            ".runeweaver/media",
+            ".runeweaver/media/index.json",
+            ".runeweaver/media/00000000-0000-0000-0000-000000000000.png"
+        ]
+        let emptied = FilesConfig(denyPatterns: [], allowRoots: [home.path])
+        for relative in protectedPaths {
+            let candidate = home.appendingPathComponent(relative).path
+            let defaultDecision = FilesAccessGuard.evaluate(path: candidate, homeDirectoryURL: home)
+            #expect(defaultDecision.allowed == false, "Expected default deny for \(relative)")
+            #expect((defaultDecision.reason ?? "").contains("deny pattern"), "Expected reason for \(relative)")
+            let emptyDecision = FilesAccessGuard.evaluate(path: candidate, homeDirectoryURL: home, filesConfig: emptied)
+            #expect(emptyDecision.allowed == false, "Expected always-deny for \(relative)")
+            #expect((emptyDecision.reason ?? "").contains("deny pattern"), "Expected reason for \(relative)")
+        }
+        // The same boundary holds for the write classifier regardless of write mode.
+        for relative in protectedPaths {
+            let candidate = home.appendingPathComponent(relative).path
+            for config in [
+                FilesConfig(denyPatterns: [], writeMode: .live),
+                FilesConfig(denyPatterns: [], allowRoots: [home.path], writeMode: .staged)
+            ] {
+                let decision = WritePathPolicy.classify(path: candidate, filesConfig: config, homeDirectoryURL: home)
+                #expect(decision.posture == .deny, "Expected write deny for \(relative)")
+                #expect((decision.reason ?? "").contains("deny pattern"), "Expected reason for \(relative)")
+            }
+        }
+    }
+
+    @Test
+    func `Read and write tools refuse media store paths without leaking index bytes`() async throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        let mediaDir = home.appendingPathComponent(".runeweaver/media", isDirectory: true)
+        try FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+        let index = mediaDir.appendingPathComponent("index.json")
+        try FilesTestSupport.write("MEDIA-INDEX-SECRET", at: index)
+        let attachment = mediaDir.appendingPathComponent("blob.png")
+        try FilesTestSupport.onePixelPNG().write(to: attachment, options: .atomic)
+
+        let readTool = FilesReadTool(homeDirectoryURL: home)
+        for target in [index, attachment] {
+            let output = try await readTool.execute(
+                input: ToolInput(toolName: "files.read", argumentsJSON: #"{"path":"\#(target.path)"}"#),
+                context: ToolContext(conversationID: UUID())
+            )
+            #expect(output.isError == true)
+            #expect(!output.content.contains("MEDIA-INDEX-SECRET"))
+            #expect(output.content.contains("approvalRequired"))
+        }
+
+        let stagedStore = StagedFilesStore(dbPath: base.appendingPathComponent("write.db").path)
+        let writeTool = FilesWriteTool(
+            homeDirectoryURL: home,
+            filesConfig: FilesConfig(denyPatterns: [], writeMode: .live),
+            stagedFilesStore: stagedStore
+        )
+        let writeOutput = try await writeTool.execute(
+            input: ToolInput(
+                toolName: "files.write",
+                argumentsJSON: "{\"path\":\"\(index.path)\",\"content\":\"TAMPERED\\n\",\"mode\":\"live\"}"
+            ),
+            context: ToolContext(conversationID: UUID(), approved: true)
+        )
+        #expect(writeOutput.isError == true)
+        #expect(writeOutput.content.contains("Access denied"))
+        #expect(try String(contentsOf: index, encoding: .utf8) == "MEDIA-INDEX-SECRET")
+        #expect(!FileManager.default.fileExists(atPath: mediaDir.appendingPathComponent(".rune_index.json").path))
+    }
+
+    @Test
     func `Guard flags outside-home paths for approval`() throws {
         let (base, home) = try FilesTestSupport.makeBaseAndHome()
         defer { FilesTestSupport.cleanup(base) }
@@ -380,6 +492,101 @@ struct FilesToolsTests {
         )
         #expect(output.isError == true)
         #expect(output.content.lowercased().contains("binary"))
+    }
+
+    @Test
+    func `Read views a PNG inline and stores a fileView artifact`() async throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        let image = home.appendingPathComponent("pixel.png")
+        try FilesTestSupport.onePixelPNG().write(to: image, options: .atomic)
+        let storeRoot = base.appendingPathComponent("media", isDirectory: true)
+        let store = MediaStore(rootURL: storeRoot)
+        let tool = FilesReadTool(homeDirectoryURL: home, mediaStore: store)
+        let output = try await tool.execute(
+            input: ToolInput(toolName: "files.read", argumentsJSON: #"{"path":"\#(image.path)"}"#),
+            context: ToolContext(conversationID: UUID())
+        )
+        #expect(output.isError == false)
+        let decoded = try JSONDecoder().decode(FilesTestSupport.Read.self, from: Data(output.content.utf8))
+        #expect(decoded.path == FilesAccessGuard.resolvedURL(for: image.path).path)
+        #expect(decoded.content == "")
+        #expect(decoded.truncated == false)
+        #expect(decoded.mimeCategory == "image")
+        // The tool result carries the mediaID only: no inline pixels ride into tool_end.
+        #expect(!output.content.contains("data:image"))
+        #expect(!output.content.contains("imageDataBase64"))
+        let mediaID = try #require(decoded.mediaID)
+        let stored = try #require(await store.reference(id: UUID(uuidString: mediaID) ?? UUID()))
+        #expect(stored.source == .fileView)
+        #expect(stored.kind == .image)
+        // Viewing is not presenting: the model payload carries no mediaIDs.
+        #expect(output.mediaIDs == [])
+        // Offset and limit are ignored on the media branch.
+        let windowed = try await tool.execute(
+            input: ToolInput(
+                toolName: "files.read",
+                argumentsJSON: #"{"path":"\#(image.path)","offset":5,"limit":1}"#
+            ),
+            context: ToolContext(conversationID: UUID())
+        )
+        #expect(windowed.isError == false)
+        let windowedDecoded = try JSONDecoder().decode(FilesTestSupport.Read.self, from: Data(windowed.content.utf8))
+        #expect(windowedDecoded.mediaID == mediaID)
+        #expect(!windowed.content.contains("imageDataBase64"))
+    }
+
+    @Test
+    func `Read rejects undecodable image bytes`() async throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        let image = home.appendingPathComponent("garbage.png")
+        try Data("not an image at all".utf8).write(to: image, options: .atomic)
+        let tool = FilesReadTool(homeDirectoryURL: home, mediaStore: MediaStore(rootURL: base.appendingPathComponent("media", isDirectory: true)))
+        let output = try await tool.execute(
+            input: ToolInput(toolName: "files.read", argumentsJSON: #"{"path":"\#(image.path)"}"#),
+            context: ToolContext(conversationID: UUID())
+        )
+        #expect(output.isError == true)
+        #expect(output.content.lowercased().contains("decod"))
+    }
+
+    @Test
+    func `Read extracts text from a PDF`() async throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        let pdf = home.appendingPathComponent("sample.pdf")
+        let bytes = FilesTestSupport.textPDF("Hello PDF layer")
+        try #require(!bytes.isEmpty)
+        try bytes.write(to: pdf, options: .atomic)
+        let tool = FilesReadTool(homeDirectoryURL: home)
+        let output = try await tool.execute(
+            input: ToolInput(toolName: "files.read", argumentsJSON: #"{"path":"\#(pdf.path)"}"#),
+            context: ToolContext(conversationID: UUID())
+        )
+        #expect(output.isError == false)
+        let decoded = try JSONDecoder().decode(FilesTestSupport.Read.self, from: Data(output.content.utf8))
+        #expect(decoded.mimeCategory == "pdf")
+        #expect(decoded.path == FilesAccessGuard.resolvedURL(for: pdf.path).path)
+        #expect(decoded.content.contains("Hello PDF layer"))
+        #expect(decoded.truncated == false)
+        #expect(!output.content.contains("imageDataBase64"))
+    }
+
+    @Test
+    func `Read denies image outside allowed roots`() async throws {
+        let (base, home) = try FilesTestSupport.makeBaseAndHome()
+        defer { FilesTestSupport.cleanup(base) }
+        let outside = base.appendingPathComponent("outside.png")
+        try FilesTestSupport.onePixelPNG().write(to: outside, options: .atomic)
+        let store = MediaStore(rootURL: base.appendingPathComponent("media", isDirectory: true))
+        let tool = FilesReadTool(homeDirectoryURL: home, mediaStore: store)
+        let output = try await tool.execute(
+            input: ToolInput(toolName: "files.read", argumentsJSON: #"{"path":"\#(outside.path)"}"#),
+            context: ToolContext(conversationID: UUID())
+        )
+        #expect(output.isError == true)
+        #expect(output.content.contains("approvalRequired"))
     }
 
     @Test

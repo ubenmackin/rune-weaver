@@ -47,7 +47,7 @@ import Foundation
             sessionsByID: inout [String: ConversationSession]
         ) throws {
             var statement: OpaquePointer?
-            let messageSelectSQL = "SELECT id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code "
+            let messageSelectSQL = "SELECT id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code, media_json "
                 + "FROM messages ORDER BY created_at ASC, rowid ASC;"
             guard sqlite3_prepare_v2(handle, messageSelectSQL, -1, &statement, nil) == SQLITE_OK else {
                 throw ConversationManagerError.persistenceFailed("Could not read messages")
@@ -68,6 +68,7 @@ import Foundation
                     id: messageID,
                     role: role,
                     content: contentText,
+                    media: outcome.media,
                     toolCallID: toolCallID,
                     isError: outcome.isError,
                     errorKind: outcome.errorKind,
@@ -118,8 +119,8 @@ import Foundation
         ) throws {
             let sessionID = session.id
             var statement: OpaquePointer?
-            let messageSQL = "SELECT id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code FROM messages "
-                + "WHERE session_id = ? ORDER BY created_at ASC, rowid ASC;"
+            let messageSQL = "SELECT id, session_id, role, content, tool_call_id, is_error, created_at, error_kind, reasoning, exit_code, "
+                + "media_json FROM messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC;"
             guard sqlite3_prepare_v2(handle, messageSQL, -1, &statement, nil) == SQLITE_OK else {
                 throw ConversationManagerError.persistenceFailed("Could not read messages for session \(sessionID)")
             }
@@ -138,6 +139,7 @@ import Foundation
                     id: messageID,
                     role: role,
                     content: contentText,
+                    media: outcome.media,
                     toolCallID: toolCallID,
                     isError: outcome.isError,
                     errorKind: outcome.errorKind,
@@ -188,7 +190,7 @@ import Foundation
             )
         }
 
-        /// Decoded error-flag, timestamp, category, reasoning, and exit-code columns for one message row.
+        /// Decoded error-flag, timestamp, category, reasoning, exit-code, and media columns.
         /// A named shape keeps the decode result self-describing at the call sites.
         struct MessageOutcome {
             let isError: Bool?
@@ -196,10 +198,10 @@ import Foundation
             let errorKind: ToolErrorKind?
             let reasoning: String?
             let exitCode: Int32?
+            let media: [MediaReference]?
         }
 
-        /// Decodes error-flag, timestamp, category, reasoning, and exit-code columns for one
-        /// message row.
+        /// Decodes the message columns for one row, with media at index 10.
         static func messageOutcome(from statement: OpaquePointer?) -> MessageOutcome {
             let isError: Bool? = if sqlite3_column_type(statement, 5) == SQLITE_NULL {
                 nil
@@ -219,8 +221,42 @@ import Foundation
                 createdAt: createdAt,
                 errorKind: errorKind,
                 reasoning: reasoning,
-                exitCode: exitCode
+                exitCode: exitCode,
+                media: decodedMedia(from: statement)
             )
+        }
+
+        /// Collects persisted media identifiers from every row's `media_json`.
+        /// Selecting only that column keeps boot sweeps from hydrating sessions.
+        static func loadAllMediaIDs(handle: OpaquePointer?) throws -> Set<UUID> {
+            var statement: OpaquePointer?
+            let mediaSelectSQL = "SELECT media_json FROM messages WHERE media_json IS NOT NULL;"
+            guard sqlite3_prepare_v2(handle, mediaSelectSQL, -1, &statement, nil) == SQLITE_OK else {
+                throw ConversationManagerError.persistenceFailed("Could not read message media")
+            }
+            defer { sqlite3_finalize(statement) }
+            var ids: Set<UUID> = []
+            while sqlite3_step(statement) == SQLITE_ROW {
+                if let media = decodeMediaReferences(from: columnText(statement, index: 0)) {
+                    ids.formUnion(media.map(\.id))
+                }
+            }
+            return ids
+        }
+
+        /// Decodes `media_json` at index 10; nil, empty, or corrupt values read as no media.
+        static func decodedMedia(from statement: OpaquePointer?) -> [MediaReference]? {
+            decodeMediaReferences(from: columnText(statement, index: 10))
+        }
+
+        /// Decodes one `media_json` payload; nil, empty, or corrupt values read as no media.
+        static func decodeMediaReferences(from text: String?) -> [MediaReference]? {
+            guard let text, !text.isEmpty,
+                  let data = text.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode([MediaReference].self, from: data),
+                  !decoded.isEmpty
+            else { return nil }
+            return decoded
         }
 
         /// Reads a nullable text column, preserving nil for SQL NULL.

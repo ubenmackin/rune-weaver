@@ -6,6 +6,27 @@ import Testing
 
 @Suite("Image Downscaler and VisionGate")
 struct ImageDownscalerAndVisionGateTests {
+    private func mediaReference(kind: MediaKind) -> MediaReference {
+        let fileName: String
+        let mimeType: String
+        switch kind {
+        case .image:
+            fileName = "photo.png"
+            mimeType = "image/png"
+        case .pdf:
+            fileName = "document.pdf"
+            mimeType = "application/pdf"
+        case .textFile:
+            fileName = "notes.txt"
+            mimeType = "text/plain"
+        }
+        return MediaReference(id: UUID(), kind: kind, fileName: fileName, mimeType: mimeType, byteCount: 1234, source: .chatAttachment)
+    }
+
+    private func placeholderOccurrences(in content: String) -> Int {
+        content.components(separatedBy: VisionGate.strippedPlaceholder).count - 1
+    }
+
     @Test
     func `Downscaler rejects non-image data cleanly`() {
         let invalidData = Data("hello not an image".utf8)
@@ -87,5 +108,82 @@ struct ImageDownscalerAndVisionGateTests {
         let stripped = VisionGate.strippedContent(json)
         #expect(stripped.contains("\"screenshotDataURL\": \"\(VisionGate.strippedPlaceholder)\""))
         #expect(!stripped.contains("AAAAAA"))
+    }
+
+    @Test
+    func `VisionGate stripMessages drops image refs and appends placeholder once`() {
+        let imageRef = mediaReference(kind: .image)
+        let pdfRef = mediaReference(kind: .pdf)
+        let message = Message(role: .user, content: "describe this photo", media: [imageRef, pdfRef])
+
+        let stripped = VisionGate.stripMessages([message], supportsVision: false)
+
+        #expect(stripped.count == 1)
+        #expect(stripped[0].media == [pdfRef])
+        #expect(stripped[0].content == "describe this photo \(VisionGate.strippedPlaceholder)")
+        #expect(placeholderOccurrences(in: stripped[0].content) == 1)
+    }
+
+    @Test
+    func `VisionGate stripMessages strips inline pixels keeps pdf ref and does not duplicate placeholder`() {
+        let imageRef = mediaReference(kind: .image)
+        let pdfRef = mediaReference(kind: .pdf)
+        let content = "Here is an image: data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA= and some trailing text."
+        let message = Message(role: .user, content: content, media: [imageRef, pdfRef])
+
+        let stripped = VisionGate.stripMessages([message], supportsVision: false)
+
+        #expect(stripped[0].media == [pdfRef])
+        #expect(stripped[0].content.contains(VisionGate.strippedPlaceholder))
+        #expect(placeholderOccurrences(in: stripped[0].content) == 1)
+        #expect(!stripped[0].content.contains("data:image/jpeg;base64"))
+        #expect(!stripped[0].content.contains("/9j/4AAQ"))
+        #expect(stripped[0].content.contains("and some trailing text."))
+    }
+
+    @Test
+    func `VisionGate stripMessages keeps pdf and text refs`() {
+        let pdfRef = mediaReference(kind: .pdf)
+        let textRef = mediaReference(kind: .textFile)
+        let message = Message(role: .user, content: "docs attached", media: [pdfRef, textRef])
+
+        let stripped = VisionGate.stripMessages([message], supportsVision: false)
+
+        #expect(stripped[0].media == [pdfRef, textRef])
+        #expect(stripped[0].content == "docs attached")
+        #expect(!stripped[0].content.contains(VisionGate.strippedPlaceholder))
+    }
+
+    @Test
+    func `VisionGate stripMessages is identity when vision is supported`() {
+        let imageRef = mediaReference(kind: .image)
+        let pdfRef = mediaReference(kind: .pdf)
+        let content = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        let message = Message(role: .user, content: content, media: [imageRef, pdfRef])
+
+        let preserved = VisionGate.stripMessages([message], supportsVision: true)
+
+        #expect(preserved == [message])
+        #expect(preserved[0].content == content)
+        #expect(preserved[0].media == [imageRef, pdfRef])
+    }
+
+    @Test
+    func `redactedForPersistence preserves media refs while replacing inline pixels`() {
+        let imageRef = mediaReference(kind: .image)
+        let pdfRef = mediaReference(kind: .pdf)
+        let textRef = mediaReference(kind: .textFile)
+        let content = "Here is an image: data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA= and some trailing text."
+        let message = Message(role: .user, content: content, media: [imageRef, pdfRef, textRef])
+        let session = ConversationSession(messages: [message])
+
+        let redacted = ConversationManager.redactedForPersistence(session)
+
+        #expect(redacted.messages.count == 1)
+        #expect(redacted.messages[0].media == [imageRef, pdfRef, textRef])
+        #expect(redacted.messages[0].content.contains(VisionGate.strippedPlaceholder))
+        #expect(!redacted.messages[0].content.contains("data:image/jpeg;base64"))
+        #expect(!redacted.messages[0].content.contains("/9j/4AAQ"))
+        #expect(redacted.messages[0].content.contains("and some trailing text."))
     }
 }

@@ -1272,6 +1272,8 @@ describe("dashboard api client", () => {
       ".aws/*",
       ".runeweaver/memory/*",
       ".runeweaver/memory/vectors/*",
+      ".runeweaver/media",
+      ".runeweaver/media/*",
       ".runeweaver/browser_profiles/*",
       ".runeweaver/policy.toml",
       ".runeweaver/auth_token",

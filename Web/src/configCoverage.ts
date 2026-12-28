@@ -50,6 +50,8 @@ export const CONFIG_SETTINGS_COVERAGE: Record<string, SettingsSurface> = {
   "llm.providers.*.api_style": "llm-pane",
   "llm.providers.*.context_length": "llm-pane",
   "llm.providers.*.supports_vision": "llm-pane",
+  "llm.providers.*.supports_image_generation": "llm-pane",
+  "llm.providers.*.image_model": "llm-pane",
   "llm.providers.*.slot_count": "llm-pane",
   "llm.providers.*.cache_prompt": "llm-pane",
   "memory.vector_db_path": "memory-pane",

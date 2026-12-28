@@ -60,8 +60,10 @@ private func initializeRESTChatTurn(
 /// Executes one REST chat turn, coordinating acquisition, streaming, cancellation, and settlement.
 private func handleRESTChatTurn(req: Request) async throws -> OrchestratorResponse {
     let body = try req.content.decode(ChatRequest.self)
-    let text = try validatedChatText(body.text)
     let context = req.application.runeWeaver
+    // Attachments resolve before turn acquisition so an unknown id rejects without taking a slot.
+    let resolvedMedia = try await ChatAttachmentResolver.resolve(mediaIDs: body.mediaIDs, store: context.mediaStore)
+    let text = try validatedChatText(body.text, hasMedia: !resolvedMedia.isEmpty)
     let sessionID = body.resolvedSessionID
     let startTime = Date()
 
@@ -69,7 +71,7 @@ private func handleRESTChatTurn(req: Request) async throws -> OrchestratorRespon
     let initialized = try await initializeRESTChatTurn(
         context: context,
         sessionID: sessionID,
-        text: text,
+        text: chatRunLogMessage(text: text, attachmentCount: resolvedMedia.count),
         onCancel: { taskBox.cancel() }
     )
     let registration = initialized.registration
@@ -80,7 +82,8 @@ private func handleRESTChatTurn(req: Request) async throws -> OrchestratorRespon
             input: UserInput(
                 text: text,
                 sessionID: sessionID,
-                source: body.resolvedSource
+                source: body.resolvedSource,
+                media: resolvedMedia.isEmpty ? nil : resolvedMedia
             ),
             onEvent: { event in
                 auditProgress.record(event)
@@ -170,6 +173,14 @@ private func handleRESTChatTurn(req: Request) async throws -> OrchestratorRespon
             )
         )
     }
+}
+
+/// Run-log message for a chat turn: the text plus a content-free attachment tally.
+func chatRunLogMessage(text: String, attachmentCount: Int) -> String {
+    guard attachmentCount > 0 else {
+        return text
+    }
+    return "\(text) [+\(attachmentCount) attachment(s)]"
 }
 
 /// Inputs for handling a failed REST chat turn without growing the handler signature.

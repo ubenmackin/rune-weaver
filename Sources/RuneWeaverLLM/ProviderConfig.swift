@@ -254,6 +254,30 @@ public enum LLMProviderFactory: Sendable {
         }
     }
 
+    /// Builds the image generation client for the first opted-in provider, sorted by name.
+    /// - Parameters:
+    ///   - llm: The `[llm]` configuration.
+    ///   - apiKeysByEntry: Resolved API keys keyed by provider entry name.
+    /// - Returns: The client, or `nil` when no enabled entry opts in with a model.
+    public static func makeImageGenerationClient(
+        from llm: RuneWeaverCore.LLMConfig,
+        apiKeysByEntry: [String: String] = [:]
+    ) -> any ImageGenerating? {
+        for name in llm.providers.keys.sorted() {
+            guard let entry = llm.providers[name],
+                  entry.enabled,
+                  entry.supportsImageGeneration == true,
+                  let model = entry.imageModel ?? entry.model
+            else { continue }
+            return OpenAIImageGenerationClient(
+                baseURL: entry.serverURL ?? OpenAICompatibleProvider.defaultBaseURL,
+                apiKey: apiKeysByEntry[name],
+                model: model
+            )
+        }
+        return nil
+    }
+
     /// Selects the active provider: explicit override first (matched against the provider name, its
     /// local aliases, then the model name), then `default_provider`, then `fallback_provider`, then
     /// first enabled.

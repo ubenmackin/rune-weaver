@@ -420,6 +420,12 @@ extension ServeCommand {
             deps: deps,
             seed: seed
         )
+        // Generation is boot truth: the client is built once from config and key resolution,
+        // beside the provider registry, and never rebuilt by a settings save.
+        let imageGenerator = await CLIProviderBuilder.makeImageGenerationClient(
+            llm: assembly.loaded.config.llm,
+            secrets: sharedSecrets
+        )
         let context = try await ServerContext.make(
             config: assembly.serverConfig,
             conversations: assembly.conversations,
@@ -455,7 +461,8 @@ extension ServeCommand {
             policyStore: policyStore,
             workspaceConfig: assembly.loaded.config.workspace,
             persona: assembly.loaded.config.persona,
-            notificationsConfig: assembly.loaded.config.notifications
+            notificationsConfig: assembly.loaded.config.notifications,
+            imageGenerator: imageGenerator
         )
         await attachIndexFailureNotifier(context: context)
         await verifyServedPrompt(context: context, selected: assembly.selected, effectiveSystemPrompt: effectiveSystemPrompt)

@@ -86,6 +86,7 @@ export default function ChatView(props: ChatViewProps) {
     handleCancel,
     handleSteer,
     send,
+    attachments, attachmentError, handleAttachmentsChange,
     footerExpanded,
     setFooterExpanded,
     pct,
@@ -209,6 +210,7 @@ export default function ChatView(props: ChatViewProps) {
             onSend={() => void send(undefined, undefined, chatSettings.autoSpeakReplies ? { speakResponse: true } : undefined)}
             sessionID={sessionID}
             voice={voice}
+            attachments={attachments} onAttachmentsChange={handleAttachmentsChange} attachmentError={attachmentError}
           />
 
           <ChatStatusBar

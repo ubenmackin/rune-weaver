@@ -259,6 +259,27 @@ export function useSettingsSave({
         return;
       }
 
+      const imageGenRaw = entry.config.supportsImageGeneration;
+      let imageGen: boolean | undefined;
+      if (
+        imageGenRaw === undefined ||
+        imageGenRaw === null ||
+        (imageGenRaw as unknown) === ""
+      ) {
+        imageGen = undefined;
+      } else if (imageGenRaw === true || (imageGenRaw as unknown) === "true") {
+        imageGen = true;
+      } else if (imageGenRaw === false || (imageGenRaw as unknown) === "false") {
+        imageGen = false;
+      } else {
+        const label = trimmedName || "(unnamed)";
+        setError(
+          `Invalid supportsImageGeneration for provider "${label}": supportsImageGeneration must be true, false, or empty (unset).`
+        );
+        setSaving(false);
+        return;
+      }
+
       providersMap[trimmedName] = {
         enabled: entry.config.enabled,
         model: entry.config.model?.trim() || undefined,
@@ -270,6 +291,11 @@ export function useSettingsSave({
         slotCount: slot != null ? Number(slot) : undefined,
         cachePrompt: cache,
         supportsVision: vision,
+        supportsImageGeneration: imageGen,
+        imageModel:
+          typeof entry.config.imageModel === "string"
+            ? entry.config.imageModel.trim() || undefined
+            : undefined,
       };
     }
 

@@ -61,6 +61,7 @@ public struct FilesReadArgs: Sendable, Equatable, Decodable {
 }
 
 /// Envelope wrapping `files.read` success output.
+/// Image reads name the stored artifact by mediaID only; inline pixels stay out of tool results.
 public struct FilesReadEnvelope: Sendable, Equatable, Codable {
     /// Canonical path that was read.
     public let path: String
@@ -68,15 +69,28 @@ public struct FilesReadEnvelope: Sendable, Equatable, Codable {
     public let sizeBytes: Int
     /// Whether lines or bytes beyond the returned view were left unread.
     public let truncated: Bool
-    /// Selected text lines joined with `\n`.
+    /// Selected text lines joined with `\n`, or extracted PDF text; empty for image reads.
     public let content: String
+    /// Stored media artifact id; present only on image reads.
+    public let mediaID: String?
+    /// Coarse media category (`image` or `pdf`); present only on media reads.
+    public let mimeCategory: String?
 
-    /// Creates a read envelope.
-    public init(path: String, sizeBytes: Int, truncated: Bool, content: String) {
+    /// Creates a read envelope. Media fields default to nil so text reads keep their old shape.
+    public init(
+        path: String,
+        sizeBytes: Int,
+        truncated: Bool,
+        content: String,
+        mediaID: String? = nil,
+        mimeCategory: String? = nil
+    ) {
         self.path = path
         self.sizeBytes = sizeBytes
         self.truncated = truncated
         self.content = content
+        self.mediaID = mediaID
+        self.mimeCategory = mimeCategory
     }
 }
 
@@ -130,6 +144,26 @@ public enum FilesToolEncoding {
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         let data = try encoder.encode(value)
         return String(bytes: data, encoding: .utf8) ?? ""
+    }
+}
+
+/// Capped media bytes from one pinned read with the validated path and size metadata.
+struct FilesReadPayload: Sendable {
+    let data: Data
+    let validatedPath: String
+    let sizeBytes: Int
+    let truncated: Bool
+}
+
+/// Renders a store rejection with its reason so the caller sees why bytes were refused.
+func mediaStoreFailureReason(_ error: MediaStoreError) -> String {
+    switch error {
+    case let .unsupportedKind(_, reason):
+        reason
+    case let .fileTooLarge(_, limit):
+        "Media exceeds the \(limit)-byte store limit."
+    case .unreadableIndex:
+        "Media store index is unreadable."
     }
 }
 
@@ -310,12 +344,14 @@ enum FilesReadHelpers: Sendable {
         }
     }
 
-    /// Reads at most the 1 MB ceiling from a pinned descriptor, reporting whether bytes were left
-    /// unread.
-    static func readUpToCap(from handle: FileHandle) throws -> (prefix: Data, truncated: Bool) {
+    /// Reads at most `cap` bytes from a pinned descriptor, reporting whether bytes were left unread.
+    static func readUpToCap(
+        from handle: FileHandle,
+        cap: Int = FilesReadTool.maxFileBytes
+    ) throws -> (prefix: Data, truncated: Bool) {
         var prefix = Data()
-        prefix.reserveCapacity(min(FilesReadTool.maxFileBytes, 64 * 1024))
-        var remaining = FilesReadTool.maxFileBytes
+        prefix.reserveCapacity(min(cap, 64 * 1024))
+        var remaining = cap
         while remaining > 0 {
             let chunkSize = min(64 * 1024, remaining)
             guard let chunk = try handle.read(upToCount: chunkSize), !chunk.isEmpty else {
@@ -334,5 +370,203 @@ enum FilesReadHelpers: Sendable {
             return (prefix, true)
         }
         return (prefix, false)
+    }
+
+    /// Reads capped media bytes through the no-follow descriptor without NUL or UTF-8 refusal;
+    /// the caller decides which media kinds are accepted.
+    static func readPinnedMediaBytes(
+        rawPath: String,
+        decision: FilesAccessGuard.Decision,
+        homeDirectoryURL: URL?,
+        filesConfig: FilesConfig,
+        cap: Int,
+        callID: String
+    ) -> Result<FilesReadPayload, HelperFailure> {
+        let pinned: (handle: FileHandle, resolvedPath: String)
+        do {
+            pinned = try FilesAccessGuard.openNoFollowAndValidate(
+                path: rawPath,
+                homeDirectoryURL: homeDirectoryURL,
+                filesConfig: filesConfig
+            )
+        } catch let error as FilesAccessOpenError {
+            switch error {
+            case let .denied(reason):
+                return .failure(HelperFailure(output: deniedOutput(
+                    resolvedPath: decision.resolvedPath,
+                    reason: reason,
+                    requiresApproval: decision.requiresApproval,
+                    callID: callID
+                )))
+            case let .symlinkRefused(reason):
+                return .failure(HelperFailure(output: ToolOutput.failure(reason, callID: callID)))
+            case let .openFailed(reason):
+                if reason.hasPrefix("Not a file") {
+                    return .failure(HelperFailure(output: ToolOutput.failure(reason, callID: callID)))
+                }
+                if !FileManager.default.fileExists(atPath: decision.resolvedPath) {
+                    return .failure(HelperFailure(output: ToolOutput.failure("File not found: \(decision.resolvedPath)", callID: callID)))
+                }
+                return .failure(HelperFailure(output: ToolOutput.failure(reason, callID: callID)))
+            }
+        } catch {
+            return .failure(HelperFailure(output: ToolOutput.failure("Could not read file: \(error.localizedDescription)", callID: callID)))
+        }
+        let handle = pinned.handle
+        defer { try? handle.close() }
+        let validatedPath = pinned.resolvedPath
+        let sizeBytes: Int
+        do {
+            let end = try handle.seekToEnd()
+            sizeBytes = end > UInt64(Int.max) ? Int.max : Int(end)
+            try handle.seek(toOffset: 0)
+        } catch {
+            return .failure(HelperFailure(output: ToolOutput.failure("Could not stat file: \(error.localizedDescription)", callID: callID)))
+        }
+        let bytes: Data
+        let byteTruncated: Bool
+        do {
+            let read = try readUpToCap(from: handle, cap: cap)
+            bytes = read.prefix
+            byteTruncated = read.truncated || sizeBytes > cap
+        } catch {
+            return .failure(HelperFailure(output: ToolOutput.failure("Could not read file: \(error.localizedDescription)", callID: callID)))
+        }
+        return .success(FilesReadPayload(data: bytes, validatedPath: validatedPath, sizeBytes: sizeBytes, truncated: byteTruncated))
+    }
+}
+
+/// Media-view helpers behind the image and PDF branches of `files.read`.
+enum FilesMediaViewHelpers: Sendable {
+    /// Stores capped image bytes as a `fileView` artifact and returns an inline view envelope.
+    /// Viewing never sets `mediaIDs`: only presentation tools mark media as delivered to the model.
+    static func executeImageView(
+        mediaStore: MediaStore?,
+        filesConfig: FilesConfig,
+        homeDirectoryURL: URL?,
+        args: FilesReadArgs,
+        decision: FilesAccessGuard.Decision,
+        callID: String
+    ) async -> ToolOutput {
+        // Check the store before disk so a process without one fails fast instead of reading bytes.
+        guard let mediaStore else {
+            return .failure("Media store unavailable: image viewing is disabled in this process.", callID: callID)
+        }
+        let read: FilesReadPayload
+        switch FilesReadHelpers.readPinnedMediaBytes(
+            rawPath: args.trimmedPath,
+            decision: decision,
+            homeDirectoryURL: homeDirectoryURL,
+            filesConfig: filesConfig,
+            cap: MediaLimits.maxImageBytes,
+            callID: callID
+        ) {
+        case let .success(payload):
+            read = payload
+        case let .failure(failure):
+            return failure.output
+        }
+        if read.truncated {
+            return .failure("Image exceeds the 10 MiB viewing cap: \(read.validatedPath)", callID: callID)
+        }
+        return await storedImageView(mediaStore: mediaStore, read: read, callID: callID)
+    }
+
+    /// Stores validated image bytes and builds the inline view envelope.
+    static func storedImageView(
+        mediaStore: MediaStore,
+        read: FilesReadPayload,
+        callID: String
+    ) async -> ToolOutput {
+        let reference: MediaReference
+        do {
+            reference = try await mediaStore.store(
+                data: read.data,
+                fileName: (read.validatedPath as NSString).lastPathComponent,
+                source: .fileView
+            )
+        } catch let error as MediaStoreError {
+            return .failure(mediaStoreFailureReason(error), callID: callID)
+        } catch {
+            return .failure("Could not store image: \(error.localizedDescription)", callID: callID)
+        }
+        guard await mediaStore.downscaledDataURL(for: reference.id) != nil else {
+            return .failure("File is not a decodable image: \(read.validatedPath)", callID: callID)
+        }
+        let envelope = FilesReadEnvelope(
+            path: read.validatedPath,
+            sizeBytes: read.sizeBytes,
+            truncated: false,
+            content: "",
+            mediaID: reference.id.uuidString,
+            mimeCategory: "image"
+        )
+        return successEnvelope(envelope, callID: callID)
+    }
+
+    /// Extracts a bounded text preview from PDF bytes, surfacing an empty text layer honestly.
+    static func executePDFView(
+        filesConfig: FilesConfig,
+        homeDirectoryURL: URL?,
+        args: FilesReadArgs,
+        decision: FilesAccessGuard.Decision,
+        callID: String
+    ) -> ToolOutput {
+        let read: FilesReadPayload
+        switch FilesReadHelpers.readPinnedMediaBytes(
+            rawPath: args.trimmedPath,
+            decision: decision,
+            homeDirectoryURL: homeDirectoryURL,
+            filesConfig: filesConfig,
+            cap: MediaLimits.maxPDFBytes,
+            callID: callID
+        ) {
+        case let .success(payload):
+            read = payload
+        case let .failure(failure):
+            return failure.output
+        }
+        if read.truncated {
+            return .failure("PDF exceeds the 25 MiB viewing cap: \(read.validatedPath)", callID: callID)
+        }
+        let extraction = DocumentTextExtractor().extract(
+            data: read.data,
+            fileName: (read.validatedPath as NSString).lastPathComponent,
+            contentType: nil
+        )
+        if extraction.status == .failed {
+            let reason = extraction.reason ?? "PDF extraction failed"
+            return .failure("Could not extract PDF text: \(reason)", callID: callID)
+        }
+        let extracted = extraction.text
+        let capped = extracted.count > MediaLimits.maxModelTextChars
+        let body: String
+        let wasTruncated: Bool
+        if extraction.status == .metadataOnly || extracted.isEmpty {
+            body = "PDF has no extractable text layer: \(read.validatedPath). Scanned PDFs cannot be reviewed as text."
+            wasTruncated = extraction.truncated
+        } else {
+            let prefix = capped ? String(extracted.prefix(MediaLimits.maxModelTextChars)) : extracted
+            wasTruncated = extraction.truncated || capped
+            body = wasTruncated ? prefix + "\n[truncated at 50000 chars]" : prefix
+        }
+        let envelope = FilesReadEnvelope(
+            path: read.validatedPath,
+            sizeBytes: read.sizeBytes,
+            truncated: wasTruncated,
+            content: body,
+            mimeCategory: "pdf"
+        )
+        return successEnvelope(envelope, callID: callID)
+    }
+
+    /// Encodes a read envelope, falling back to a plain failure when encoding cannot succeed.
+    static func successEnvelope(_ envelope: FilesReadEnvelope, callID: String) -> ToolOutput {
+        do {
+            let content = try FilesToolEncoding.encodeReadEnvelope(envelope)
+            return .success(content, callID: callID)
+        } catch {
+            return .failure(error.localizedDescription, callID: callID)
+        }
     }
 }

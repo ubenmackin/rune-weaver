@@ -1073,7 +1073,7 @@ public enum EmailAttachmentLifecycle: Sendable {
             case "pdf":
                 return "PDF staged at \"\(path)\". Use files.read with path \"\(path)\" to extract a text preview. Staged file expires \(expiry)."
             case "image":
-                return "Image staged at \"\(path)\". Use files.read with path \"\(path)\" to inspect it. Staged file expires \(expiry)."
+                return "Image staged at \"\(path)\". Use files.read with path \"\(path)\" to view it inline. Staged file expires \(expiry)."
             default:
                 return "Attachment staged at \"\(path)\". Use files.read with path \"\(path)\" to inspect it. Staged file expires \(expiry)."
             }

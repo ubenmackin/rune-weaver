@@ -119,8 +119,23 @@ func filesRelativeDisplayPath(for fileURL: URL, root: URL) -> String? {
     return filesDisplayTail(fileURL.lastPathComponent)
 }
 
+/// Lets boot tests assert that a tool resolves media artifacts through one shared store.
+protocol MediaStoreSharing {
+    /// Store backing media artifact reads; nil fails closed in the tool.
+    var mediaStore: MediaStore? { get }
+}
+
+extension MediaStoreSharing {
+    /// Whether this tool shares the given artifact store so boot tests can assert one instance.
+    /// - Parameter store: Candidate artifact store.
+    /// - Returns: True when both reference the identical instance.
+    func sharesMediaStore(_ store: MediaStore) -> Bool {
+        mediaStore === store
+    }
+}
+
 /// Read-only `files.read` tool for bounded local file reads.
-public struct FilesReadTool: Tool, Sendable {
+public struct FilesReadTool: Tool, MediaStoreSharing, Sendable {
     /// Stable tool name referenced by the LLM and memory.
     public let name = "files.read"
     /// When the LLM should use this tool.
@@ -129,6 +144,7 @@ public struct FilesReadTool: Tool, Sendable {
             + "Use when the user asks to open, quote, or summarize a file on disk. "
             + "Pass path plus optional 1-indexed offset and limit (default 2000 lines, max 5000). "
             + "Returns the canonical path, byte size, truncation flag, and text; sensitive paths fail with an approval hint. "
+            + "Image files (png/jpg/heic/webp/...) return a downscaled image payload with mediaID; PDF files return extracted text. "
             + "Cloud shortcuts \"iCloud\", \"iCloud Drive\", \"Dropbox\", \"OneDrive\", "
             + "\"Google Drive\", \"GoogleDrive\" (plus \"~/\" forms and subpaths) resolve to live mounts."
     /// Function-calling contract for `path`, `offset`, `limit`, and `encoding`.
@@ -137,7 +153,7 @@ public struct FilesReadTool: Tool, Sendable {
             rawValue: #"{"type":"object","properties":{"path":{"type":"string","description":"File path to read "#
                 + #"(\"~\" expands to home; \"iCloud\", \"iCloud Drive\", \"Dropbox\", "#
                 + #"\"OneDrive\", \"Google Drive\", \"GoogleDrive\" plus \"~/\" forms and "#
-                + #"subpaths expand to cloud roots)"},"#
+                + #"subpaths expand to cloud roots). Images and PDFs are returned inline (see description)."},"#
                 + #""offset":{"type":"integer","description":"1-indexed first "#
                 + #"line to return (default 1)","minimum":1},"limit":{"type":"integer","description":"Maximum lines "#
                 + #"(1-5000, default 2000)","minimum":1,"maximum":5000},"encoding":{"type":"string","description":"Text "#
@@ -155,10 +171,18 @@ public struct FilesReadTool: Tool, Sendable {
     /// `[files]` policy enforced through the shared guard. Defaults to the built-in defaults.
     private let filesConfig: FilesConfig
 
+    /// Shared media artifact store backing inline image views; nil disables image reads.
+    let mediaStore: MediaStore?
+
     /// Creates a read tool.
-    public init(homeDirectoryURL: URL? = nil, filesConfig: FilesConfig = FilesConfig()) {
+    public init(
+        homeDirectoryURL: URL? = nil,
+        filesConfig: FilesConfig = FilesConfig(),
+        mediaStore: MediaStore? = nil
+    ) {
         self.homeDirectoryURL = homeDirectoryURL
         self.filesConfig = filesConfig
+        self.mediaStore = mediaStore
     }
 
     /// Reads the requested line window, enforcing the guard first.
@@ -180,6 +204,29 @@ public struct FilesReadTool: Tool, Sendable {
                 requiresApproval: decision.requiresApproval,
                 callID: input.callID
             )
+        }
+        // Media branches fork after the guard so denied paths never reach the filesystem and
+        // offset/limit/encoding stay text-only knobs ignored on media reads.
+        switch DocumentTextExtractor.detectFormat(fileName: args.trimmedPath) {
+        case .image where MediaTextExtractor.isImageFile(fileName: args.trimmedPath):
+            return await FilesMediaViewHelpers.executeImageView(
+                mediaStore: mediaStore,
+                filesConfig: filesConfig,
+                homeDirectoryURL: homeDirectoryURL,
+                args: args,
+                decision: decision,
+                callID: input.callID
+            )
+        case .pdf:
+            return FilesMediaViewHelpers.executePDFView(
+                filesConfig: filesConfig,
+                homeDirectoryURL: homeDirectoryURL,
+                args: args,
+                decision: decision,
+                callID: input.callID
+            )
+        default:
+            break
         }
         let pinned: FilesReadHelpers.PinnedFileRead
         switch FilesReadHelpers.readPinnedFile(
@@ -1098,9 +1145,14 @@ public enum FilesTools {
         homeDirectoryURL: URL? = nil,
         filesConfig: FilesConfig = FilesConfig(),
         stagedFilesStore: StagedFilesStore? = nil,
-        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil
+        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
+        mediaStore: MediaStore? = nil
     ) -> [any Tool] {
-        let read: any Tool = FilesReadTool(homeDirectoryURL: homeDirectoryURL, filesConfig: filesConfig)
+        let read: any Tool = FilesReadTool(
+            homeDirectoryURL: homeDirectoryURL,
+            filesConfig: filesConfig,
+            mediaStore: mediaStore
+        )
         let grep: any Tool = FilesGrepTool(homeDirectoryURL: homeDirectoryURL, filesConfig: filesConfig)
         let glob: any Tool = FilesGlobTool(homeDirectoryURL: homeDirectoryURL, filesConfig: filesConfig)
         let list: any Tool = FilesListTool(homeDirectoryURL: homeDirectoryURL, filesConfig: filesConfig)
@@ -1119,13 +1171,15 @@ public enum FilesTools {
         homeDirectoryURL: URL? = nil,
         filesConfig: FilesConfig = FilesConfig(),
         stagedFilesStore: StagedFilesStore? = nil,
-        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil
+        supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
+        mediaStore: MediaStore? = nil
     ) async {
         for tool in makeTools(
             homeDirectoryURL: homeDirectoryURL,
             filesConfig: filesConfig,
             stagedFilesStore: stagedFilesStore,
-            supersededReviewNotifier: supersededReviewNotifier
+            supersededReviewNotifier: supersededReviewNotifier,
+            mediaStore: mediaStore
         ) {
             await bus.register(tool: tool)
         }
