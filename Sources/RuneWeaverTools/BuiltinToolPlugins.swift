@@ -45,6 +45,7 @@ public enum BuiltinToolPlugins {
         chatDatabasePath: String = MessagesIndexer.defaultChatDatabasePath,
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
+        schedulerManager: any SchedulerJobManaging? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -123,6 +124,9 @@ public enum BuiltinToolPlugins {
                 goalUpdatedNotifier: goalUpdatedNotifier
             )
         }
+        if let schedulerManager {
+            tools += SchedulerTools.makeTools(manager: schedulerManager)
+        }
         tools += try await makeTools(
             browserConfig: browserConfig,
             mediaConfig: mediaConfig,
@@ -136,31 +140,21 @@ public enum BuiltinToolPlugins {
             policyStore: resolvedStore,
             egressSupervisor: supervisor
         )
-        if let mediaConfig {
-            tools += MediaTools.makeTools(mediaConfig: mediaConfig, transport: mediaTransport, secrets: mediaSecrets)
-        }
-        tools += InlineMediaTools.makeTools(
+        appendMediaTools(
+            to: &tools,
+            mediaConfig: mediaConfig,
+            mediaTransport: mediaTransport,
+            mediaSecrets: mediaSecrets,
             mediaStore: mediaStore,
             imageGenerator: imageGenerator,
-            homeDirectoryURL: nil,
-            filesConfig: filesConfig ?? FilesConfig()
-        )
-        tools += DesktopTools.makeTools(
+            filesConfig: filesConfig,
             desktopConfig: desktopConfig,
-            captureBridge: desktopCaptureBridge,
-            controlBridge: desktopControlBridge,
-            egressSupervisor: supervisor
+            desktopCaptureBridge: desktopCaptureBridge,
+            desktopControlBridge: desktopControlBridge,
+            supervisor: supervisor,
+            fanOutEngine: fanOutEngine,
+            goalConversations: goalConversations
         )
-        if let fanOutEngine {
-            // The fan-out tool appends last so the read-only subset derives from the complete built
-            // registry; external plugins discovered later join workers only when the fanout policy
-            // widens to the full live registry.
-            tools += FanOutTools.makeTools(
-                engine: fanOutEngine,
-                conversations: goalConversations,
-                allowedToolNames: FanOutEngine.readOnlyToolNames(in: tools)
-            )
-        }
         return tools
     }
 
@@ -186,6 +180,7 @@ public enum BuiltinToolPlugins {
         egressSupervisor: OutboundEgressSupervisor? = nil,
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
+        schedulerManager: any SchedulerJobManaging? = nil,
         workspaceStore: WorkspaceStore? = nil,
         calendarGateway: any CalendarGateway? = nil,
         remindersGateway: any RemindersGateway? = nil,
@@ -221,6 +216,7 @@ public enum BuiltinToolPlugins {
             remindersGateway: remindersGateway,
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
+            schedulerManager: schedulerManager,
             fanOutEngine: fanOutEngine,
             policyStore: policyStore,
             egressSupervisor: egressSupervisor,
@@ -268,6 +264,7 @@ public enum BuiltinToolPlugins {
         chatDatabasePath: String = MessagesIndexer.defaultChatDatabasePath,
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
+        schedulerManager: any SchedulerJobManaging? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -312,6 +309,7 @@ public enum BuiltinToolPlugins {
             chatDatabasePath: chatDatabasePath,
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
+            schedulerManager: schedulerManager,
             stagedFilesStore: stagedFilesStore,
             supersededReviewNotifier: supersededReviewNotifier,
             fanOutEngine: fanOutEngine,
@@ -466,6 +464,7 @@ extension BuiltinToolPlugins {
             + ["bash.exec"]
             + MemoryTools.toolNames
             + GoalTools.toolNames
+            + SchedulerTools.toolNames
             + toolNames
             + MediaTools.toolNames
             + InlineMediaTools.toolNames
@@ -532,6 +531,49 @@ extension BuiltinToolPlugins {
             mediaStore: mediaStore
         )
         return tools
+    }
+
+    /// Appends the media, inline media, desktop, and fan-out tools in registration order.
+    private static func appendMediaTools(
+        to tools: inout [any Tool],
+        mediaConfig: MediaConfig? = nil,
+        mediaTransport: any MediaArrTransport? = nil,
+        mediaSecrets: SecretsManager? = nil,
+        mediaStore: MediaStore? = nil,
+        imageGenerator: any ImageGenerating? = nil,
+        filesConfig: FilesConfig? = nil,
+        desktopConfig: DesktopConfig = DesktopConfig(),
+        desktopCaptureBridge: any DesktopCapturing? = nil,
+        desktopControlBridge: any DesktopControlling? = nil,
+        supervisor: OutboundEgressSupervisor,
+        fanOutEngine: FanOutEngine? = nil,
+        goalConversations: ConversationManager? = nil
+    ) {
+        if let mediaConfig {
+            tools += MediaTools.makeTools(mediaConfig: mediaConfig, transport: mediaTransport, secrets: mediaSecrets)
+        }
+        tools += InlineMediaTools.makeTools(
+            mediaStore: mediaStore,
+            imageGenerator: imageGenerator,
+            homeDirectoryURL: nil,
+            filesConfig: filesConfig ?? FilesConfig()
+        )
+        tools += DesktopTools.makeTools(
+            desktopConfig: desktopConfig,
+            captureBridge: desktopCaptureBridge,
+            controlBridge: desktopControlBridge,
+            egressSupervisor: supervisor
+        )
+        if let fanOutEngine {
+            // The fan-out tool appends last so the read-only subset derives from the complete built
+            // registry; external plugins discovered later join workers only when the fanout policy
+            // widens to the full live registry.
+            tools += FanOutTools.makeTools(
+                engine: fanOutEngine,
+                conversations: goalConversations,
+                allowedToolNames: FanOutEngine.readOnlyToolNames(in: tools)
+            )
+        }
     }
 
     /// Builds the mandatory egress supervisor from the already-resolved store. - Throws:

@@ -179,6 +179,8 @@ extension ServerContext {
         /// nil when no firing worker owns the rows (direct-core contexts keep
         /// scheduleAt failing closed with guidance).
         let scheduledSendBooking: any ScheduledSendBooking?
+        /// Seam letting `scheduler.*` tools manage jobs and one-off check-ins.
+        let schedulerManager: any SchedulerJobManaging?
         /// The one policy store for this process, shared by the supervisor
         /// built for `api.request` and the settings policy routes.
         let policyStore: PolicyStore
@@ -216,6 +218,7 @@ extension ServerContext {
             goalsConfig: args.configs.goals,
             goalUpdatedNotifier: args.goalUpdatedNotifier,
             scheduledSendBooking: args.scheduledSendBooking,
+            schedulerManager: args.schedulerManager,
             stagedFilesStore: args.stagedFiles,
             supersededReviewNotifier: args.supersededReviewNotifier,
             fanOutEngine: args.fanOutEngine,
@@ -453,6 +456,7 @@ extension ServerContext {
             },
             fanOutEngine: args.fanOutEngine,
             scheduledSendBooking: SchedulerStoreBookingAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
+            schedulerManager: SchedulerStoreJobAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
             policyStore: args.policyStore,
             egressSupervisor: egressSupervisor
         ))

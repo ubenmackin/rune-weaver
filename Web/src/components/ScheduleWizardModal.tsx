@@ -40,6 +40,8 @@ import {
 } from "../api/lookups";
 import EventRuleBuilder from "./EventRuleBuilder";
 import InfoTip from "./InfoTip";
+import OneOffScheduleFields from "./OneOffScheduleFields";
+import ScheduleWizardReviewStep from "./ScheduleWizardReviewStep";
 import { CalendarIcon, ChatIcon, ClockIcon, CloseIcon, MailIcon } from "./icons";
 import {
   CHECK_INTERVAL_MAX_SECONDS,
@@ -47,8 +49,11 @@ import {
   CRON_PRESETS,
   POLL_INTERVAL_PRESETS,
   PROMPT_TEMPLATES,
+  defaultOneOffDateTimeLocal,
   effectiveCron,
   formatCacheAge,
+  formatISOToLocalDateTimeInput,
+  parseLocalDateTimeToISO,
   parsePollIntervalSeconds,
   validateCheckInterval,
 } from "./scheduleWizardConfig";
@@ -76,11 +81,19 @@ export default function ScheduleWizardModal({
 
   // Form State
   const [triggerType, setTriggerType] = useState<TriggerType>(() => {
+    if (jobToEdit?.runAt) return "oneoff";
     if (jobToEdit?.watcherSource === "messages") return "messages";
     if (jobToEdit?.watcherSource === "calendar") return "calendar";
     if (jobToEdit?.watcherSource === "email" || jobToEdit?.pollAccount) return "email";
     return "cron";
   });
+
+  const [runAtLocal, setRunAtLocal] = useState<string>(() =>
+    jobToEdit?.runAt ? formatISOToLocalDateTimeInput(jobToEdit.runAt) : defaultOneOffDateTimeLocal(),
+  );
+  const [expiresAtLocal, setExpiresAtLocal] = useState<string>(() =>
+    jobToEdit?.expiresAt ? formatISOToLocalDateTimeInput(jobToEdit.expiresAt) : "",
+  );
 
   const [name, setName] = useState(jobToEdit?.name ?? "");
   const [enabled, setEnabled] = useState(jobToEdit?.enabled ?? true);
@@ -101,7 +114,9 @@ export default function ScheduleWizardModal({
       : "0 8 * * *",
   );
   const [misfirePolicy, setMisfirePolicy] = useState<SchedulerMisfirePolicy>(
-    jobToEdit?.misfirePolicy === "catch_up" ? "catch_up" : "strict",
+    jobToEdit?.misfirePolicy === "catch_up" || (!jobToEdit && triggerType === "oneoff")
+      ? "catch_up"
+      : "strict",
   );
 
   // Poll / Watcher State
@@ -333,7 +348,12 @@ export default function ScheduleWizardModal({
       }
       setStep(2);
     } else if (step === 2) {
-      if (triggerType === "cron") {
+      if (triggerType === "oneoff") {
+        if (!parseLocalDateTimeToISO(runAtLocal)) {
+          setError("Please select a valid future date and time for this check-in.");
+          return;
+        }
+      } else if (triggerType === "cron") {
         const cronStr = effectiveCron(selectedPreset, customCron);
         if (!cronStr) {
           setError("Please specify a valid cron schedule.");
@@ -591,13 +611,39 @@ export default function ScheduleWizardModal({
       }
       const canonicalRules = rules.map((rule) => normalizeEventRule(rule));
 
-      if (triggerType === "cron") {
+      if (triggerType === "oneoff") {
+        const runAtISO = parseLocalDateTimeToISO(runAtLocal);
+        if (!runAtISO) {
+          setError("Please select a valid future date and time for this check-in.");
+          setSaving(false);
+          return;
+        }
+        const payload: NewSchedulerJobInput | UpdateSchedulerJobInput = {
+          name: name.trim(),
+          schedule: "",
+          prompt: prompt.trim(),
+          enabled,
+          runAt: runAtISO,
+          clearExpiresAt: true,
+          misfirePolicy,
+          clearPoll: true,
+          clearWatcher: true,
+          clearRules: true,
+          maxToolIterations,
+          onToolLimit: onToolLimitValue,
+          ...(shouldClearToolBudget ? { clearToolBudget: true } : {}),
+        };
+        await onSave(payload, jobToEdit?.id);
+      } else if (triggerType === "cron") {
+        const expiresAtISO = expiresAtLocal ? parseLocalDateTimeToISO(expiresAtLocal) : null;
         const payload: NewSchedulerJobInput | UpdateSchedulerJobInput = {
           name: name.trim(),
           schedule: effectiveCron(selectedPreset, customCron),
           prompt: prompt.trim(),
           enabled,
           misfirePolicy,
+          clearRunAt: true,
+          ...(expiresAtISO ? { expiresAt: expiresAtISO } : { clearExpiresAt: true }),
           clearPoll: true,
           clearWatcher: true,
           clearRules: true,
@@ -734,7 +780,7 @@ export default function ScheduleWizardModal({
             <span className="wizard-step-indicator">
               Step {step} of 4:{" "}
               {step === 1 && "Trigger Type & Name"}
-              {step === 2 && (triggerType === "cron" ? "Time Schedule" : "Watcher & Rules")}
+              {step === 2 && (triggerType === "oneoff" ? "Check-In Date & Time" : triggerType === "cron" ? "Time Schedule" : "Watcher & Rules")}
               {step === 3 && (rules.length > 0 ? "Fallback Prompt" : "Agent Instructions")}
               {step === 4 && "Review & Confirm"}
             </span>
@@ -779,6 +825,24 @@ export default function ScheduleWizardModal({
                 <span>Select Trigger Type <InfoTip text="Time runs on a cron schedule. Watchers poll mail, messages, or calendars." label="Trigger guidance" /></span>
               </div>
               <div className="trigger-card-grid">
+                <button
+                  type="button"
+                  className={`trigger-card ${triggerType === "oneoff" ? "selected" : ""}`}
+                  onClick={() => {
+                    setTriggerType("oneoff");
+                    if (!jobToEdit) setMisfirePolicy("catch_up");
+                  }}
+                  aria-pressed={triggerType === "oneoff"}
+                >
+                  <div className="trigger-card-header">
+                    <ClockIcon size={20} className="trigger-icon" />
+                    <strong>One-Time Check-In</strong>
+                  </div>
+                  <p>
+                    Wakes the agent once at a specific date and time, then automatically disables itself.
+                  </p>
+                </button>
+
                 <button
                   type="button"
                   className={`trigger-card ${triggerType === "cron" ? "selected" : ""}`}
@@ -869,6 +933,16 @@ export default function ScheduleWizardModal({
           )}
 
           {/* STEP 2: Trigger Details */}
+          {step === 2 && triggerType === "oneoff" && (
+            <OneOffScheduleFields
+              mode="oneoff"
+              value={runAtLocal}
+              onChange={setRunAtLocal}
+              misfirePolicy={misfirePolicy}
+              onMisfirePolicyChange={setMisfirePolicy}
+            />
+          )}
+
           {step === 2 && triggerType === "cron" && (
             <div className="wizard-step">
               <h4>Choose Recurring Schedule</h4>
@@ -927,6 +1001,12 @@ export default function ScheduleWizardModal({
                   label="Missed schedule policy guidance"
                 />
               </div>
+
+              <OneOffScheduleFields
+                mode="expires"
+                value={expiresAtLocal}
+                onChange={setExpiresAtLocal}
+              />
             </div>
           )}
 
@@ -1426,89 +1506,25 @@ export default function ScheduleWizardModal({
 
           {/* STEP 4: Review & Confirm */}
           {step === 4 && (
-            <div className="wizard-step">
-              <h4>Review Schedule Details</h4>
-              <div className="review-card">
-                <div className="review-row">
-                  <span className="review-label">Job Name:</span>
-                  <strong>{name}</strong>
-                </div>
-                <div className="review-row">
-                  <span className="review-label">Type:</span>
-                  <span>
-                    {triggerType === "cron"
-                      ? "Scheduled Time"
-                      : triggerType === "email"
-                      ? "Email Watcher"
-                      : triggerType === "messages"
-                      ? "Messages Watcher"
-                      : "Calendar Watcher"}
-                  </span>
-                </div>
-                <div className="review-row">
-                  <span className="review-label">Trigger:</span>
-                  <span className="font-mono">
-                    {triggerType === "cron"
-                      ? effectiveCron(selectedPreset, customCron)
-                      : triggerType === "email"
-                      ? `Watches ${pollAccount || "…"} (${pollMailbox || (pollAccount.trim() === "*" ? "every mailbox" : "…")}) every ${pollIntervalText.trim() || "…"}s`
-                      : triggerType === "messages"
-                      ? `Watches Messages every ${pollIntervalText.trim() || "…"}s`
-                      : `Watches Calendar (lead time ${calendarLeadTimeMinutes}m)`}
-                  </span>
-                </div>
-                {triggerType === "cron" && (
-                  <div className="review-row">
-                    <span className="review-label">If Missed:</span>
-                    <span>
-                      {misfirePolicy === "catch_up"
-                        ? "Run as soon as possible (Catch up once)"
-                        : "Skip if missed (Strict schedule)"}
-                    </span>
-                  </div>
-                )}
-                {triggerType === "email" ? (
-                  <div className="review-row">
-                    <span className="review-label">Filters:</span>
-                    <span>{predicatePreview}</span>
-                  </div>
-                ) : null}
-                {triggerType === "calendar" ? (
-                  <div className="review-row">
-                    <span className="review-label">Calendars:</span>
-                    <span>
-                      {selectedCalendars.length > 0
-                        ? selectedCalendars.join(", ")
-                        : "All calendars"}
-                    </span>
-                  </div>
-                ) : null}
-                {rules.length > 0 && (
-                  <div className="review-row">
-                    <span className="review-label">Rules:</span>
-                    <span>
-                      {rules.length} custom rules ({rules.map((r) => r.name).join(", ")})
-                    </span>
-                  </div>
-                )}
-                <div className="review-row">
-                  <span className="review-label">Status:</span>
-                  <span>{enabled ? "Active (Enabled)" : "Paused (Disabled)"}</span>
-                </div>
-                <div className="review-row">
-                  <span className="review-label">Tool budget:</span>
-                  <span>{budgetReviewText}</span>
-                </div>
-                <div className="review-section mt-3">
-                  <span className="review-label">
-                    {rules.length > 0 ? "Fallback Prompt:" : "Agent Prompt:"}
-                  </span>
-                  <div className="prompt-preview-box">
-                    {prompt || (rules.length > 0 ? "(None configured: unmatched events ignored)" : "(Empty)")}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <ScheduleWizardReviewStep
+              name={name}
+              triggerType={triggerType}
+              runAtLocal={runAtLocal}
+              expiresAtLocal={expiresAtLocal}
+              selectedPreset={selectedPreset}
+              customCron={customCron}
+              pollAccount={pollAccount}
+              pollMailbox={pollMailbox}
+              pollIntervalText={pollIntervalText}
+              calendarLeadTimeMinutes={calendarLeadTimeMinutes}
+              selectedCalendars={selectedCalendars}
+              predicatePreview={predicatePreview}
+              misfirePolicy={misfirePolicy}
+              rules={rules}
+              enabled={enabled}
+              budgetReviewText={budgetReviewText}
+              prompt={prompt}
+            />
           )}
         </div>
 

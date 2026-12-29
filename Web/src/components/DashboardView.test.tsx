@@ -69,10 +69,10 @@ describe("DashboardPromptBar", () => {
     const onSubmit = vi.fn();
     render(<DashboardPromptBar onSubmitPrompt={onSubmit} />);
 
-    const chip = screen.getByRole("button", { name: /Review staged git changes/i });
+    const chip = screen.getByRole("button", { name: /Remind me about an upcoming date/i });
     await user.click(chip);
 
-    expect(onSubmit).toHaveBeenCalledWith("Review staged git changes");
+    expect(onSubmit).toHaveBeenCalledWith("Remind me about an upcoming date");
   });
 });
 
@@ -439,7 +439,7 @@ describe("WorkingNowStream", () => {
     render(<WorkingNowStream />);
 
     await waitFor(() => {
-      expect(screen.getByText("All Systems Idle")).toBeInTheDocument();
+      expect(screen.getByText("All quiet")).toBeInTheDocument();
     });
   });
 });
@@ -523,7 +523,7 @@ describe("UpcomingSchedules", () => {
 
     await waitFor(() => {
       expect(screen.getByText("PR Watcher")).toBeInTheDocument();
-      expect(screen.getByText("0 * * * *")).toBeInTheDocument();
+      expect(screen.getByText("Cron")).toBeInTheDocument();
     });
 
     const runNowBtn = screen.getByRole("button", { name: /Run schedule now: PR Watcher/i });
@@ -565,6 +565,7 @@ describe("RecentReports", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.listJobs).mockResolvedValue({ jobs: [], count: 0 });
   });
 
   it("renders completed report card", async () => {
@@ -749,6 +750,10 @@ describe("RecentReports", () => {
     });
     try {
       document.dispatchEvent(new Event("visibilitychange"));
+
+      // Routine index runs appear when switching from Notable to All.
+      const allTab = await screen.findByRole("tab", { name: /All \(2\)/i });
+      await userEvent.setup().click(allTab);
 
       await waitFor(() => {
         expect(screen.getByText("Indexed workspace files")).toBeInTheDocument();

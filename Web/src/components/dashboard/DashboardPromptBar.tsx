@@ -10,10 +10,10 @@ interface DashboardPromptBarProps {
 }
 
 const QUICK_SUGGESTIONS = [
-  "Review staged git changes",
-  "Triage pending pull requests",
-  "Run scheduled checks now",
-  "Audit project dependencies",
+  "Remind me about an upcoming date",
+  "Summarize today's inbox",
+  "Check my upcoming schedule",
+  "Review my active goals",
 ];
 
 export default function DashboardPromptBar({ onSubmitPrompt, initialPrompt, attention = false }: DashboardPromptBarProps) {

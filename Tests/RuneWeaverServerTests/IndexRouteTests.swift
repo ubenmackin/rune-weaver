@@ -581,6 +581,34 @@ struct IndexStatusDTOTests {
         // Effort still resolves so the dashboard renders workers on an empty store.
         #expect(response.effort?.preset == IndexConfig.defaultEffort)
     }
+
+    @Test
+    func `Concurrent status polls complete without EventKit deadlock`() async throws {
+        try await withIndexTestApp { app in
+            app.runeWeaver = makeIndexTestContext()
+            registerRuneWeaverRoutes(app)
+
+            let responses = try await withThrowingTaskGroup(of: IndexStatusResponse.self) { group in
+                for _ in 0 ..< 16 {
+                    group.addTask {
+                        let response = try await indexRequest(app: app, method: .GET, path: "/index/status")
+                        #expect(response.status == .ok)
+                        return try response.content.decode(IndexStatusResponse.self)
+                    }
+                }
+                var collected: [IndexStatusResponse] = []
+                for try await status in group {
+                    collected.append(status)
+                }
+                return collected
+            }
+
+            #expect(responses.count == 16)
+            for status in responses {
+                #expect(status.sources.count == 5)
+            }
+        }
+    }
 }
 
 // MARK: - Settings patch

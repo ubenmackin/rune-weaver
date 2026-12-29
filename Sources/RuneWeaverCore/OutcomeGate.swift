@@ -6,6 +6,8 @@ import Foundation
 public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatable {
     /// A scheduler job finished without parking or throwing.
     case schedulerOk
+    /// A user-requested one-off check-in finished without parking or throwing.
+    case oneOffCheckIn = "one_off_check_in"
     /// A scheduler or goal turn threw.
     case schedulerError
     /// A goal advancement finished one routine step.
@@ -24,11 +26,11 @@ public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatab
     case ideaProposed
 
     /// Whether this kind breaks through under the milestones policy. Milestones are
-    /// owner-meaningful transitions (goal completions, input needs, blocks), failures, and parked
-    /// turns.
+    /// owner-meaningful transitions (goal completions, input needs, blocks), check-ins, failures,
+    /// and parked turns.
     var isMilestone: Bool {
         switch self {
-        case .schedulerError, .goalAchieved, .goalNeedsInput, .goalBlocked, .runParked, .runBudgetExceeded:
+        case .oneOffCheckIn, .schedulerError, .goalAchieved, .goalNeedsInput, .goalBlocked, .runParked, .runBudgetExceeded:
             true
         case .schedulerOk, .goalStepDone, .ideaProposed:
             false

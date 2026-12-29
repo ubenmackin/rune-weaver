@@ -1,13 +1,16 @@
-// Rune Weaver Dashboard — Upcoming Schedules (Cadence).
+// Rune Weaver Dashboard — Chronological Coming Up radar (check-ins, sends, cron, and watchers).
 
 import { useCallback, useEffect, useState } from "react";
 import {
   listJobs,
+  listScheduledSends,
   runJobNow,
+  type ScheduledSend,
   type SchedulerJob,
 } from "../../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../../hooks/useSharedWebSocket";
 import { ChevronRightIcon, ClockIcon, PlusIcon } from "../icons";
+import { buildComingUpItems } from "./comingUpHelpers";
 
 interface UpcomingSchedulesProps {
   onOpenSchedules?: () => void;
@@ -19,59 +22,63 @@ export default function UpcomingSchedules({
   onJobTriggered,
 }: UpcomingSchedulesProps) {
   const [jobs, setJobs] = useState<SchedulerJob[]>([]);
+  const [sends, setSends] = useState<ScheduledSend[]>([]);
   const [runningJobId, setRunningJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchJobs = useCallback(async () => {
+  const fetchUpcoming = useCallback(async () => {
     try {
       setError(null);
-      const res = await listJobs();
-      const enabledJobs = (res.jobs || []).filter((j) => j.enabled);
-      setJobs(enabledJobs.slice(0, 4));
+      const [jobsRes, sendsRes] = await Promise.all([
+        listJobs(),
+        listScheduledSends().catch(() => null),
+      ]);
+      setJobs(jobsRes?.jobs ?? []);
+      setSends(sendsRes?.sends ?? []);
     } catch (err) {
-      console.warn("Failed to fetch scheduled jobs:", err);
+      console.warn("Failed to fetch scheduled items:", err);
     }
   }, []);
 
   useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
+    void fetchUpcoming();
+  }, [fetchUpcoming]);
 
   const handleWSFrame = useCallback(
     (frame: WSIncomingFrame) => {
       const frameType = (frame as { type?: string }).type;
       if (
         frameType === "run_started" ||
-        frameType === "run_completed"
+        frameType === "run_completed" ||
+        frameType === "scheduler_jobs_changed" ||
+        frameType === "scheduled_sends_changed"
       ) {
-        fetchJobs();
+        void fetchUpcoming();
       }
     },
-    [fetchJobs],
+    [fetchUpcoming],
   );
 
   const handleSocketOpen = useCallback(() => {
-    fetchJobs();
-  }, [fetchJobs]);
+    void fetchUpcoming();
+  }, [fetchUpcoming]);
 
   useSharedWebSocket(handleWSFrame, undefined, handleSocketOpen);
 
-  // Tab visibility resync ensures returning to the tab immediately refreshes schedules
   useEffect(() => {
     function handleVisibility() {
       if (document.visibilityState === "visible") {
-        fetchJobs();
+        void fetchUpcoming();
       }
     }
     document.addEventListener("visibilitychange", handleVisibility);
     return () => document.removeEventListener("visibilitychange", handleVisibility);
-  }, [fetchJobs]);
+  }, [fetchUpcoming]);
 
-  // Periodic heartbeat polling keeps schedule list and cadence updated
   useEffect(() => {
-    const interval = setInterval(fetchJobs, 10000);
+    const interval = setInterval(() => void fetchUpcoming(), 10000);
     return () => clearInterval(interval);
-  }, [fetchJobs]);
+  }, [fetchUpcoming]);
 
   async function handleRunNow(job: SchedulerJob) {
     try {
@@ -85,14 +92,17 @@ export default function UpcomingSchedules({
     }
   }
 
+  const allItems = buildComingUpItems(jobs, sends);
+  const visibleItems = allItems.slice(0, 5);
+
   return (
-    <section className="dashboard-section upcoming-schedules-section" aria-label="Upcoming schedules">
+    <section className="dashboard-section upcoming-schedules-section" aria-label="Coming up">
       <div className="dashboard-section-header">
         <div className="dashboard-section-title-wrap">
           <ClockIcon size={18} className="dashboard-section-icon accent-purple" />
-          <h2 className="dashboard-section-title">Upcoming Schedules</h2>
-          {jobs.length > 0 ? (
-            <span className="dashboard-count-badge">{jobs.length}</span>
+          <h2 className="dashboard-section-title">Coming Up</h2>
+          {allItems.length > 0 ? (
+            <span className="dashboard-count-badge">{allItems.length}</span>
           ) : null}
         </div>
         <button
@@ -107,12 +117,12 @@ export default function UpcomingSchedules({
 
       {error && <div className="notice-banner error">{error}</div>}
 
-      {jobs.length === 0 ? (
+      {visibleItems.length === 0 ? (
         <div className="dashboard-empty-card empty-schedules-card">
           <div className="empty-schedules-content">
             <h3 className="empty-schedules-title">No Active Schedules</h3>
             <p className="empty-schedules-desc">
-              Schedule recurring jobs to triage inboxes, monitor repositories, or generate daily reports.
+              Create a one-off check-in or recurring schedule so nothing slips through the cracks.
             </p>
             <button
               type="button"
@@ -126,41 +136,42 @@ export default function UpcomingSchedules({
         </div>
       ) : (
         <div className="upcoming-schedules-list">
-          {jobs.map((job) => {
-            const isBusy = runningJobId === job.id;
+          {visibleItems.map((item) => {
+            const job = item.job;
+            const isBusy = job ? runningJobId === job.id : false;
+            // A consumed one-off is never offered again, even on a stale snapshot.
+            const isConsumedOneOff = Boolean(job?.runAt && job?.firedAt);
 
             return (
-              <article key={job.id} className="schedule-cockpit-card">
+              <article key={item.id} className="schedule-cockpit-card">
                 <div className="schedule-cockpit-main">
                   <div className="schedule-cockpit-title-row">
-                    <span className="schedule-dot" />
-                    <h3 className="schedule-cockpit-title" title={job.name}>
-                      {job.name}
+                    <span className={`schedule-dot kind-${item.kind}`} />
+                    <h3 className="schedule-cockpit-title" title={item.title}>
+                      {item.title}
                     </h3>
                   </div>
                   <div className="schedule-cockpit-meta">
-                    <span className="schedule-cron-chip text-xs">
-                      {job.schedule || "recurring"}
+                    <span className="schedule-cron-chip text-xs">{item.subtitle}</span>
+                    <span className={`coming-up-kind-badge kind-${item.kind}`}>
+                      {item.badgeLabel}
                     </span>
-                    {job.pollMailbox && (
-                      <span className="poll-chip text-xs muted">
-                        mailbox: {job.pollMailbox}
-                      </span>
-                    )}
                   </div>
                 </div>
 
-                <div className="schedule-cockpit-actions">
-                  <button
-                    type="button"
-                    className="btn run-now-btn"
-                    onClick={() => handleRunNow(job)}
-                    disabled={isBusy}
-                    aria-label={`Run schedule now: ${job.name}`}
-                  >
-                    <span>{isBusy ? "Starting…" : "Run Now"}</span>
-                  </button>
-                </div>
+                {job && item.kind !== "watcher" && !isConsumedOneOff ? (
+                  <div className="schedule-cockpit-actions">
+                    <button
+                      type="button"
+                      className="btn run-now-btn"
+                      onClick={() => void handleRunNow(job)}
+                      disabled={isBusy}
+                      aria-label={`Run schedule now: ${job.name}`}
+                    >
+                      <span>{isBusy ? "Starting…" : "Run Now"}</span>
+                    </button>
+                  </div>
+                ) : null}
               </article>
             );
           })}

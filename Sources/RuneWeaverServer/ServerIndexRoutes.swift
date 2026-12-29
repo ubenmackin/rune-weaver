@@ -82,8 +82,8 @@ private func registerIndexStatusRoute(_ app: Application) {
         // Silent per-source access posture, re-read on every poll so the dashboard pills flip green
         // with no save when the owner grants access elsewhere.
         #if canImport(EventKit)
-            let calendarAccess = indexEventKitSourceAccess(for: .event)
-            let remindersAccess = indexEventKitSourceAccess(for: .reminder)
+            let calendarAccess = await ServerEventKitAccess.sourceAccessToken(for: .event)
+            let remindersAccess = await ServerEventKitAccess.sourceAccessToken(for: .reminder)
         #else
             let calendarAccess = "unavailable"
             let remindersAccess = "unavailable"
@@ -432,17 +432,36 @@ private func messagesDatabasePathForProbe() -> String {
 }
 
 #if canImport(EventKit)
-    /// Maps one silent EventKit authorization read onto the status access token.
-    private func indexEventKitSourceAccess(for entity: EKEntityType) -> String {
-        switch EKEventStore.authorizationStatus(for: entity) {
-        case .fullAccess:
-            "granted"
-        case .notDetermined:
-            "notDetermined"
-        case .denied, .writeOnly, .restricted:
-            "denied"
-        @unknown default:
-            "denied"
+    /// Serializes EventKit authorization reads off the cooperative pool so concurrent
+    /// cold-init polls cannot deadlock `CalendarDaemon`, and short-circuits under
+    /// `RUNEWEAVER_HERMETIC_TESTS=1` so tests never touch host XPC daemons.
+    enum ServerEventKitAccess {
+        private static let queue = DispatchQueue(label: "com.runeweaver.server.eventkit-access")
+
+        /// Reads the EventKit authorization status off the cooperative pool.
+        static func authorizationStatus(for entity: EKEntityType) async -> EKAuthorizationStatus {
+            if ProcessInfo.processInfo.environment[StrictContainerRunner.hermeticTestsEnvKey] == "1" {
+                return .notDetermined
+            }
+            return await withCheckedContinuation { continuation in
+                queue.async {
+                    continuation.resume(returning: EKEventStore.authorizationStatus(for: entity))
+                }
+            }
+        }
+
+        /// Maps one silent EventKit authorization read onto the status access token.
+        static func sourceAccessToken(for entity: EKEntityType) async -> String {
+            switch await authorizationStatus(for: entity) {
+            case .fullAccess:
+                "granted"
+            case .notDetermined:
+                "notDetermined"
+            case .denied, .writeOnly, .restricted:
+                "denied"
+            @unknown default:
+                "denied"
+            }
         }
     }
 #endif

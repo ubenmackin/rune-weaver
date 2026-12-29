@@ -603,6 +603,8 @@ public enum SchedulerFireReason: Sendable, Equatable {
     case cron
     /// A missed cron fire time was caught up after wake or restart.
     case cronCatchUp
+    /// A one-off check-in reached its target fire time.
+    case oneOff
     /// Previously unseen mail arrived.
     case emailArrived(account: String, count: Int)
     /// Previously unseen message arrived.
@@ -617,6 +619,8 @@ public enum SchedulerFireReason: Sendable, Equatable {
             "cron"
         case .cronCatchUp:
             "cron_catch_up"
+        case .oneOff:
+            "one_off"
         case let .emailArrived(account, count):
             "email(\(account),+\(count))"
         case let .messagesArrived(count):
@@ -1203,6 +1207,13 @@ extension SchedulerJobConfig {
                 )
             }
             SchedulerJobConfig.applyCronTrackingColumnMigrations { statement in
+                _ = try? SQLiteHelpers.exec(
+                    handle: handle,
+                    sql: statement,
+                    failure: { _ in LoadError() }
+                )
+            }
+            SchedulerJobConfig.applyOneOffColumnMigrations { statement in
                 _ = try? SQLiteHelpers.exec(
                     handle: handle,
                     sql: statement,

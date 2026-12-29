@@ -61,39 +61,44 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
     public var lastScheduledSlotAt: Date?
     /// Earliest baseline instant considered for catch-up on creation or re-enable/schedule edit.
     public var scheduleAnchorAt: Date?
+    /// One-off check-in fire instant (mutually exclusive with cron/watcher triggers).
+    public var runAt: Date?
+    /// Optional end time for recurring/watcher jobs (auto-disables when reached).
+    public var expiresAt: Date?
+    /// When a one-off job started firing (idempotency guard against double-fires).
+    public var firedAt: Date?
+    /// Creator provenance (`owner` or `agent`). Defaults to `owner`.
+    public var createdBy: SchedulerJobCreator
+    /// Originating chat session identifier, when created from a conversation.
+    public var originSessionID: UUID?
+    /// Linked Space identifier, when scoped to a project Space.
+    public var spaceID: UUID?
 
     private enum CodingKeys: String, CodingKey {
-        case id
-        case name
-        case schedule
-        case prompt
-        case enabled
-        case pollAccount
-        case pollQuery
-        case pollContains
+        case id, name, schedule, prompt, enabled
+        case pollAccount, pollQuery, pollContains
         case pollContainsSnake = "poll_contains"
         case pollQuerySnake = "poll_query"
-        case pollMailbox
-        case pollIntervalSeconds
-        case pollLimit
-        case pollFrom
-        case pollSubject
-        case pollUnreadOnly
-        case pollSinceDays
-        case emailReportJob
-        case maxToolIterations
-        case onToolLimit
-        case createdAt
-        case updatedAt
-        case lastSuccessfulRunEndedAt
-        case watcherSource
-        case rules
-        case calendarLeadTimeMinutes
-        case calendarNames
+        case pollMailbox, pollIntervalSeconds, pollLimit
+        case pollFrom, pollSubject, pollUnreadOnly, pollSinceDays
+        case emailReportJob, maxToolIterations, onToolLimit
+        case createdAt, updatedAt, lastSuccessfulRunEndedAt
+        case watcherSource, rules, calendarLeadTimeMinutes, calendarNames
         case misfirePolicy
         case misfirePolicySnake = "misfire_policy"
-        case lastScheduledSlotAt
-        case scheduleAnchorAt
+        case lastScheduledSlotAt, scheduleAnchorAt
+        case runAt
+        case runAtSnake = "run_at"
+        case expiresAt
+        case expiresAtSnake = "expires_at"
+        case firedAt
+        case firedAtSnake = "fired_at"
+        case createdBy
+        case createdBySnake = "created_by"
+        case originSessionID
+        case originSessionIDSnake = "origin_session_id"
+        case spaceID
+        case spaceIDSnake = "space_id"
     }
 
     /// Creates a scheduler job.
@@ -125,7 +130,13 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         calendarNames: [String]? = nil,
         misfirePolicy: SchedulerMisfirePolicy = .strict,
         lastScheduledSlotAt: Date? = nil,
-        scheduleAnchorAt: Date? = nil
+        scheduleAnchorAt: Date? = nil,
+        runAt: Date? = nil,
+        expiresAt: Date? = nil,
+        firedAt: Date? = nil,
+        createdBy: SchedulerJobCreator = .owner,
+        originSessionID: UUID? = nil,
+        spaceID: UUID? = nil
     ) {
         self.id = id
         self.name = name
@@ -156,6 +167,12 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         self.misfirePolicy = misfirePolicy
         self.lastScheduledSlotAt = lastScheduledSlotAt
         self.scheduleAnchorAt = scheduleAnchorAt
+        self.runAt = runAt
+        self.expiresAt = expiresAt
+        self.firedAt = firedAt
+        self.createdBy = createdBy
+        self.originSessionID = originSessionID
+        self.spaceID = spaceID
     }
 
     /// Decodes a job accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -195,6 +212,19 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         misfirePolicy = rawMisfire.flatMap { SchedulerMisfirePolicy.parseStrict($0) } ?? .strict
         lastScheduledSlotAt = try container.decodeIfPresent(Date.self, forKey: .lastScheduledSlotAt)
         scheduleAnchorAt = try container.decodeIfPresent(Date.self, forKey: .scheduleAnchorAt)
+        runAt = try container.decodeIfPresent(Date.self, forKey: .runAt)
+            ?? container.decodeIfPresent(Date.self, forKey: .runAtSnake)
+        expiresAt = try container.decodeIfPresent(Date.self, forKey: .expiresAt)
+            ?? container.decodeIfPresent(Date.self, forKey: .expiresAtSnake)
+        firedAt = try container.decodeIfPresent(Date.self, forKey: .firedAt)
+            ?? container.decodeIfPresent(Date.self, forKey: .firedAtSnake)
+        let rawCreator = try container.decodeIfPresent(String.self, forKey: .createdBy)
+            ?? container.decodeIfPresent(String.self, forKey: .createdBySnake)
+        createdBy = rawCreator.flatMap { SchedulerJobCreator.parseStrict($0) } ?? .owner
+        originSessionID = try container.decodeIfPresent(UUID.self, forKey: .originSessionID)
+            ?? container.decodeIfPresent(UUID.self, forKey: .originSessionIDSnake)
+        spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
+            ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
     }
 
     /// Encodes a job mirroring `pollQuery` into `pollContains` for older readers.
@@ -228,6 +258,22 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         try container.encode(misfirePolicy, forKey: .misfirePolicy)
         try container.encodeIfPresent(lastScheduledSlotAt, forKey: .lastScheduledSlotAt)
         try container.encodeIfPresent(scheduleAnchorAt, forKey: .scheduleAnchorAt)
+        try container.encodeIfPresent(runAt, forKey: .runAt)
+        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try container.encodeIfPresent(firedAt, forKey: .firedAt)
+        try container.encode(createdBy, forKey: .createdBy)
+        try container.encodeIfPresent(originSessionID, forKey: .originSessionID)
+        try container.encodeIfPresent(spaceID, forKey: .spaceID)
+    }
+
+    /// Whether the job has a one-off check-in trigger.
+    public var isOneOff: Bool {
+        runAt != nil
+    }
+
+    /// Whether a one-off job has already started firing or expired.
+    public var hasFiredOneOff: Bool {
+        firedAt != nil
     }
 
     /// Whether the job has a cron trigger.
@@ -326,9 +372,16 @@ public actor SchedulerStore {
             rules: input.rules,
             calendarLeadTimeMinutes: input.calendarLeadTimeMinutes,
             calendarNames: input.calendarNames,
-            misfirePolicy: input.misfirePolicy
+            misfirePolicy: input.misfirePolicy,
+            oneOff: OneOffValidationFields(
+                runAt: input.runAt,
+                expiresAt: input.expiresAt,
+                validateRunAtBounds: input.runAt != nil,
+                validateExpiresAtBounds: input.expiresAt != nil
+            )
         )
-        let resolvedMisfirePolicy = input.misfirePolicy.flatMap { SchedulerMisfirePolicy.parseStrict($0) } ?? .strict
+        let defaultPolicy: SchedulerMisfirePolicy = input.runAt != nil ? .catchUp : .strict
+        let resolvedMisfirePolicy = input.misfirePolicy.flatMap { SchedulerMisfirePolicy.parseStrict($0) } ?? defaultPolicy
         let trimmedName = normalizedSchedulerJobName(input.name)
         if jobs.values.contains(where: { $0.name == trimmedName }) {
             throw SchedulerStoreError.invalidField("job name '\(trimmedName)' already exists")
@@ -358,7 +411,12 @@ public actor SchedulerStore {
             calendarLeadTimeMinutes: input.calendarLeadTimeMinutes,
             calendarNames: input.calendarNames,
             misfirePolicy: resolvedMisfirePolicy,
-            scheduleAnchorAt: now
+            scheduleAnchorAt: now,
+            runAt: input.runAt,
+            expiresAt: input.expiresAt,
+            createdBy: input.createdBy ?? .owner,
+            originSessionID: input.originSessionID,
+            spaceID: input.spaceID
         )
         jobs[job.id] = job
         if let dbPath {
@@ -427,7 +485,13 @@ public actor SchedulerStore {
             rules: existing.rules,
             calendarLeadTimeMinutes: existing.calendarLeadTimeMinutes,
             calendarNames: existing.calendarNames,
-            misfirePolicy: resolvedUpdateMisfireRaw ?? existing.misfirePolicy.rawValue
+            misfirePolicy: resolvedUpdateMisfireRaw ?? existing.misfirePolicy.rawValue,
+            oneOff: OneOffValidationFields(
+                runAt: existing.runAt,
+                expiresAt: existing.expiresAt,
+                validateRunAtBounds: input.runAt != nil,
+                validateExpiresAtBounds: input.expiresAt != nil
+            )
         )
         if let resolvedUpdateMisfireRaw,
            let parsedPolicy = SchedulerMisfirePolicy.parseStrict(resolvedUpdateMisfireRaw)
@@ -456,9 +520,32 @@ public actor SchedulerStore {
 
     private static func applyUpdates(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
         applyCoreFields(to: &existing, from: input)
+        applyOneOffFields(to: &existing, from: input)
         applyPollFields(to: &existing, from: input)
         applyBudgetFields(to: &existing, from: input)
         applyWatcherFields(to: &existing, from: input)
+    }
+
+    /// One-off fire instant, expiry, and Space linkage updates.
+    private static func applyOneOffFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if input.clearRunAt == true {
+            existing.runAt = nil
+            existing.firedAt = nil
+        }
+        if let runAt = input.runAt {
+            existing.runAt = runAt
+            // Rescheduling to a new fire instant clears any prior fired stamp.
+            existing.firedAt = nil
+        }
+        if input.clearExpiresAt == true {
+            existing.expiresAt = nil
+        }
+        if let expiresAt = input.expiresAt {
+            existing.expiresAt = expiresAt
+        }
+        if let spaceID = input.spaceID {
+            existing.spaceID = spaceID
+        }
     }
 
     /// Schedule plus prompt plus enabled state.
@@ -603,71 +690,10 @@ public actor SchedulerStore {
         jobs.count
     }
 
-    /// Records the end of a successful run, advancing the framework-owned cursor.
-    public func recordSuccessfulRun(id: UUID, endedAt: Date = Date()) async {
-        guard var existing = jobs[id] else { return }
-        existing.lastSuccessfulRunEndedAt = endedAt
-        existing.updatedAt = endedAt
-        jobs[id] = existing
-        if let dbPath {
-            #if canImport(SQLite3)
-                let jobToWrite = existing
-                await SQLiteSerialIO.runUncancellable {
-                    SQLiteSchedulerJobStore.write(job: jobToWrite, dbPath: dbPath)
-                }
-            #endif
-        }
-    }
-
     /// Creates a store seeded from configuration without touching disk.
     public init(from config: SchedulerConfig = .empty, dbPath: String? = nil) {
         self.dbPath = dbPath
         self.jobs = Self.seedInMemory(from: config)
-    }
-
-    /// Loads a store hydrated from durable SQLite state.
-    public static func load(from config: SchedulerConfig = .empty, dbPath: String? = nil) async -> SchedulerStore {
-        let store = SchedulerStore(dbPath: dbPath)
-        await store.bootstrap(from: config)
-        return store
-    }
-
-    /// Hydrates runtime state from durable SQLite state.
-    public func bootstrap(from config: SchedulerConfig) async {
-        guard let dbPath else {
-            jobs = Self.seedInMemory(from: config)
-            return
-        }
-        #if canImport(SQLite3)
-            // Sends reload first so a boot that fails reading jobs still
-            // reports the whole persisted picture.
-            await bootstrapScheduledSends()
-            let existing: [SchedulerJob]
-            do {
-                existing = try await SQLiteSerialIO.run {
-                    SQLiteSchedulerJobStore.read(dbPath: dbPath)
-                }
-            } catch {
-                RuneWeaverLog.stores.error("SchedulerStore: failed reading jobs from SQLite: \(error.localizedDescription)")
-                existing = []
-            }
-            if !existing.isEmpty {
-                // Durable state wins over the config seed: replace the registry
-                // so a store seeded in memory plus a later bootstrap never
-                // reports a seed-plus-database union.
-                jobs = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
-                return
-            }
-            let seeded = Self.seedInMemory(from: config)
-            jobs = seeded
-            for job in seeded.values {
-                await SQLiteSerialIO.runUncancellable {
-                    SQLiteSchedulerJobStore.write(job: job, dbPath: dbPath)
-                }
-            }
-        #else
-            jobs = Self.seedInMemory(from: config)
-        #endif
     }
 }
 

@@ -314,6 +314,30 @@ button.preset-card {
   color: #fbbf24;
 }
 
+.trigger-badge.oneoff {
+  background: var(--accent-purple-glow);
+  color: var(--accent-purple-light);
+  border: 1px solid var(--accent-purple);
+}
+
+.trigger-badge.agent {
+  background: var(--accent-blue-bg);
+  color: var(--accent-sky);
+  border: 1px solid var(--accent-blue-border);
+}
+
+.trigger-badge.expires {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.oneoff-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .schedule-card-actions {
   display: flex;
   align-items: center;

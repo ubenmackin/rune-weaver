@@ -437,6 +437,10 @@ private func handleSchedulerRun(req: Request) async throws -> OrchestratorRespon
     guard job.enabled else {
         throw Abort(.conflict, reason: "Job \(raw) is disabled")
     }
+    // A consumed one-off stays consumed even if a stale row was re-enabled.
+    guard !(job.isOneOff && job.firedAt != nil) else {
+        throw Abort(.conflict, reason: "Job \(raw) has already fired")
+    }
     guard await context.runLock.tryAcquire(id: id, name: job.name) else {
         // Skipped runs create no conversation, so the audit entry stays
         // untagged instead of inventing an orphan session for filtering.
@@ -488,6 +492,11 @@ private func executeManualJobRun(
     let sleepAssertion = context.schedulerWorker.acquireSleepAssertion("Rune Weaver manual job: \(job.name)")
     defer { sleepAssertion?.release() }
     do {
+        if job.isOneOff {
+            // Stamp fired + disabled immediately under the single-flight lock so a crash
+            // mid-turn or a later tick never double-fires this one-off check-in.
+            await context.scheduler.recordOneOffFired(id: job.id, at: startTime)
+        }
         let policy: ToolLimitPolicy = job.onToolLimit == "park" ? .park : .forceSynthesis
         // Manual runs carry the same framework cursor as automatic ticks; because the initial job
         // predates the single-flight lock, the prompt is re-read from the freshest stored cursor

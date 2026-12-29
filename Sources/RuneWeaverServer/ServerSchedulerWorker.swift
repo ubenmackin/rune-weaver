@@ -199,16 +199,25 @@ public actor ServerSchedulerWorker {
         runningTask = nil
     }
 
-    /// Computes the earliest next fire date across all enabled cron jobs.
+    /// Computes the earliest next fire date across all enabled cron and unfired one-off jobs.
     /// - Parameter after: Reference date. Defaults to now.
     /// - Returns: Earliest matching job name and date, or nil if none scheduled.
     public func nextFireDate(after date: Date = Date()) async -> (jobName: String, date: Date)? {
         let jobs = await scheduler.list()
         var earliest: (jobName: String, date: Date)?
-        for job in jobs where job.enabled && job.hasCronTrigger {
-            guard let schedule = try? CronSchedule.parse(job.schedule),
-                  let fire = schedule.nextFire(after: date)
-            else { continue }
+        for job in jobs where job.enabled {
+            let fire: Date? = if job.isOneOff {
+                if job.firedAt == nil, let runAt = job.runAt, runAt > date {
+                    runAt
+                } else {
+                    nil
+                }
+            } else if job.hasCronTrigger {
+                (try? CronSchedule.parse(job.schedule))?.nextFire(after: date)
+            } else {
+                nil
+            }
+            guard let fire else { continue }
             if let current = earliest {
                 if fire < current.date {
                     earliest = (job.name, fire)
@@ -236,27 +245,16 @@ public actor ServerSchedulerWorker {
         seenPollIDs = seenPollIDs.filter { liveIDs.contains($0.key) }
         lastPollCheck = lastPollCheck.filter { liveIDs.contains($0.key) }
 
+        var didMutateJobs = false
         for job in jobs where job.enabled {
-            // 1. Evaluate Event Watcher trigger (Email, Messages, Calendar)
-            if job.isEventWatcher, let watcherResults = await evaluateEventWatcherJob(job: job, now: now) {
-                results.append(contentsOf: watcherResults)
-                continue
-            }
-
-            // 2. Evaluate Cron trigger
-            if job.hasCronTrigger, let cronDecision = evaluateCronTrigger(for: job, now: now, windowStart: windowStart) {
-                let outcome = await executeJob(
-                    job,
-                    reason: cronDecision.reason,
-                    scheduledSlotAt: cronDecision.slotAt
-                )
-                results.append(outcome)
-            }
+            let outcome = await evaluateEnabledJob(job, now: now, windowStart: windowStart)
+            if outcome.mutated { didMutateJobs = true }
+            results.append(contentsOf: outcome.results)
         }
 
-        // A settled job fire rewrote scheduler rows, so open dashboards refetch
-        // the job list; evaluations that fired nothing changed no rows.
-        if results.contains(where: \.fired) {
+        // A settled job fire or expiry rewrote scheduler rows, so open dashboards refetch
+        // the job list; evaluations that changed nothing skip the broadcast.
+        if didMutateJobs || results.contains(where: \.fired) {
             await hub.broadcastSchedulerJobsChanged()
         }
 
@@ -350,6 +348,35 @@ public actor ServerSchedulerWorker {
         return results
     }
 
+    /// Evaluates auto-expiry, one-off check-in, event-watcher, and cron triggers for one enabled job.
+    private func evaluateEnabledJob(
+        _ job: SchedulerJob,
+        now: Date,
+        windowStart: Date
+    ) async -> (results: [SchedulerRunResult], mutated: Bool) {
+        if let expiresAt = job.expiresAt, expiresAt <= now {
+            await scheduler.expireJob(id: job.id, at: now)
+            await logger?("Scheduler expired '\(job.name)' at end date \(SharedDateFormatters.isoInternetTimeUTCString(from: expiresAt)).")
+            return ([], true)
+        }
+        if let runAt = job.runAt {
+            guard job.firedAt == nil, runAt <= now else { return ([], false) }
+            if job.misfirePolicy == .strict, now.timeIntervalSince(runAt) > Self.strictCronGraceSeconds {
+                await scheduler.recordOneOffFired(id: job.id, at: now)
+                await logger?("Scheduler skipped one-off '\(job.name)': missed strict grace window.")
+                return ([], true)
+            }
+            return await ([executeJob(job, reason: .oneOff, scheduledSlotAt: runAt)], false)
+        }
+        if job.isEventWatcher, let watcherResults = await evaluateEventWatcherJob(job: job, now: now) {
+            return (watcherResults, false)
+        }
+        if job.hasCronTrigger, let cronDecision = evaluateCronTrigger(for: job, now: now, windowStart: windowStart) {
+            return await ([executeJob(job, reason: cronDecision.reason, scheduledSlotAt: cronDecision.slotAt)], false)
+        }
+        return ([], false)
+    }
+
     /// Refreshes proactive ideas at most once per cadence window.
     private func refreshIdeasIfDue(now: Date) async {
         guard let ideasEngine, now.timeIntervalSince(lastIdeasRefresh) >= Self.ideasRefreshInterval else { return }
@@ -419,6 +446,11 @@ extension ServerSchedulerWorker {
         }
         let sleepAssertion = acquireSleepAssertion("Rune Weaver scheduled job: \(job.name)")
         defer { sleepAssertion?.release() }
+        if reason == .oneOff {
+            // Stamp fired + disabled immediately under the single-flight lock so a crash or restart
+            // mid-turn never double-fires the same one-off check-in.
+            await scheduler.recordOneOffFired(id: job.id, at: startTime)
+        }
         if let scheduledSlotAt {
             await scheduler.recordScheduledSlotAttempt(id: job.id, slotAt: scheduledSlotAt)
         }
@@ -544,6 +576,8 @@ extension ServerSchedulerWorker {
             .runParked
         } else if response.isBudgetExceeded {
             .runBudgetExceeded
+        } else if reason == .oneOff {
+            .oneOffCheckIn
         } else {
             .schedulerOk
         }

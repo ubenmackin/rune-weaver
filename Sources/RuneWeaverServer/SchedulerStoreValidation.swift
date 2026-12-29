@@ -7,6 +7,28 @@ import RuneWeaverCore
 
 /// Field and trigger validation split from the actor body. These operate on values only, so keeping
 /// them here leaves the isolated job state and mutation paths scannable in one place.
+/// Bundled one-off and expiry validation inputs keeping `SchedulerStore.validated` compact.
+struct OneOffValidationFields: Sendable, Equatable {
+    static let none = OneOffValidationFields()
+
+    let runAt: Date?
+    let expiresAt: Date?
+    let validateRunAtBounds: Bool
+    let validateExpiresAtBounds: Bool
+
+    init(
+        runAt: Date? = nil,
+        expiresAt: Date? = nil,
+        validateRunAtBounds: Bool = false,
+        validateExpiresAtBounds: Bool = false
+    ) {
+        self.runAt = runAt
+        self.expiresAt = expiresAt
+        self.validateRunAtBounds = validateRunAtBounds
+        self.validateExpiresAtBounds = validateExpiresAtBounds
+    }
+}
+
 extension SchedulerStore {
     /// Bundled validation inputs so helpers stay small.
     fileprivate struct ValidationRequest {
@@ -30,6 +52,7 @@ extension SchedulerStore {
         let calendarLeadTimeMinutes: Int?
         let calendarNames: [String]?
         let misfirePolicy: String?
+        let oneOff: OneOffValidationFields
     }
 
     /// Validates required job fields plus trigger shape.
@@ -53,7 +76,8 @@ extension SchedulerStore {
         rules: [EventRule]? = nil,
         calendarLeadTimeMinutes: Int? = nil,
         calendarNames: [String]? = nil,
-        misfirePolicy: String? = nil
+        misfirePolicy: String? = nil,
+        oneOff: OneOffValidationFields = .none
     ) throws {
         let request = ValidationRequest(
             name: name, schedule: schedule, prompt: prompt,
@@ -64,15 +88,46 @@ extension SchedulerStore {
             maxToolIterations: maxToolIterations, onToolLimit: onToolLimit,
             watcherSource: watcherSource, rules: rules,
             calendarLeadTimeMinutes: calendarLeadTimeMinutes, calendarNames: calendarNames,
-            misfirePolicy: misfirePolicy
+            misfirePolicy: misfirePolicy,
+            oneOff: oneOff
         )
         try validateToolBudget(maxToolIterations: maxToolIterations, onToolLimit: onToolLimit)
         try validateMisfirePolicy(misfirePolicy)
         try validateNameAndPrompt(request)
+        try validateOneOffAndExpiry(request)
         try validatePollAccountRequirements(request)
         try validatePollFieldValues(request)
         try validateDirectTools(request)
         try validateViaSynthetic(request)
+    }
+
+    /// Enforces mutual exclusivity and future bounds for one-off `runAt` and recurring `expiresAt`.
+    private static func validateOneOffAndExpiry(_ request: ValidationRequest) throws {
+        let hasCron = !request.schedule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasPoll = !(request.pollAccount?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+        let hasWatcher = request.watcherSource != nil || hasPoll
+        if let runAt = request.oneOff.runAt {
+            if hasCron || hasWatcher {
+                throw SchedulerStoreError.invalidField("runAt is mutually exclusive with cron schedule and event watchers")
+            }
+            if request.oneOff.expiresAt != nil {
+                throw SchedulerStoreError.invalidField("expiresAt is only valid for recurring or watcher jobs, not one-off runAt jobs")
+            }
+            if request.oneOff.validateRunAtBounds {
+                do {
+                    try OneOffScheduleTimeValidation.validateRunAt(runAt)
+                } catch let error as SchedulerJobManagementError {
+                    throw SchedulerStoreError.invalidField(error.localizedDescription)
+                }
+            }
+        }
+        if let expiresAt = request.oneOff.expiresAt, request.oneOff.validateExpiresAtBounds {
+            do {
+                try OneOffScheduleTimeValidation.validateExpiresAt(expiresAt)
+            } catch let error as SchedulerJobManagementError {
+                throw SchedulerStoreError.invalidField(error.localizedDescription)
+            }
+        }
     }
 
     /// Name plus prompt presence for rule-less jobs.
@@ -190,6 +245,10 @@ extension SchedulerStore {
 
     /// Cross-checks through the shared config validator.
     private static func validateViaSynthetic(_ request: ValidationRequest) throws {
+        // One-off jobs carry `runAt` instead of cron/watcher triggers, so skip synthetic missingTrigger.
+        if request.oneOff.runAt != nil {
+            return
+        }
         let scheduleValue: String? = EmailPollRule.configSchedule(from: request.schedule)
         let pollValue: EmailPollRule? = EmailPollRule.ruleForStoredFields(
             pollAccount: request.pollAccount,
