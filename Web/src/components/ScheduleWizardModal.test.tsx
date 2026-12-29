@@ -1,5 +1,5 @@
 // Rune Weaver Dashboard — Schedule wizard selects, predicates, and budgets.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScheduleWizardModal from "./ScheduleWizardModal";
@@ -822,6 +822,54 @@ describe("ScheduleWizardModal budgets and tips", () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ misfirePolicy: "strict" }),
       "catchup-edit-id",
+    );
+  });
+});
+
+describe("ScheduleWizardModal one-off check-in", () => {
+  it("creates a One-Time Check-In with ISO runAt, empty schedule, and catch-up policy", async () => {
+    stubFetch({ accounts: ["icloud"] });
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => {});
+    const runAtLocal = "2030-01-15T09:30";
+    const expectedRunAtISO = new Date(runAtLocal).toISOString();
+    render(
+      <ScheduleWizardModal
+        sectionDefault={25}
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    await user.type(screen.getByLabelText("Job Name"), "One-off reminder");
+    await user.click(screen.getByText("One-Time Check-In"));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Choose Check-In Date & Time");
+    fireEvent.change(screen.getByLabelText("Run Once At"), {
+      target: { value: runAtLocal },
+    });
+    const catchUpToggle = screen.getByLabelText(
+      "If Mac is asleep, fire on wake (recommended)",
+    ) as HTMLInputElement;
+    expect(catchUpToggle.checked).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(
+      screen.getByLabelText("Agent Task Instructions"),
+      "Remind me to call the dentist",
+    );
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Review Schedule Details");
+    const reviewTrigger = await screen.findByText(/UTC/);
+    expect(reviewTrigger.textContent).toContain(expectedRunAtISO);
+    await user.click(screen.getByRole("button", { name: "Save Schedule" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "One-off reminder",
+        schedule: "",
+        runAt: expectedRunAtISO,
+        misfirePolicy: "catch_up",
+      }),
+      undefined,
     );
   });
 });

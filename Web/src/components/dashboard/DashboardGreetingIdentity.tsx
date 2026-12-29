@@ -8,12 +8,14 @@ import {
   isGoalUnplanned,
   listApprovals,
   listGoals,
+  listJobs,
   personaAssistantName,
   personaAvatarColor,
   type Goal,
   type PermissionRequest,
   type RunLogEntry,
 } from "../../api";
+import { buildComingUpItems } from "./comingUpHelpers";
 import {
   getSharedRecentRuns,
   getSharedRunTitle,
@@ -59,6 +61,7 @@ export default function DashboardGreetingIdentity({
   const [allGoalsCount, setAllGoalsCount] = useState(0);
   const [activeRuns, setActiveRuns] = useState<RunLogEntry[]>([]);
   const [allRunsCount, setAllRunsCount] = useState(0);
+  const [nextScheduledHint, setNextScheduledHint] = useState<string | null>(null);
   // False until the first snapshot settles: an absent caption while loading
   // reads as "still looking" rather than a confident idle claim.
   const [loaded, setLoaded] = useState(false);
@@ -67,18 +70,37 @@ export default function DashboardGreetingIdentity({
   const fetchGreetingSnapshot = useCallback(
     async (forceRefresh = false): Promise<void> => {
       try {
-        const [approvalsRes, goalsRes, runRows] = await Promise.all([
+        const [approvalsRes, goalsRes, runRows, jobsRes] = await Promise.all([
           listApprovals(20).catch(() => ({ approvals: [], count: 0 })),
           listGoals().catch(() => ({ goals: [], count: 0 })),
           getSharedRecentRuns(30, { forceRefresh }).catch(
             () => [] as RunLogEntry[],
           ),
+          listJobs().catch(() => ({ jobs: [], count: 0 })),
         ]);
         const approvalRows = Array.isArray(approvalsRes.approvals)
           ? approvalsRes.approvals
           : [];
         const goalRows = Array.isArray(goalsRes.goals) ? goalsRes.goals : [];
         const runs = Array.isArray(runRows) ? runRows : [];
+        const jobRows = Array.isArray(jobsRes?.jobs) ? jobsRes.jobs : [];
+        const upcoming = buildComingUpItems(jobRows, []).filter(
+          (item) => item.kind === "oneoff" || item.kind === "cron",
+        );
+        if (upcoming.length > 0) {
+          const earliest = upcoming[0];
+          if (earliest.kind === "oneoff" && earliest.job?.runAt) {
+            const d = new Date(earliest.job.runAt);
+            const shortDate = Number.isNaN(d.getTime())
+              ? earliest.subtitle
+              : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+            setNextScheduledHint(`Next check-in ${shortDate}`);
+          } else {
+            setNextScheduledHint(`Next: ${earliest.subtitle}`);
+          }
+        } else {
+          setNextScheduledHint(null);
+        }
         setApprovals(approvalRows);
         // Single blocked-goal predicate shared with the Needs Action queue so
         // both surfaces agree on which statuses count as needing input:
@@ -115,7 +137,8 @@ export default function DashboardGreetingIdentity({
         frameType === "approval_decided" ||
         frameType === "goal_updated" ||
         frameType === "run_started" ||
-        frameType === "run_completed"
+        frameType === "run_completed" ||
+        frameType === "scheduler_jobs_changed"
       ) {
         void fetchGreetingSnapshot(
           frameType === "run_started" || frameType === "run_completed",
@@ -234,14 +257,15 @@ export default function DashboardGreetingIdentity({
     } else if (
       lastActivityAtMs > 0 ||
       allGoalsCount > 0 ||
-      allRunsCount > 0
+      allRunsCount > 0 ||
+      nextScheduledHint !== null
     ) {
       caption = (
         <span
           className="dashboard-greeting-caption"
           data-testid="dashboard-persona-caption"
         >
-          All caught up
+          {nextScheduledHint ? `All caught up · ${nextScheduledHint}` : "All caught up"}
         </span>
       );
     } else {

@@ -15,11 +15,13 @@ import { MessageSquareIcon, StopIcon, WrenchIcon } from "../icons";
 interface WorkingNowStreamProps {
   onOpenSession?: (sessionId: string) => void;
   onRunCancelled?: () => void;
+  onOpenRuns?: () => void;
 }
 
 export default function WorkingNowStream({
   onOpenSession,
   onRunCancelled,
+  onOpenRuns,
 }: WorkingNowStreamProps) {
   const [activeRuns, setActiveRuns] = useState<RunLogEntry[]>([]);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -128,22 +130,29 @@ export default function WorkingNowStream({
     return Math.max(0, Math.floor((now - started) / 1000));
   }
 
+  const isQuiet = !isLoading && activeRuns.length === 0 && !error;
+
   return (
-    <section className="dashboard-section working-now-section" aria-label="Tasks working right now">
-      <div className="dashboard-section-header">
-        <div className="dashboard-section-title-wrap">
-          <span className={`live-pulse-indicator ${activeRuns.length > 0 ? "active" : "idle"}`} />
-          <h2 className="dashboard-section-title">Working Right Now</h2>
-          {activeRuns.length > 0 ? (
-            <span className="dashboard-count-badge running">{activeRuns.length}</span>
-          ) : null}
+    <section
+      className={`dashboard-section working-now-section${isQuiet ? " is-quiet" : ""}`}
+      aria-label="Tasks working right now"
+    >
+      {isQuiet ? null : (
+        <div className="dashboard-section-header">
+          <div className="dashboard-section-title-wrap">
+            <span className={`live-pulse-indicator ${activeRuns.length > 0 ? "active" : "idle"}`} />
+            <h2 className="dashboard-section-title">Working Right Now</h2>
+            {activeRuns.length > 0 ? (
+              <span className="dashboard-count-badge running">{activeRuns.length}</span>
+            ) : null}
+          </div>
+          <span className="dashboard-section-subtitle">
+            {activeRuns.length > 0
+              ? "Live background tasks and subagents currently executing"
+              : "Agent is idle and ready for tasks"}
+          </span>
         </div>
-        <span className="dashboard-section-subtitle">
-          {activeRuns.length > 0
-            ? "Live background tasks and subagents currently executing"
-            : "Agent is idle and ready for tasks"}
-        </span>
-      </div>
+      )}
 
       {error && <div className="notice-banner error">{error}</div>}
 
@@ -153,17 +162,34 @@ export default function WorkingNowStream({
           <p>Loading live tasks…</p>
         </div>
       ) : activeRuns.length === 0 ? (
-        <div className="dashboard-empty-card idle-card">
-          <div className="idle-indicator-row">
+        <div className="dashboard-quiet-strip">
+          <div className="quiet-strip-left">
             <span className="idle-dot" />
-            <span className="idle-title">All Systems Idle</span>
+            <span className="idle-title">All quiet</span>
+            <span className="quiet-strip-sep">—</span>
+            <p className="idle-desc">0 active tasks, 0 sub-agents</p>
           </div>
-          <p className="idle-desc">
-            No background runs or goals in flight. Give RuneWeaver a task above or trigger a goal.
-          </p>
+          <button
+            type="button"
+            className="btn-link quiet-strip-link"
+            onClick={() => onOpenRuns?.()}
+          >
+            Runs ›
+          </button>
         </div>
       ) : (
         <div className="working-now-list">
+          {(() => {
+            const subAgentCount = activeRuns.filter((r) => r.kind === "fanout_worker").length;
+            if (subAgentCount <= 0) return null;
+            return (
+              <div className="working-subagent-summary">
+                <span className="badge report-kind-badge kind-fanout">
+                  Fan-out · {subAgentCount} sub-agent{subAgentCount === 1 ? "" : "s"}
+                </span>
+              </div>
+            );
+          })()}
           {activeRuns.map((run) => {
             const isBusy = cancellingId === run.id;
             const elapsedSec = calculateElapsedSeconds(run.timestamp);

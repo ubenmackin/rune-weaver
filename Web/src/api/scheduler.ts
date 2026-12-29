@@ -450,14 +450,30 @@ export function normalizeEventRule(rule: EventRule): EventRule {
 // form instead of arriving as blank filters.
 export function normalizeSchedulerJob(job: SchedulerJob): SchedulerJob {
   if (!isRecord(job)) return job;
-  const legacyJob = job as SchedulerJob & { misfire_policy?: unknown };
-  const rawPolicy = legacyJob.misfirePolicy ?? legacyJob.misfire_policy;
+  const raw = job as unknown as Record<string, unknown>;
+  const rawPolicy = raw["misfirePolicy"] ?? raw["misfire_policy"];
   const misfirePolicy: SchedulerMisfirePolicy =
     rawPolicy === "catch_up" ? "catch_up" : "strict";
+  const rawRunAt = raw["runAt"] ?? raw["run_at"];
+  const rawExpiresAt = raw["expiresAt"] ?? raw["expires_at"];
+  const rawFiredAt = raw["firedAt"] ?? raw["fired_at"];
+  const rawCreatedBy = raw["createdBy"] ?? raw["created_by"];
+  const rawOriginSessionID = raw["originSessionID"] ?? raw["origin_session_id"];
+  const rawSpaceID = raw["spaceID"] ?? raw["space_id"];
   const rules = Array.isArray(job.rules)
     ? job.rules.map((rule) => normalizeEventRule(rule as EventRule))
     : job.rules;
-  return { ...job, rules: rules as SchedulerJob["rules"], misfirePolicy };
+  return {
+    ...job,
+    rules: rules as SchedulerJob["rules"],
+    misfirePolicy,
+    runAt: typeof rawRunAt === "string" ? rawRunAt : null,
+    expiresAt: typeof rawExpiresAt === "string" ? rawExpiresAt : null,
+    firedAt: typeof rawFiredAt === "string" ? rawFiredAt : null,
+    createdBy: rawCreatedBy === "agent" ? "agent" : "owner",
+    originSessionID: typeof rawOriginSessionID === "string" ? rawOriginSessionID : null,
+    spaceID: typeof rawSpaceID === "string" ? rawSpaceID : null,
+  };
 }
 
 function normalizeSchedulerJobsResponse(
@@ -542,6 +558,7 @@ export function validateEventRules(
 }
 
 export type SchedulerMisfirePolicy = "strict" | "catch_up";
+export type SchedulerJobCreator = "owner" | "agent";
 
 export interface SchedulerJob {
   id: string;
@@ -552,6 +569,12 @@ export interface SchedulerJob {
   misfirePolicy?: SchedulerMisfirePolicy | null;
   lastScheduledSlotAt?: string | null;
   scheduleAnchorAt?: string | null;
+  runAt?: string | null;
+  expiresAt?: string | null;
+  firedAt?: string | null;
+  createdBy?: SchedulerJobCreator | null;
+  originSessionID?: string | null;
+  spaceID?: string | null;
   pollAccount?: string | null;
   pollQuery?: string | null;
   pollContains?: string | null;
@@ -619,6 +642,11 @@ export interface NewSchedulerJobInput {
   prompt: string;
   enabled?: boolean;
   misfirePolicy?: SchedulerMisfirePolicy | null;
+  runAt?: string | null;
+  expiresAt?: string | null;
+  createdBy?: SchedulerJobCreator | null;
+  originSessionID?: string | null;
+  spaceID?: string | null;
   pollAccount?: string | null;
   pollQuery?: string | null;
   pollContains?: string | null;
@@ -673,6 +701,11 @@ export interface UpdateSchedulerJobInput {
   calendarNames?: string[] | null;
   clearWatcher?: boolean;
   clearRules?: boolean;
+  runAt?: string | null;
+  clearRunAt?: boolean;
+  expiresAt?: string | null;
+  clearExpiresAt?: boolean;
+  spaceID?: string | null;
 }
 
 

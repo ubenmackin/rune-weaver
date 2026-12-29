@@ -463,28 +463,34 @@ export default function NeedsActionQueue({
   const orderedSends = orderSendsByFireTime(pendingSends);
   const totalActionsNeeded = orderedApprovals.length + blockedGoals.length;
   const hasVisibleItems = totalActionsNeeded > 0 || orderedSends.length > 0;
+  const isQuiet = !hasVisibleItems && !error;
 
   return (
-    <section className="dashboard-section needs-action-section" aria-label="Items needing your action">
-      <div className="dashboard-section-header">
-        <div className="dashboard-section-title-wrap">
-          <AlertTriangleIcon
-            size={18}
-            className={`dashboard-section-icon ${
-              totalActionsNeeded > 0 ? "status-amber" : "status-green"
-            }`}
-          />
-          <h2 className="dashboard-section-title">Needs Your Action</h2>
-          {totalActionsNeeded > 0 ? (
-            <span className="dashboard-count-badge attention">{totalActionsNeeded}</span>
-          ) : null}
+    <section
+      className={`dashboard-section needs-action-section${isQuiet ? " is-quiet" : ""}`}
+      aria-label="Items needing your action"
+    >
+      {isQuiet ? null : (
+        <div className="dashboard-section-header">
+          <div className="dashboard-section-title-wrap">
+            <AlertTriangleIcon
+              size={18}
+              className={`dashboard-section-icon ${
+                totalActionsNeeded > 0 ? "status-amber" : "status-green"
+              }`}
+            />
+            <h2 className="dashboard-section-title">Needs Your Action</h2>
+            {totalActionsNeeded > 0 ? (
+              <span className="dashboard-count-badge attention">{totalActionsNeeded}</span>
+            ) : null}
+          </div>
+          <span className="dashboard-section-subtitle">
+            {totalActionsNeeded > 0
+              ? "Consequential actions and questions waiting on your OK"
+              : "No pending decisions"}
+          </span>
         </div>
-        <span className="dashboard-section-subtitle">
-          {totalActionsNeeded > 0
-            ? "Consequential actions and questions waiting on your OK"
-            : "No pending decisions"}
-        </span>
-      </div>
+      )}
 
       {error && <div className="notice-banner error">{error}</div>}
 
@@ -743,14 +749,14 @@ export default function NeedsActionQueue({
           ) : null}
         </div>
       ) : (
-        <div className="dashboard-empty-card all-clear-card">
-          <span className="all-clear-icon">✨</span>
-          <div className="all-clear-text">
+        <div className="dashboard-quiet-strip all-clear-card">
+          <div className="quiet-strip-left">
+            <span className="all-clear-icon" aria-hidden="true">✓</span>
             <h3 className="all-clear-title">All Caught Up</h3>
-            <p className="all-clear-desc">
-              No pending approvals, high-impact tool requests, or blocked goals.
-            </p>
+            <span className="quiet-strip-sep">—</span>
+            <p className="all-clear-desc">No pending decisions</p>
           </div>
+          <a href="#approvals" className="btn-link quiet-strip-link">History ›</a>
         </div>
       )}
     </section>

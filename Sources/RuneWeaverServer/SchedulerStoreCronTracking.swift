@@ -25,6 +25,39 @@ extension SchedulerStore {
         }
     }
 
+    /// Stamps a one-off job as fired and disables it so restarts or crashes never double-fire.
+    public func recordOneOffFired(id: UUID, at timestamp: Date = Date()) async {
+        guard var existing = jobs[id] else { return }
+        existing.firedAt = timestamp
+        existing.enabled = false
+        existing.updatedAt = timestamp
+        jobs[id] = existing
+        if let dbPath {
+            #if canImport(SQLite3)
+                let jobToWrite = existing
+                await SQLiteSerialIO.runUncancellable {
+                    SQLiteSchedulerJobStore.write(job: jobToWrite, dbPath: dbPath)
+                }
+            #endif
+        }
+    }
+
+    /// Disables a recurring or watcher job whose `expiresAt` end date has been reached.
+    public func expireJob(id: UUID, at timestamp: Date = Date()) async {
+        guard var existing = jobs[id], existing.enabled else { return }
+        existing.enabled = false
+        existing.updatedAt = timestamp
+        jobs[id] = existing
+        if let dbPath {
+            #if canImport(SQLite3)
+                let jobToWrite = existing
+                await SQLiteSerialIO.runUncancellable {
+                    SQLiteSchedulerJobStore.write(job: jobToWrite, dbPath: dbPath)
+                }
+            #endif
+        }
+    }
+
     /// Replaces or inserts a job record in memory and SQLite (used by scheduler timing tests).
     func upsertJob(_ job: SchedulerJob) async {
         jobs[job.id] = job
@@ -90,7 +123,13 @@ extension SchedulerStore {
                     email_report_job INTEGER NOT NULL DEFAULT 0,
                     misfire_policy TEXT NOT NULL DEFAULT 'strict',
                     last_scheduled_slot_at REAL,
-                    schedule_anchor_at REAL
+                    schedule_anchor_at REAL,
+                    run_at REAL,
+                    expires_at REAL,
+                    fired_at REAL,
+                    created_by TEXT NOT NULL DEFAULT 'owner',
+                    origin_session_id TEXT,
+                    space_id TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_scheduler_jobs_name ON scheduler_jobs(name);
                 """,
@@ -112,6 +151,9 @@ extension SchedulerStore {
             SchedulerJobConfig.applyCronTrackingColumnMigrations { statement in
                 _ = try? SQLiteHelpers.exec(handle: handle, sql: statement, failure: { SchedulerDBError(message: $0) })
             }
+            SchedulerJobConfig.applyOneOffColumnMigrations { statement in
+                _ = try? SQLiteHelpers.exec(handle: handle, sql: statement, failure: { SchedulerDBError(message: $0) })
+            }
         }
 
         static func read(dbPath: String) -> [SchedulerJob] {
@@ -131,7 +173,8 @@ extension SchedulerStore {
                    created_at, updated_at, last_successful_run_ended_at, email_report_job,
                    watcher_source, rules, calendar_lead_time_minutes, calendar_names,
                    poll_from, poll_subject, poll_unread_only, poll_since_days,
-                   misfire_policy, last_scheduled_slot_at, schedule_anchor_at
+                   misfire_policy, last_scheduled_slot_at, schedule_anchor_at,
+                   run_at, expires_at, fired_at, created_by, origin_session_id, space_id
             FROM scheduler_jobs
             ORDER BY created_at ASC;
             """
@@ -176,6 +219,13 @@ extension SchedulerStore {
                 .flatMap { SchedulerMisfirePolicy.parseStrict($0) } ?? .strict
             let lastScheduledSlotAt = decodeOptionalDate(statement, index: 25)
             let scheduleAnchorAt = decodeOptionalDate(statement, index: 26)
+            let runAt = decodeOptionalDate(statement, index: 27)
+            let expiresAt = decodeOptionalDate(statement, index: 28)
+            let firedAt = decodeOptionalDate(statement, index: 29)
+            let createdBy = SQLiteHelpers.columnText(statement, index: 30)
+                .flatMap { SchedulerJobCreator.parseStrict($0) } ?? .owner
+            let originSessionID = SQLiteHelpers.columnText(statement, index: 31).flatMap { UUID(uuidString: $0) }
+            let spaceID = SQLiteHelpers.columnText(statement, index: 32).flatMap { UUID(uuidString: $0) }
 
             return SchedulerJob(
                 id: id,
@@ -204,7 +254,13 @@ extension SchedulerStore {
                 calendarNames: calendarNames,
                 misfirePolicy: misfirePolicy,
                 lastScheduledSlotAt: lastScheduledSlotAt,
-                scheduleAnchorAt: scheduleAnchorAt
+                scheduleAnchorAt: scheduleAnchorAt,
+                runAt: runAt,
+                expiresAt: expiresAt,
+                firedAt: firedAt,
+                createdBy: createdBy,
+                originSessionID: originSessionID,
+                spaceID: spaceID
             )
         }
 
@@ -225,9 +281,10 @@ extension SchedulerStore {
                 poll_mailbox, poll_interval_seconds, poll_limit, max_tool_iterations, on_tool_limit, created_at, updated_at,
                 last_successful_run_ended_at, email_report_job, watcher_source, rules, calendar_lead_time_minutes, calendar_names,
                 poll_from, poll_subject, poll_unread_only, poll_since_days,
-                misfire_policy, last_scheduled_slot_at, schedule_anchor_at
+                misfire_policy, last_scheduled_slot_at, schedule_anchor_at,
+                run_at, expires_at, fired_at, created_by, origin_session_id, space_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 schedule = excluded.schedule,
@@ -253,7 +310,13 @@ extension SchedulerStore {
                 poll_since_days = excluded.poll_since_days,
                 misfire_policy = excluded.misfire_policy,
                 last_scheduled_slot_at = excluded.last_scheduled_slot_at,
-                schedule_anchor_at = excluded.schedule_anchor_at;
+                schedule_anchor_at = excluded.schedule_anchor_at,
+                run_at = excluded.run_at,
+                expires_at = excluded.expires_at,
+                fired_at = excluded.fired_at,
+                created_by = excluded.created_by,
+                origin_session_id = excluded.origin_session_id,
+                space_id = excluded.space_id;
             """
             var statement: OpaquePointer?
             guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -299,6 +362,12 @@ extension SchedulerStore {
             SQLiteHelpers.bindText(statement, index: 25, value: job.misfirePolicy.rawValue)
             bindOptionalDate(statement, index: 26, value: job.lastScheduledSlotAt)
             bindOptionalDate(statement, index: 27, value: job.scheduleAnchorAt)
+            bindOptionalDate(statement, index: 28, value: job.runAt)
+            bindOptionalDate(statement, index: 29, value: job.expiresAt)
+            bindOptionalDate(statement, index: 30, value: job.firedAt)
+            SQLiteHelpers.bindText(statement, index: 31, value: job.createdBy.rawValue)
+            SQLiteHelpers.bindText(statement, index: 32, value: job.originSessionID?.uuidString)
+            SQLiteHelpers.bindText(statement, index: 33, value: job.spaceID?.uuidString)
         }
 
         static func delete(id: UUID, dbPath: String) {

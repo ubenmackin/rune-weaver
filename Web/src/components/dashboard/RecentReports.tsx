@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   formatRunDuration,
+  listJobs,
   parseRunTimestamp,
   type RunLogEntry,
 } from "../../api";
@@ -84,10 +85,29 @@ export default function RecentReports({
   onOpenSession,
 }: RecentReportsProps) {
   const [reports, setReports] = useState<RunLogEntry[]>([]);
+  const [jobNamesByID, setJobNamesByID] = useState<Record<string, string>>({});
+  const [reportFilter, setReportFilter] = useState<"notable" | "all">("notable");
   const [error, setError] = useState<string | null>(null);
   // True only for the initial load so co-mounted widgets show a spinner instead of flashing their
   // empty state before the shared fetch settles.
   const [isLoading, setIsLoading] = useState(true);
+
+  const refreshJobNames = useCallback(async () => {
+    try {
+      const res = await listJobs();
+      const map: Record<string, string> = {};
+      for (const job of res?.jobs ?? []) {
+        if (job?.id && job?.name) map[job.id] = job.name;
+      }
+      setJobNamesByID(map);
+    } catch {
+      // Best-effort name lookup; falls back to run title when unavailable.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshJobNames();
+  }, [refreshJobNames]);
 
   // Periodic tick for live relative time formatting ("just now" -> "1m ago")
   const [, setTick] = useState(0);
@@ -117,7 +137,7 @@ export default function RecentReports({
             r.status === "skipped" ||
             r.status === "interrupted"),
       );
-      setReports(completed.slice(0, 5));
+      setReports(completed);
     } catch (err) {
       // Surface fetch failures in the banner above: without this the
       // `{error && banner}` outlet stays dead and failures only reach the log.
@@ -155,9 +175,11 @@ export default function RecentReports({
         // freshness window: a newly settled run must appear now, not when the
         // TTL lapses.
         fetchReports(true);
+      } else if (frameType === "scheduler_jobs_changed") {
+        void refreshJobNames();
       }
     },
-    [fetchReports],
+    [fetchReports, refreshJobNames],
   );
 
   const handleSocketOpen = useCallback(() => {
@@ -177,12 +199,22 @@ export default function RecentReports({
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, [fetchReports]);
 
-  // Single-sourced run title: reuses the shared fallback so Recent Reports,
-  // the Working Right Now stream, and the greeting caption never disagree on
-  // the same run. Intentional divergence would need its own pinned test.
+  // Prefer the human-readable job name for scheduled runs so raw multi-paragraph prompts never
+  // flood the dashboard card; fall back to the shared title helper otherwise.
   function getReportTitle(run: RunLogEntry): string {
+    if (run.jobID && jobNamesByID[run.jobID]) {
+      return jobNamesByID[run.jobID];
+    }
     return getSharedRunTitle(run);
   }
+
+  const nonIndexReports = reports.filter((r) => r.kind !== "index");
+  const visiblePool =
+    reportFilter === "all" || nonIndexReports.length === 0
+      ? reports
+      : nonIndexReports;
+  const visibleReports = visiblePool.slice(0, 5);
+  const hasRoutineRuns = reports.length !== nonIndexReports.length && nonIndexReports.length > 0;
 
   return (
     <section className="dashboard-section recent-reports-section" aria-label="Recent reports">
@@ -190,18 +222,42 @@ export default function RecentReports({
         <div className="dashboard-section-title-wrap">
           <RunsIcon size={18} className="dashboard-section-icon accent-purple" />
           <h2 className="dashboard-section-title">Recent Reports</h2>
-          {reports.length > 0 ? (
-            <span className="dashboard-count-badge">{reports.length}</span>
+          {visibleReports.length > 0 ? (
+            <span className="dashboard-count-badge">{visibleReports.length}</span>
           ) : null}
         </div>
-        <button
-          type="button"
-          className="btn-link view-all-link"
-          onClick={() => onOpenRuns?.()}
-        >
-          <span>View All</span>
-          <ChevronRightIcon size={13} />
-        </button>
+        <div className="reports-header-actions">
+          {hasRoutineRuns ? (
+            <div className="segmented-toggle" role="tablist" aria-label="Filter recent reports">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reportFilter === "notable"}
+                className={`segmented-toggle-btn${reportFilter === "notable" ? " active" : ""}`}
+                onClick={() => setReportFilter("notable")}
+              >
+                Notable ({nonIndexReports.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reportFilter === "all"}
+                className={`segmented-toggle-btn${reportFilter === "all" ? " active" : ""}`}
+                onClick={() => setReportFilter("all")}
+              >
+                All ({reports.length})
+              </button>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className="btn-link view-all-link"
+            onClick={() => onOpenRuns?.()}
+          >
+            <span>View All</span>
+            <ChevronRightIcon size={13} />
+          </button>
+        </div>
       </div>
 
       {error && <div className="notice-banner error">{error}</div>}
@@ -211,7 +267,7 @@ export default function RecentReports({
           <div className="spinner" />
           <p>Loading recent reports…</p>
         </div>
-      ) : reports.length === 0 ? (
+      ) : visibleReports.length === 0 ? (
         <div className="dashboard-empty-card empty-reports-card">
           <p className="empty-reports-desc">
             No completed runs recorded yet. Automated and chat runs will report outcomes here.
@@ -219,7 +275,7 @@ export default function RecentReports({
         </div>
       ) : (
         <div className="recent-reports-list">
-          {reports.map((report) => {
+          {visibleReports.map((report) => {
             const isOk = report.status === "ok" || report.status === "completed";
             const isBudgetExceeded = report.status === "budget_exceeded";
             const isCancelled = report.status === "cancelled";

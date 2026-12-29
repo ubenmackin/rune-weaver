@@ -30,13 +30,12 @@ import {
 import { useSharedWebSocket, type WSIncomingFrame } from "../hooks/useSharedWebSocket";
 import { formatRelativeAgo, formatRelativeIn } from "../relativeTime";
 import RunDetailModal from "./RunDetailModal";
+import SchedulerJobBadges, { describeJobScheduleDetail } from "./SchedulerJobBadges";
 import TabBar from "./TabBar";
 import ScheduleWizardModal from "./ScheduleWizardModal";
 import Modal from "./Modal";
 import {
-  CalendarIcon,
   ChatIcon,
-  ClockIcon,
   CloseIcon,
   EditIcon,
   MailIcon,
@@ -438,6 +437,8 @@ export default function SchedulerManager() {
               : job.onToolLimit
                 ? ` · ${job.onToolLimit}`
                 : "";
+          // A consumed one-off stays un-runnable even if a stale row reads enabled.
+          const isConsumedOneOff = Boolean(job.runAt && job.firedAt);
 
           return (
             <div
@@ -451,42 +452,12 @@ export default function SchedulerManager() {
                     <span className="schedule-card-state-text muted text-xs">
                       {job.enabled ? "enabled" : "disabled"}
                     </span>
-                    {watcherSource === "messages" ? (
-                      <span className="trigger-badge poll messages">
-                        <ChatIcon size={12} />
-                        <span>Messages Watcher{ruleCount > 0 ? ` (${ruleCount} rule${ruleCount === 1 ? "" : "s"})` : ""}</span>
-                      </span>
-                    ) : watcherSource === "calendar" ? (
-                      <span className="trigger-badge poll calendar">
-                        <CalendarIcon size={12} />
-                        <span>Calendar Watcher{ruleCount > 0 ? ` (${ruleCount} rule${ruleCount === 1 ? "" : "s"})` : ""}</span>
-                      </span>
-                    ) : watcherSource === "email" ? (
-                      <span className="trigger-badge poll email">
-                        <MailIcon size={12} />
-                        <span>
-                          Email Watcher{job.pollAccount ? ` (${job.pollAccount})` : ""}
-                          {ruleCount > 0 ? ` · ${ruleCount} rule${ruleCount === 1 ? "" : "s"}` : ""}
-                        </span>
-                      </span>
-                    ) : (
-                      // Single-line cron badge: the visible text truncates with ellipsis via CSS
-                      // while title preserves the full schedule for hover and assistive reading.
-                      <span
-                        className="trigger-badge cron font-mono"
-                        title={job.schedule || "Cron"}
-                      >
-                        <ClockIcon size={12} />
-                        <span>{job.schedule || "Cron"}</span>
-                      </span>
-                    )}
-                    <span className="trigger-badge budget">
-                      {hasBudgetOverride
-                        ? job.maxToolIterations != null
-                          ? `${effectiveBudget} rounds${budgetPolicySuffix}`
-                          : `Default (${effectiveBudget})${budgetPolicySuffix}`
-                        : `Default (${effectiveBudget})`}
-                    </span>
+                    <SchedulerJobBadges
+                      job={job}
+                      hasBudgetOverride={hasBudgetOverride}
+                      effectiveBudget={effectiveBudget}
+                      budgetPolicySuffix={budgetPolicySuffix}
+                    />
                   </div>
 
                   <div className="schedule-card-details muted text-xs">
@@ -509,10 +480,7 @@ export default function SchedulerManager() {
                         {ruleCount > 0 ? ` · ${ruleCount} rule${ruleCount === 1 ? "" : "s"} configured` : ""}
                       </span>
                     ) : (
-                      <span>
-                        Recurring time-based cron schedule
-                        {job.misfirePolicy === "catch_up" ? " · Catch up if missed" : ""}
-                      </span>
+                      <span>{describeJobScheduleDetail(job)}</span>
                     )}
                   </div>
                 </div>
@@ -538,7 +506,7 @@ export default function SchedulerManager() {
                     type="button"
                     className="ghost run-now-btn"
                     onClick={() => void handleRunNow(job)}
-                    disabled={runningJobId === job.id || !job.enabled}
+                    disabled={runningJobId === job.id || !job.enabled || isConsumedOneOff}
                     title="Execute this job immediately"
                     aria-label="Run now"
                   >

@@ -11,6 +11,7 @@ import { fetchJson } from "../api/http";
 import type { OnboardingStatus as ApiOnboardingStatus } from "../api/onboarding";
 import type { Tab } from "./TopNav";
 import DashboardPromptBar from "./dashboard/DashboardPromptBar";
+import DashboardControlStrip from "./dashboard/DashboardControlStrip";
 import GettingStartedCard, {
   deriveChecklistItems,
   countCompletedItems,
@@ -250,6 +251,30 @@ export default function DashboardView({
 }: DashboardViewProps) {
   const [inspectedRun, setInspectedRun] = useState<RunLogEntry | null>(null);
   const [goalsRefreshTrigger, setGoalsRefreshTrigger] = useState(0);
+  const [highlightedSection, setHighlightedSection] = useState<"pulse" | "working" | "coming-up" | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  function focusDashboardCard(section: "pulse" | "working" | "coming-up") {
+    const el = document.getElementById(`dashboard-section-${section}`);
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    setHighlightedSection(null);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    // Queue on the next tick so re-clicking the same pill replays the CSS pulse animation.
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedSection(section);
+      highlightTimerRef.current = setTimeout(() => {
+        setHighlightedSection(null);
+      }, 1100);
+    }, 10);
+  }
   const greeting = getGreeting();
   // Greeting identity follows the same blank rule as the chat header: a stored owner name that
   // trims to empty is indistinguishable from an absent persona, so both surfaces fall back to the
@@ -293,6 +318,12 @@ export default function DashboardView({
         </div>
 
         <DashboardPromptBar onSubmitPrompt={handlePromptSubmit} initialPrompt={initialPrompt} attention={promptAttention} />
+        <DashboardControlStrip
+          health={health}
+          onFocusPulse={() => focusDashboardCard("pulse")}
+          onOpenRuns={() => focusDashboardCard("working")}
+          onOpenSchedules={() => focusDashboardCard("coming-up")}
+        />
       </header>
 
       {/* Proactive Radar (Morning Recommendations Banner) */}
@@ -318,9 +349,15 @@ export default function DashboardView({
             onOpenSchedules={() => onSelectTab("schedules")}
           />
 
-          <WorkingNowStream
-            onOpenSession={handleOpenSession}
-          />
+          <div
+            id="dashboard-section-working"
+            className={`dashboard-card-anchor${highlightedSection === "working" ? " is-highlighted" : ""}`}
+          >
+            <WorkingNowStream
+              onOpenSession={handleOpenSession}
+              onOpenRuns={() => onSelectTab("runs")}
+            />
+          </div>
 
           <RecentReports
             onOpenRuns={() => onSelectTab("runs")}
@@ -331,21 +368,26 @@ export default function DashboardView({
 
         {/* Right Column: Side Cockpit (Telemetry, Goals Momentum, Upcoming Schedules) */}
         <div className="dashboard-cockpit-column">
-          <SystemPulseCard
-            health={health}
-            stagedFilesCount={stagedFilesCount}
-            onOpenStagedDrawer={onOpenStagedDrawer}
-            onOpenSettings={() => onSelectTab("settings")}
-            onOpenInbox={() => onSelectTab("approvals")}
-            onOpenPolicy={() => {
-              // Deep link lands on Access through the settings hash sync
-              // with no reload; the shell keeps the settings tab selected.
-              onSelectTab("settings");
-              if (typeof window !== "undefined") {
-                window.location.hash = "#settings/access";
-              }
-            }}
-          />
+          <div
+            id="dashboard-section-pulse"
+            className={`dashboard-card-anchor${highlightedSection === "pulse" ? " is-highlighted" : ""}`}
+          >
+            <SystemPulseCard
+              health={health}
+              stagedFilesCount={stagedFilesCount}
+              onOpenStagedDrawer={onOpenStagedDrawer}
+              onOpenSettings={() => onSelectTab("settings")}
+              onOpenInbox={() => onSelectTab("approvals")}
+              onOpenPolicy={() => {
+                // Deep link lands on Access through the settings hash sync
+                // with no reload; the shell keeps the settings tab selected.
+                onSelectTab("settings");
+                if (typeof window !== "undefined") {
+                  window.location.hash = "#settings/access";
+                }
+              }}
+            />
+          </div>
 
           <GoalsCockpit
             refreshTrigger={goalsRefreshTrigger}
@@ -353,9 +395,14 @@ export default function DashboardView({
             onOpenGoalDetail={() => onSelectTab("goals")}
           />
 
-          <UpcomingSchedules
-            onOpenSchedules={() => onSelectTab("schedules")}
-          />
+          <div
+            id="dashboard-section-coming-up"
+            className={`dashboard-card-anchor${highlightedSection === "coming-up" ? " is-highlighted" : ""}`}
+          >
+            <UpcomingSchedules
+              onOpenSchedules={() => onSelectTab("schedules")}
+            />
+          </div>
         </div>
       </div>
 

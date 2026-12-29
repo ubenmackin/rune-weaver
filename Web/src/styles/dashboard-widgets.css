@@ -219,10 +219,10 @@
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
-  padding: 14px 16px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .working-task-header {
@@ -406,7 +406,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 0;
+  padding: 4px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 
@@ -606,18 +606,18 @@
 .upcoming-schedules-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .schedule-cockpit-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .schedule-cockpit-title-row {
@@ -665,17 +665,17 @@
 .recent-reports-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .report-card {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-card);
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .report-card-top {
@@ -835,5 +835,145 @@
     flex: 1;
     justify-content: center;
   }
+}
+
+/* Compact single-line quiet strips for idle Working Now and empty Needs Action */
+.dashboard-quiet-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.quiet-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.dashboard-quiet-strip .all-clear-icon {
+  font-size: 13px;
+  color: var(--status-green);
+}
+
+.dashboard-quiet-strip .all-clear-title,
+.dashboard-quiet-strip .idle-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.dashboard-quiet-strip .all-clear-title {
+  color: var(--status-green);
+}
+
+.quiet-strip-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.dashboard-quiet-strip .all-clear-desc,
+.dashboard-quiet-strip .idle-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.quiet-strip-link {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.working-subagent-summary {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+/* Report filter segmented toggle & 2-line title clamp */
+.reports-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.segmented-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-main);
+}
+
+.segmented-toggle-btn {
+  padding: 3px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented-toggle-btn.active {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.report-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Coming Up chronological kind badges */
+.coming-up-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.coming-up-kind-badge.kind-oneoff {
+  color: var(--accent-purple-light);
+  border-color: var(--accent-purple);
+  background: var(--accent-purple-glow);
+}
+
+.coming-up-kind-badge.kind-send {
+  color: var(--status-amber);
+  border-color: var(--status-amber);
+}
+
+.coming-up-kind-badge.kind-watcher {
+  color: var(--accent-sky);
+  border-color: var(--accent-sky);
+}
+
+.schedule-dot.kind-oneoff {
+  background: var(--accent-purple);
+}
+
+.schedule-dot.kind-send {
+  background: var(--status-amber);
+}
+
+.schedule-dot.kind-watcher {
+  background: var(--accent-sky);
 }
 

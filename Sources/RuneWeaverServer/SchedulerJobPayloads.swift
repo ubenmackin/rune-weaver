@@ -50,6 +50,16 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
     public var calendarNames: [String]?
     /// Missed-schedule policy: `"strict"` (default) or `"catch_up"`.
     public var misfirePolicy: String?
+    /// One-off check-in fire instant (mutually exclusive with cron/watcher triggers).
+    public var runAt: Date?
+    /// Optional end time for recurring/watcher jobs (auto-disables when reached).
+    public var expiresAt: Date?
+    /// Creator provenance (`owner` or `agent`). Defaults to `owner`.
+    public var createdBy: SchedulerJobCreator?
+    /// Originating chat session identifier, when created from a conversation.
+    public var originSessionID: UUID?
+    /// Linked Space identifier, when scoped to a project Space.
+    public var spaceID: UUID?
 
     private enum CodingKeys: String, CodingKey {
         case name
@@ -77,6 +87,16 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         case calendarNames
         case misfirePolicy
         case misfirePolicySnake = "misfire_policy"
+        case runAt
+        case runAtSnake = "run_at"
+        case expiresAt
+        case expiresAtSnake = "expires_at"
+        case createdBy
+        case createdBySnake = "created_by"
+        case originSessionID
+        case originSessionIDSnake = "origin_session_id"
+        case spaceID
+        case spaceIDSnake = "space_id"
     }
 
     /// Creates a new-job payload.
@@ -102,7 +122,12 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         rules: [EventRule]? = nil,
         calendarLeadTimeMinutes: Int? = nil,
         calendarNames: [String]? = nil,
-        misfirePolicy: String? = nil
+        misfirePolicy: String? = nil,
+        runAt: Date? = nil,
+        expiresAt: Date? = nil,
+        createdBy: SchedulerJobCreator? = nil,
+        originSessionID: UUID? = nil,
+        spaceID: UUID? = nil
     ) {
         self.name = name
         self.schedule = schedule
@@ -126,6 +151,11 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         self.calendarLeadTimeMinutes = calendarLeadTimeMinutes
         self.calendarNames = calendarNames
         self.misfirePolicy = misfirePolicy
+        self.runAt = runAt
+        self.expiresAt = expiresAt
+        self.createdBy = createdBy
+        self.originSessionID = originSessionID
+        self.spaceID = spaceID
     }
 
     /// Decodes the payload accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -158,6 +188,19 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         calendarNames = try container.decodeIfPresent([String].self, forKey: .calendarNames)
         misfirePolicy = try container.decodeIfPresent(String.self, forKey: .misfirePolicy)
             ?? container.decodeIfPresent(String.self, forKey: .misfirePolicySnake)
+        runAt = try Self.decodeFlexibleDate(from: container, primary: .runAt, fallback: .runAtSnake)
+        expiresAt = try Self.decodeFlexibleDate(from: container, primary: .expiresAt, fallback: .expiresAtSnake)
+        if let rawCreator = try container.decodeIfPresent(String.self, forKey: .createdBy)
+            ?? container.decodeIfPresent(String.self, forKey: .createdBySnake)
+        {
+            createdBy = SchedulerJobCreator.parseStrict(rawCreator)
+        } else {
+            createdBy = nil
+        }
+        originSessionID = try container.decodeIfPresent(UUID.self, forKey: .originSessionID)
+            ?? container.decodeIfPresent(UUID.self, forKey: .originSessionIDSnake)
+        spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
+            ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
     }
 
     /// Encodes the payload mirroring `pollQuery` into `pollContains` for older readers.
@@ -185,6 +228,38 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         try container.encodeIfPresent(calendarLeadTimeMinutes, forKey: .calendarLeadTimeMinutes)
         try container.encodeIfPresent(calendarNames, forKey: .calendarNames)
         try container.encodeIfPresent(misfirePolicy, forKey: .misfirePolicy)
+        try container.encodeIfPresent(runAt, forKey: .runAt)
+        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try container.encodeIfPresent(createdBy, forKey: .createdBy)
+        try container.encodeIfPresent(originSessionID, forKey: .originSessionID)
+        try container.encodeIfPresent(spaceID, forKey: .spaceID)
+    }
+
+    fileprivate static func decodeFlexibleDate<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        primary: K,
+        fallback: K
+    ) throws -> Date? {
+        for key in [primary, fallback] {
+            guard container.contains(key) else { continue }
+            if try container.decodeNil(forKey: key) { return nil }
+            if let seconds = try? container.decode(Double.self, forKey: key) {
+                return Date(timeIntervalSince1970: seconds)
+            }
+            if let raw = try? container.decode(String.self, forKey: key) {
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty { return nil }
+                if let parsed = OneOffScheduleTimeValidation.parseISO8601Date(trimmed) {
+                    return parsed
+                }
+                throw DecodingError.dataCorruptedError(
+                    forKey: key,
+                    in: container,
+                    debugDescription: "Date must be an ISO-8601 string or epoch seconds"
+                )
+            }
+        }
+        return nil
     }
 }
 
@@ -249,6 +324,16 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
     public var clearRules: Bool?
     /// Updated missed-schedule policy: `"strict"`, `"catch_up"`, or empty string to reset to `"strict"`.
     public var misfirePolicy: String?
+    /// Updated one-off fire instant (clears `firedAt` when rescheduled).
+    public var runAt: Date?
+    /// When true, clears `runAt` and `firedAt`.
+    public var clearRunAt: Bool?
+    /// Updated expiry instant for recurring/watcher jobs.
+    public var expiresAt: Date?
+    /// When true, clears `expiresAt`.
+    public var clearExpiresAt: Bool?
+    /// Updated Space linkage identifier.
+    public var spaceID: UUID?
 
     private enum CodingKeys: String, CodingKey {
         case name
@@ -280,6 +365,16 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         case clearRules
         case misfirePolicy
         case misfirePolicySnake = "misfire_policy"
+        case runAt
+        case runAtSnake = "run_at"
+        case clearRunAt
+        case clearRunAtSnake = "clear_run_at"
+        case expiresAt
+        case expiresAtSnake = "expires_at"
+        case clearExpiresAt
+        case clearExpiresAtSnake = "clear_expires_at"
+        case spaceID
+        case spaceIDSnake = "space_id"
     }
 
     /// Creates an update payload.
@@ -309,7 +404,12 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         calendarNames: [String]? = nil,
         clearWatcher: Bool? = nil,
         clearRules: Bool? = nil,
-        misfirePolicy: String? = nil
+        misfirePolicy: String? = nil,
+        runAt: Date? = nil,
+        clearRunAt: Bool? = nil,
+        expiresAt: Date? = nil,
+        clearExpiresAt: Bool? = nil,
+        spaceID: UUID? = nil
     ) {
         self.name = name
         self.schedule = schedule
@@ -337,6 +437,11 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         self.clearWatcher = clearWatcher
         self.clearRules = clearRules
         self.misfirePolicy = misfirePolicy
+        self.runAt = runAt
+        self.clearRunAt = clearRunAt
+        self.expiresAt = expiresAt
+        self.clearExpiresAt = clearExpiresAt
+        self.spaceID = spaceID
     }
 
     /// Decodes the payload accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -378,6 +483,14 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         clearRules = try container.decodeIfPresent(Bool.self, forKey: .clearRules)
         misfirePolicy = try container.decodeIfPresent(String.self, forKey: .misfirePolicy)
             ?? container.decodeIfPresent(String.self, forKey: .misfirePolicySnake)
+        runAt = try NewSchedulerJob.decodeFlexibleDate(from: container, primary: .runAt, fallback: .runAtSnake)
+        clearRunAt = try container.decodeIfPresent(Bool.self, forKey: .clearRunAt)
+            ?? container.decodeIfPresent(Bool.self, forKey: .clearRunAtSnake)
+        expiresAt = try NewSchedulerJob.decodeFlexibleDate(from: container, primary: .expiresAt, fallback: .expiresAtSnake)
+        clearExpiresAt = try container.decodeIfPresent(Bool.self, forKey: .clearExpiresAt)
+            ?? container.decodeIfPresent(Bool.self, forKey: .clearExpiresAtSnake)
+        spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
+            ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
     }
 
     /// Encodes the payload mirroring `pollQuery` into `pollContains` for older readers.
@@ -410,5 +523,10 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         try container.encodeIfPresent(clearWatcher, forKey: .clearWatcher)
         try container.encodeIfPresent(clearRules, forKey: .clearRules)
         try container.encodeIfPresent(misfirePolicy, forKey: .misfirePolicy)
+        try container.encodeIfPresent(runAt, forKey: .runAt)
+        try container.encodeIfPresent(clearRunAt, forKey: .clearRunAt)
+        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try container.encodeIfPresent(clearExpiresAt, forKey: .clearExpiresAt)
+        try container.encodeIfPresent(spaceID, forKey: .spaceID)
     }
 }

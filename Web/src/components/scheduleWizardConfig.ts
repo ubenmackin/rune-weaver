@@ -1,5 +1,5 @@
 // Rune Weaver Dashboard — Schedule wizard presets, intervals, and pure timing helpers.
-export type TriggerType = "cron" | "email" | "messages" | "calendar";
+export type TriggerType = "oneoff" | "cron" | "email" | "messages" | "calendar";
 
 export interface CronPreset {
   id: string;
@@ -114,4 +114,38 @@ export function effectiveCron(selectedPreset: string, customCron: string): strin
   }
   const preset = CRON_PRESETS.find((p) => p.id === selectedPreset);
   return preset?.cron ?? "0 8 * * *";
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+// Formats a Date into `YYYY-MM-DDTHH:mm` in local time for `<input type="datetime-local">`.
+export function dateToLocalDateTimeInput(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+// Default fire time for new one-off check-ins: tomorrow at 9:00 AM local.
+export function defaultOneOffDateTimeLocal(now: Date = new Date()): string {
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setHours(9, 0, 0, 0);
+  return dateToLocalDateTimeInput(next);
+}
+
+// Converts an ISO timestamp from the API into a `datetime-local` input value.
+export function formatISOToLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return dateToLocalDateTimeInput(parsed);
+}
+
+// Parses a `datetime-local` input string into an ISO-8601 UTC string.
+export function parseLocalDateTimeToISO(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
 }

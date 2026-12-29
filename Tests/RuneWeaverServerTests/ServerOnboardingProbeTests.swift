@@ -73,6 +73,7 @@ private final class ProbeUpstream: Sendable {
     private let listenFD: Int32
     let port: Int
     private let closed = OSAllocatedUnfairLock(initialState: false)
+    private let serveQueue: DispatchQueue
 
     init() throws {
         let (fd, port) = try bindLoopbackEphemeral()
@@ -82,6 +83,8 @@ private final class ProbeUpstream: Sendable {
         }
         listenFD = fd
         self.port = port
+        let serveQueue = DispatchQueue(label: "runeweaver-probe-serve-\(port)", attributes: .concurrent)
+        self.serveQueue = serveQueue
         let listenFD = fd
         let closed = self.closed
         // Accept off the cooperative pool so a parked accept never starves tests.
@@ -105,8 +108,9 @@ private final class ProbeUpstream: Sendable {
                     }
                     continue
                 }
-                Task.detached {
-                    await ProbeUpstream.serve(client)
+                // Serve off the cooperative pool so blocking recv/send never starves tests.
+                serveQueue.async {
+                    ProbeUpstream.serve(client, on: serveQueue)
                 }
             }
         }
@@ -120,8 +124,11 @@ private final class ProbeUpstream: Sendable {
     }
 
     /// Serves one accepted socket with a canned path-based reply.
-    private static func serve(_ fd: Int32) async {
-        defer { _ = close(fd) }
+    private static func serve(_ fd: Int32, on queue: DispatchQueue) {
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        _ = withUnsafePointer(to: &timeout) { ptr in
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, ptr, socklen_t(MemoryLayout<timeval>.size))
+        }
         var request = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
         while request.count < 16384 {
@@ -142,9 +149,14 @@ private final class ProbeUpstream: Sendable {
         let path = Self.requestPath(from: request)
         if path.hasPrefix("/slow") {
             // Parks past the probe timeout so the dial fails closed to false.
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
-            Self.send(fd, status: 200, reason: "OK", headers: [], body: "slow-ok")
-        } else if path.hasPrefix("/redirect") {
+            queue.asyncAfter(deadline: .now() + .seconds(6)) {
+                defer { _ = close(fd) }
+                Self.send(fd, status: 200, reason: "OK", headers: [], body: "slow-ok")
+            }
+            return
+        }
+        defer { _ = close(fd) }
+        if path.hasPrefix("/redirect") {
             // The probe refuses to follow, so the 302 itself proves liveness.
             Self.send(fd, status: 302, reason: "Found", headers: ["Location: /"], body: "")
         } else if path.hasPrefix("/missing") {

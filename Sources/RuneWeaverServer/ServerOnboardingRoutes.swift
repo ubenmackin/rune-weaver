@@ -35,7 +35,7 @@ private func liveOnboardingStatus(for req: Request) async throws -> OnboardingSt
     let brainReady = await liveBrainReady(context: context)
     let personaSet = !context.persona.isDefaultIdentity
     let emailEvidence = await liveEmailEvidence(context: context)
-    let calendarEvidence = liveCalendarEvidence()
+    let calendarEvidence = await liveCalendarEvidence()
     let indexEvidence = await liveIndexEvidence(context: context)
     let policyAcked = await livePolicyAcked(context: context, state: state)
     return makeOnboardingStatusResponse(
@@ -108,9 +108,9 @@ private func liveEmailEvidence(context: ServerContext) async -> (ready: Bool, ac
 }
 
 /// Verified calendar posture: exact granted token alone counts.
-private func liveCalendarEvidence() -> (ready: Bool, status: String?) {
+private func liveCalendarEvidence() async -> (ready: Bool, status: String?) {
     #if canImport(EventKit)
-        let granted = EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        let granted = await ServerEventKitAccess.authorizationStatus(for: .event) == .fullAccess
         return (granted, granted ? "granted" : nil)
     #else
         return (false, nil)

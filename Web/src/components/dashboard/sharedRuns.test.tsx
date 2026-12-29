@@ -364,7 +364,7 @@ describe("dashboard widgets shared loading", () => {
     expect(screen.getByText(/Loading live tasks/i)).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("All Systems Idle")).toBeInTheDocument();
+      expect(screen.getByText("All quiet")).toBeInTheDocument();
     });
     expect(screen.queryByText(/Loading live tasks/i)).not.toBeInTheDocument();
   });

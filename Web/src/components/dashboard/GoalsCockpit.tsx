@@ -8,10 +8,11 @@ import {
   goalStatusLabel,
   goalStatusTone,
   listGoals,
+  patchGoal,
   type Goal,
 } from "../../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../../hooks/useSharedWebSocket";
-import { ChevronRightIcon, PlusIcon, TargetIcon } from "../icons";
+import { ChevronRightIcon, PlusIcon } from "../icons";
 
 interface GoalsCockpitProps {
   onOpenGoals?: () => void;
@@ -27,6 +28,8 @@ export default function GoalsCockpit({
   refreshTrigger,
 }: GoalsCockpitProps) {
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [totalOpenGoals, setTotalOpenGoals] = useState(0);
+  const [activeTab, setActiveTab] = useState<"goals" | "spaces">("goals");
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,10 +37,16 @@ export default function GoalsCockpit({
     try {
       setError(null);
       const res = await listGoals();
-      const active = (res.goals || []).filter((g) => g.status === "active");
-      setGoals(active.slice(0, 4)); // top active goals
+      const open = (res.goals || [])
+        .filter((g) => g.status !== "achieved" && g.status !== "abandoned")
+        .sort((a, b) => {
+          const rank = (s: string) => (s === "paused" ? 1 : 0);
+          return rank(a.status) - rank(b.status);
+        });
+      setTotalOpenGoals(open.length);
+      setGoals(open.slice(0, 4));
     } catch (err) {
-      console.warn("Failed to fetch active goals:", err);
+      console.warn("Failed to fetch open goals:", err);
     }
   }, []);
 
@@ -104,15 +113,43 @@ export default function GoalsCockpit({
     }
   }
 
+  async function handleResume(goal: Goal) {
+    try {
+      setAdvancingId(goal.id);
+      await patchGoal(goal.id, { status: "active" });
+      onGoalAdvanced?.();
+      fetchActiveGoals();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to resume goal");
+    } finally {
+      setAdvancingId(null);
+    }
+  }
+
   return (
-    <section className="dashboard-section goals-cockpit-section" aria-label="Active goals momentum">
+    <section className="dashboard-section goals-cockpit-section" aria-label="Active work">
       <div className="dashboard-section-header">
         <div className="dashboard-section-title-wrap">
-          <TargetIcon size={18} className="dashboard-section-icon accent-blue" />
-          <h2 className="dashboard-section-title">Goals Momentum</h2>
-          {goals.length > 0 ? (
-            <span className="dashboard-count-badge">{goals.length}</span>
-          ) : null}
+          <div className="segmented-toggle" role="tablist" aria-label="Active work view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "spaces"}
+              className={`segmented-toggle-btn${activeTab === "spaces" ? " active" : ""}`}
+              onClick={() => setActiveTab("spaces")}
+            >
+              Spaces
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "goals"}
+              className={`segmented-toggle-btn${activeTab === "goals" ? " active" : ""}`}
+              onClick={() => setActiveTab("goals")}
+            >
+              Goals ({totalOpenGoals})
+            </button>
+          </div>
         </div>
         <button
           type="button"
@@ -126,12 +163,21 @@ export default function GoalsCockpit({
 
       {error && <div className="notice-banner error">{error}</div>}
 
-      {goals.length === 0 ? (
-        <div className="dashboard-empty-card empty-goals-card">
+      {activeTab === "spaces" ? (
+        <div className="dashboard-empty-card empty-goals-card compact-empty">
+          <div className="empty-goals-content">
+            <h3 className="empty-goals-title">Project Spaces Coming in Slice 2</h3>
+            <p className="empty-goals-desc">
+              Group notes, checklists, linked chats, goals, and upcoming check-ins under one project workspace.
+            </p>
+          </div>
+        </div>
+      ) : goals.length === 0 ? (
+        <div className="dashboard-empty-card empty-goals-card compact-empty">
           <div className="empty-goals-content">
             <h3 className="empty-goals-title">No Active Goals</h3>
             <p className="empty-goals-desc">
-              Autonomous goals let RuneWeaver work toward multi-step outcomes on a recurring cadence.
+              Track multi-step outcomes on a recurring cadence.
             </p>
             <button
               type="button"
@@ -169,7 +215,7 @@ export default function GoalsCockpit({
                 <div className="goal-progress-wrap">
                   <div className="goal-progress-labels">
                     <span className="step-counts-text">
-                      Step {goal.progress.done} of {goal.progress.total}
+                      Step {goal.progress?.done ?? 0} of {goal.progress?.total ?? 0}
                     </span>
                     <span className="percent-text">{percent}%</span>
                   </div>
@@ -185,35 +231,49 @@ export default function GoalsCockpit({
                   <span className="next-cadence-text text-xs muted">
                     {goal.isPlanning
                       ? "Agent is drafting plan…"
+                      : goal.status === "paused"
+                      ? "Paused"
                       : nextAdvance
                       ? `Next: ${nextAdvance}`
                       : "Every interval"}
                   </span>
 
                   <div className="goal-cockpit-actions">
-                    <button
-                      type="button"
-                      className="btn advance-btn"
-                      onClick={() => handleAdvance(goal)}
-                      disabled={isBusy || Boolean(goal.isPlanning)}
-                      aria-label={
-                        goal.status === "unplanned"
-                          ? `Plan goal: ${goal.title}`
-                          : `Advance goal now: ${goal.title}`
-                      }
-                    >
-                      <span>
-                        {isBusy
-                          ? goal.status === "unplanned"
+                    {goal.status === "paused" ? (
+                      <button
+                        type="button"
+                        className="btn advance-btn"
+                        onClick={() => void handleResume(goal)}
+                        disabled={isBusy}
+                        aria-label={`Resume goal: ${goal.title}`}
+                      >
+                        <span>{isBusy ? "Resuming…" : "Resume"}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn advance-btn"
+                        onClick={() => handleAdvance(goal)}
+                        disabled={isBusy || Boolean(goal.isPlanning)}
+                        aria-label={
+                          goal.status === "unplanned"
+                            ? `Plan goal: ${goal.title}`
+                            : `Advance goal now: ${goal.title}`
+                        }
+                      >
+                        <span>
+                          {isBusy
+                            ? goal.status === "unplanned"
+                              ? "Planning…"
+                              : "Advancing…"
+                            : goal.isPlanning
                             ? "Planning…"
-                            : "Advancing…"
-                          : goal.isPlanning
-                          ? "Planning…"
-                          : goal.status === "unplanned"
-                          ? "Plan Goal"
-                          : "Advance Now"}
-                      </span>
-                    </button>
+                            : goal.status === "unplanned"
+                            ? "Plan Goal"
+                            : "Advance Now"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>

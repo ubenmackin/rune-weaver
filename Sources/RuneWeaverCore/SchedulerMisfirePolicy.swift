@@ -17,6 +17,20 @@ public enum SchedulerMisfirePolicy: String, Sendable, Codable, Equatable, CaseIt
     }
 }
 
+/// Identifies who created a scheduler job.
+public enum SchedulerJobCreator: String, Sendable, Codable, Equatable, CaseIterable {
+    /// Created manually by the operator.
+    case owner
+    /// Proposed by the agent and approved by the operator.
+    case agent
+
+    /// Parses a persisted or supplied creator token, trimming whitespace.
+    public static func parseStrict(_ raw: String) -> SchedulerJobCreator? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return SchedulerJobCreator(rawValue: trimmed)
+    }
+}
+
 extension SchedulerJobConfig {
     /// Additive columns tracking cron misfire policy and per-slot execution state.
     public static let cronTrackingColumnMigrationStatements: [String] = [
@@ -25,9 +39,26 @@ extension SchedulerJobConfig {
         "ALTER TABLE scheduler_jobs ADD COLUMN schedule_anchor_at REAL;"
     ]
 
+    /// Additive columns tracking one-off check-ins, auto-expiry, provenance, and Space linkage.
+    public static let oneOffColumnMigrationStatements: [String] = [
+        "ALTER TABLE scheduler_jobs ADD COLUMN run_at REAL;",
+        "ALTER TABLE scheduler_jobs ADD COLUMN expires_at REAL;",
+        "ALTER TABLE scheduler_jobs ADD COLUMN fired_at REAL;",
+        "ALTER TABLE scheduler_jobs ADD COLUMN created_by TEXT NOT NULL DEFAULT 'owner';",
+        "ALTER TABLE scheduler_jobs ADD COLUMN origin_session_id TEXT;",
+        "ALTER TABLE scheduler_jobs ADD COLUMN space_id TEXT;"
+    ]
+
     /// Applies the additive cron misfire migrations through a caller-supplied executor.
     public static func applyCronTrackingColumnMigrations(_ exec: (String) -> Void) {
         for statement in cronTrackingColumnMigrationStatements {
+            exec(statement)
+        }
+    }
+
+    /// Applies the additive one-off, expiry, provenance, and Space migrations.
+    public static func applyOneOffColumnMigrations(_ exec: (String) -> Void) {
+        for statement in oneOffColumnMigrationStatements {
             exec(statement)
         }
     }
