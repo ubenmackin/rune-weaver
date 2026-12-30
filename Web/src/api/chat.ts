@@ -227,6 +227,8 @@ export interface ConversationSession {
   parentSessionID?: string | null;
   // Linked goal when this session pursues a tracked one.
   goalId?: string | null;
+  // Linked project Space when this session belongs to one.
+  spaceId?: string | null;
 }
 
 export interface SessionSummary {
@@ -245,6 +247,8 @@ export interface SessionSummary {
   // payload so clients resolve a session-to-goal badge without querying run
   // history. Absent on unlinked sessions and older payloads.
   goalId?: string | null;
+  // Linked project Space identifier, absent on unassigned sessions.
+  spaceId?: string | null;
   isArchived?: boolean;
 }
 
@@ -308,6 +312,7 @@ export function postChat(
   sessionID?: string,
   source = "dashboard",
   mediaIDs?: string[],
+  spaceId?: string | null,
 ): Promise<OrchestratorResponse> {
   return fetchJson<OrchestratorResponse>("/chat", {
     method: "POST",
@@ -316,6 +321,7 @@ export function postChat(
       sessionID,
       source,
       ...(mediaIDs && mediaIDs.length > 0 ? { mediaIDs } : {}),
+      ...(spaceId ? { spaceId } : {}),
     }),
   }).then((response) => validateTurnResponse(response, "Invalid chat response"));
 }
@@ -419,6 +425,14 @@ export function updateSessionTitle(id: string, title: string): Promise<void> {
   return fetchJson<void>(`/sessions/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: JSON.stringify({ title }),
+  });
+}
+
+export function updateSessionSpace(id: string, spaceId: string | null): Promise<void> {
+  const payload = spaceId ? { spaceId } : { clearSpace: true };
+  return fetchJson<void>(`/sessions/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
   });
 }
 

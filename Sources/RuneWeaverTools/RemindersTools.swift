@@ -498,8 +498,10 @@ public struct RemindersSearchTool: Tool, Sendable {
 public struct RemindersCreateTool: Tool, Sendable {
     public let name = "reminders.create"
     public let description =
-        "Creates one reminder in a named list with optional notes, due date, and priority. "
-            + "Use when the user asks to add a to-do or reminder."
+        "Creates one passive to-do entry in the macOS/iOS Apple Reminders app with optional notes, due date, and priority "
+            + "(e.g. grocery lists, errands, or when the user explicitly asks to add something to Apple Reminders). "
+            + "Do NOT use this when the user wants the agent to wake up, check in, follow up, or proactively remind them on a date — "
+            + "use scheduler.create with runAt for agent-driven check-ins and reminders."
 
     public let inputSchema = JSONSchema(
         rawValue: """

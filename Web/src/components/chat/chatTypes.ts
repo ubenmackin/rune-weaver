@@ -127,4 +127,6 @@ export interface ChatViewProps {
   onClearInitialPrompt?: () => void;
   targetSessionId?: string | null;
   onClearTargetSessionId?: () => void;
+  initialSpaceId?: string | null;
+  onClearInitialSpaceId?: () => void;
 }

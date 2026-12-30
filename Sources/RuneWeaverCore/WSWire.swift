@@ -16,6 +16,8 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
     public var speakResponse: Bool?
     /// Uploaded artifact identifiers attached to this turn. Nil or empty means text-only.
     public var mediaIDs: [UUID]?
+    /// Optional project Space identifier to attach to a new or existing session before turn 1.
+    public var spaceId: UUID?
 
     /// Creates a WebSocket chat message.
     public init(
@@ -24,7 +26,8 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
         source: String? = nil,
         steer: Bool? = nil,
         speakResponse: Bool? = nil,
-        mediaIDs: [UUID]? = nil
+        mediaIDs: [UUID]? = nil,
+        spaceId: UUID? = nil
     ) {
         self.text = text
         self.sessionID = sessionID
@@ -32,6 +35,7 @@ public struct WSChatMessage: Codable, Sendable, Equatable {
         self.steer = steer
         self.speakResponse = speakResponse
         self.mediaIDs = mediaIDs
+        self.spaceId = spaceId
     }
 }
 
@@ -1009,6 +1013,8 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
     public let nextDueAt: Date?
     /// Session that originated the goal, when known.
     public let originSessionID: UUID?
+    /// Linked project Space identifier, when this goal belongs to a Space.
+    public let spaceID: UUID?
     /// When the goal was first persisted.
     public let createdAt: Date
     /// When the goal row last changed.
@@ -1026,6 +1032,7 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
         stepIntervalMinutes: Int,
         nextDueAt: Date? = nil,
         originSessionID: UUID? = nil,
+        spaceID: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         isPlanning: Bool? = nil
@@ -1038,6 +1045,7 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
         self.stepIntervalMinutes = stepIntervalMinutes
         self.nextDueAt = nextDueAt
         self.originSessionID = originSessionID
+        self.spaceID = spaceID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.isPlanning = isPlanning
@@ -1061,6 +1069,8 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
         case nextDueAt
         /// Origin session under the canonical wire spelling.
         case originSessionId
+        /// Linked Space under the canonical wire spelling.
+        case spaceId
         /// Creation instant.
         case createdAt
         /// Last-change instant.
@@ -1081,6 +1091,7 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
         self.stepIntervalMinutes = try container.decode(Int.self, forKey: .stepIntervalMinutes)
         self.nextDueAt = try container.decodeIfPresent(Date.self, forKey: .nextDueAt)
         self.originSessionID = try container.decodeIfPresent(UUID.self, forKey: .originSessionId)
+        self.spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceId)
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         self.isPlanning = try container.decodeIfPresent(Bool.self, forKey: .isPlanning)
@@ -1098,9 +1109,23 @@ public struct WSGoalSnapshot: Codable, Sendable, Equatable {
         try container.encode(stepIntervalMinutes, forKey: .stepIntervalMinutes)
         try container.encodeIfPresent(nextDueAt, forKey: .nextDueAt)
         try container.encodeIfPresent(originSessionID, forKey: .originSessionId)
+        try container.encodeIfPresent(spaceID, forKey: .spaceId)
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(isPlanning, forKey: .isPlanning)
+    }
+}
+
+/// Broadcast sent whenever project Spaces, their items, or their links change.
+public struct WSSpacesChangedFrame: Codable, Sendable, Equatable {
+    /// Always `"spaces_changed"`.
+    public let type: String
+    /// Optional identifier of the affected Space.
+    public let spaceId: UUID?
+
+    public init(spaceId: UUID? = nil) {
+        self.type = "spaces_changed"
+        self.spaceId = spaceId
     }
 }
 

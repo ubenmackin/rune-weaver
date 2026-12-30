@@ -521,6 +521,16 @@ func handleWebSocketChat(_ message: WSChatMessage, connectionID: UUID, context: 
         return
     }
 
+    if let spaceID = message.spaceId {
+        if await (try? context.spaces.get(id: spaceID)) != nil {
+            let effectiveSource = source.isEmpty ? "websocket" : source
+            await context.conversations.ensureSession(id: sessionID, source: effectiveSource, spaceID: spaceID)
+            await context.conversations.linkSession(sessionID, toSpace: spaceID)
+        } else {
+            await sendWSError("Unknown space \(spaceID)", connectionID: connectionID, context: context, sessionID: sessionID)
+            return
+        }
+    }
     // Bound parallel turns so slow local inference never stacks silently: the acquire and the
     // registration happen in one tracker hop, so concurrent fresh sessions cannot both slip past the
     // cap.

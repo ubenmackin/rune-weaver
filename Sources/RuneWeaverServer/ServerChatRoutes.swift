@@ -57,14 +57,39 @@ private func initializeRESTChatTurn(
     return InitializedRESTTurn(registration: registration, initialEntry: initialEntry, auditProgress: auditProgress)
 }
 
-/// Executes one REST chat turn, coordinating acquisition, streaming, cancellation, and settlement.
-private func handleRESTChatTurn(req: Request) async throws -> OrchestratorResponse {
+/// Request-derived state resolved before a REST chat turn acquires its slot.
+private struct PreparedRESTChatTurn: Sendable {
+    let text: String
+    let sessionID: UUID
+    let media: [MediaReference]
+    let source: String
+}
+
+/// Decodes the request and resolves the pre-turn phase: attachment lookup, text validation, and
+/// the optional Space bind, all before turn acquisition so unknown ids reject without a slot.
+private func prepareRESTChatTurn(req: Request, context: ServerContext) async throws -> PreparedRESTChatTurn {
     let body = try req.content.decode(ChatRequest.self)
-    let context = req.application.runeWeaver
     // Attachments resolve before turn acquisition so an unknown id rejects without taking a slot.
     let resolvedMedia = try await ChatAttachmentResolver.resolve(mediaIDs: body.mediaIDs, store: context.mediaStore)
     let text = try validatedChatText(body.text, hasMedia: !resolvedMedia.isEmpty)
     let sessionID = body.resolvedSessionID
+    if let spaceID = body.spaceId {
+        guard try await context.spaces.get(id: spaceID) != nil else {
+            throw Abort(.notFound, reason: "Unknown space \(spaceID)")
+        }
+        await context.conversations.ensureSession(id: sessionID, source: body.resolvedSource, spaceID: spaceID)
+        await context.conversations.linkSession(sessionID, toSpace: spaceID)
+    }
+    return PreparedRESTChatTurn(text: text, sessionID: sessionID, media: resolvedMedia, source: body.resolvedSource)
+}
+
+/// Executes one REST chat turn, coordinating acquisition, streaming, cancellation, and settlement.
+private func handleRESTChatTurn(req: Request) async throws -> OrchestratorResponse {
+    let context = req.application.runeWeaver
+    let prepared = try await prepareRESTChatTurn(req: req, context: context)
+    let text = prepared.text
+    let sessionID = prepared.sessionID
+    let resolvedMedia = prepared.media
     let startTime = Date()
 
     let taskBox = TurnTaskBox()
@@ -82,7 +107,7 @@ private func handleRESTChatTurn(req: Request) async throws -> OrchestratorRespon
             input: UserInput(
                 text: text,
                 sessionID: sessionID,
-                source: body.resolvedSource,
+                source: prepared.source,
                 media: resolvedMedia.isEmpty ? nil : resolvedMedia
             ),
             onEvent: { event in

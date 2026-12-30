@@ -41,6 +41,7 @@ export type Tab =
   | "dashboard"
   | "chat"
   | "approvals"
+  | "spaces"
   | "goals"
   | "memory"
   | "indexing"

@@ -46,6 +46,8 @@ export interface DashboardViewProps {
   onSelectTab: (tab: Tab) => void;
   onOpenChatWithPrompt?: (prompt: string) => void;
   onOpenSession?: (sessionId: string) => void;
+  onOpenSpace?: (spaceId: string) => void;
+  onStartChatInSpace?: (spaceId: string) => void;
   onboardingStatus?: ApiOnboardingStatus | null;
   onOnboardingRefresh?: () => Promise<void>;
   onOnboardingComplete?: (seedPromptUsed: string) => Promise<void>;
@@ -241,6 +243,8 @@ export default function DashboardView({
   onSelectTab,
   onOpenChatWithPrompt,
   onOpenSession,
+  onOpenSpace,
+  onStartChatInSpace,
   onboardingStatus,
   onOnboardingRefresh,
   onOnboardingComplete,
@@ -393,6 +397,9 @@ export default function DashboardView({
             refreshTrigger={goalsRefreshTrigger}
             onOpenGoals={() => onSelectTab("goals")}
             onOpenGoalDetail={() => onSelectTab("goals")}
+            onOpenSpaces={() => onSelectTab("spaces")}
+            onOpenSpaceDetail={(spaceId) => (onOpenSpace ? onOpenSpace(spaceId) : onSelectTab("spaces"))}
+            onStartChatInSpace={onStartChatInSpace}
           />
 
           <div

@@ -47,6 +47,7 @@ import { useChatActions } from "./useChatActions";
 import { useChatApprovals } from "./useChatApprovals";
 import { useChatHistoryLoader } from "./useChatHistoryLoader";
 import { useChatSession } from "./useChatSession";
+import { useChatSpace } from "./useChatSpace";
 import { useChatVoice } from "./useChatVoice";
 import { useChatWebSocketHandler } from "./useChatWebSocketHandler";
 import { useParkedFlights } from "./useParkedFlights";
@@ -61,6 +62,8 @@ export function useChatController({
   onClearInitialPrompt,
   targetSessionId,
   onClearTargetSessionId,
+  initialSpaceId,
+  onClearInitialSpaceId,
 }: ChatViewProps) {
   const {
     settings: chatSettings,
@@ -72,6 +75,8 @@ export function useChatController({
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [sessionSpaceId, setSessionSpaceId] = useState<string | null>(null);
+  const sessionSpaceIdRef = useRef<string | null>(null);
   const [pending, setPending] = useState(false);
   const [inFlightTurn, setInFlightTurn] = useState<InFlightTurn | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -483,6 +488,7 @@ export function useChatController({
     setContextTokens,
     setLastTurnTokens,
     setSessionGoalId,
+    setSessionSpaceId,
     armTurnTimeout,
     clearTurnTimeout,
     markBackgroundRunning,
@@ -549,6 +555,7 @@ export function useChatController({
     lastSteerTimestampRef,
     sessionTokensRef,
     sessionBaseRef,
+    sessionSpaceIdRef,
     activeTurnStartMsRef,
     inputHistoryRef,
     historyIndexRef,
@@ -887,6 +894,17 @@ export function useChatController({
   const writeHydrationTargets = collectWriteHydrationTargets(renderedActions);
   const writeReviewStates = useFileReviewHydration(writeHydrationTargets);
 
+  const {
+    sessionSpaceIdRef: spaceRef,
+    handleNewSessionUnassigned,
+    handleNewSessionInSpace,
+    spaceControl,
+  } = useChatSpace({
+    initialSpaceId, onClearInitialSpaceId, sessionSpaceId, setSessionSpaceId,
+    sessionIDRef, knownDraftIDRef, sessionRefreshKey, setSessionRefreshKey, handleNewSession,
+  });
+  sessionSpaceIdRef.current = spaceRef.current;
+
   return {
     sessionID,
     sessionRefreshKey,
@@ -903,7 +921,9 @@ export function useChatController({
     handleCloseSidebar,
     handleToggleSidebar,
     handleSelectSession,
-    handleNewSession,
+    handleNewSession: handleNewSessionUnassigned,
+    handleNewSessionInSpace,
+    spaceControl,
     personaDisplayName,
     chatSettings,
     chatSettingsOpen,

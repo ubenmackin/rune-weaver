@@ -45,7 +45,7 @@ export default function ChatView(props: ChatViewProps) {
     handleCloseSidebar,
     handleToggleSidebar,
     handleSelectSession,
-    handleNewSession,
+    handleNewSession, handleNewSessionInSpace, spaceControl,
     personaDisplayName,
     chatSettings,
     chatSettingsOpen,
@@ -106,6 +106,7 @@ export default function ChatView(props: ChatViewProps) {
         currentSessionID={sessionID}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
+        onNewSessionInSpace={handleNewSessionInSpace}
         isOpen={sidebarOpen}
         onToggleOpen={handleToggleSidebar}
         refreshTrigger={sessionRefreshKey}
@@ -131,7 +132,7 @@ export default function ChatView(props: ChatViewProps) {
           sessionPendingCount={sessionPendingCount}
           onOpenSettings={() => setChatSettingsOpen(true)}
           onNewSession={handleNewSession}
-          voice={voice}
+          voice={voice} spaceControl={spaceControl}
         />
 
         {/* Reconnect notice */}

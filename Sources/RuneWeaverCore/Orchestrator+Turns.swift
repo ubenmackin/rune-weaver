@@ -58,6 +58,21 @@ extension Orchestrator {
         return MemoryEngine.historyWithRecall(withRecall, recall: starterPack)
     }
 
+    /// Combines the trusted starter pack and optional active Space footing into one
+    /// prefix-cache-safe system message placed immediately before the last user turn.
+    public static func mergeStarterAndSpace(starterPack: Message?, spaceContext: Message?) -> Message? {
+        switch (starterPack, spaceContext) {
+        case let (starter?, space?):
+            Message(role: .system, content: starter.content + "\n\n" + space.content)
+        case let (starter?, nil):
+            starter
+        case let (nil, space?):
+            space
+        case (nil, nil):
+            nil
+        }
+    }
+
     /// Shared turn wiring for automatic recall plus starter footing.
     public static func resolveTurnRecallAndStarter(
         engine: MemoryEngine,

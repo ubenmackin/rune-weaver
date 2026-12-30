@@ -227,4 +227,85 @@ struct SchedulerToolsTests {
         #expect(!deleted.isError)
         #expect(await manager.listJobs(includeDisabled: true, spaceID: nil).isEmpty)
     }
+
+    @Test
+    func `omitted space id inherits the session Space`() async throws {
+        let manager = InMemorySchedulerManager()
+        let sessionSpace = UUID()
+        let createTool = SchedulerCreateTool(manager: manager, sessionSpaceResolver: { _ in sessionSpace })
+        let fireISO = SharedDateFormatters.isoInternetTimeUTCString(from: Date().addingTimeInterval(7200))
+
+        let result = try await createTool.execute(
+            input: ToolInput(
+                toolName: "scheduler.create",
+                argumentsJSON: "{\"name\":\"Inherited\",\"prompt\":\"Check the greenhouse\",\"runAt\":\"\(fireISO)\"}",
+                callID: "space-inherit"
+            ),
+            context: ToolContext(conversationID: UUID(), dryRun: false, approved: true)
+        )
+        #expect(!result.isError)
+        let stored = await manager.listJobs(includeDisabled: true, spaceID: nil)
+        #expect(stored.count == 1)
+        #expect(stored.first?.spaceID == sessionSpace)
+    }
+
+    @Test
+    func `explicit space id wins over inherited`() async throws {
+        let manager = InMemorySchedulerManager()
+        let inherited = UUID()
+        let explicit = UUID()
+        let createTool = SchedulerCreateTool(manager: manager, sessionSpaceResolver: { _ in inherited })
+        let fireISO = SharedDateFormatters.isoInternetTimeUTCString(from: Date().addingTimeInterval(7200))
+
+        let result = try await createTool.execute(
+            input: ToolInput(
+                toolName: "scheduler.create",
+                argumentsJSON: "{\"name\":\"Explicit\",\"prompt\":\"Water the plants\",\"runAt\":\"\(fireISO)\",\"spaceId\":\"\(explicit.uuidString)\"}",
+                callID: "space-explicit"
+            ),
+            context: ToolContext(conversationID: UUID(), dryRun: false, approved: true)
+        )
+        #expect(!result.isError)
+        let stored = await manager.listJobs(includeDisabled: true, spaceID: nil)
+        #expect(stored.count == 1)
+        #expect(stored.first?.spaceID == explicit)
+        #expect(stored.first?.spaceID != inherited)
+    }
+
+    @Test
+    func `unknown explicit space id fails closed`() async throws {
+        let manager = InMemorySchedulerManager()
+        let inherited = UUID()
+        let unknown = UUID()
+        let createTool = SchedulerCreateTool(manager: manager, sessionSpaceResolver: { _ in inherited })
+        let fireISO = SharedDateFormatters.isoInternetTimeUTCString(from: Date().addingTimeInterval(7200))
+        let context = ToolContext(conversationID: UUID(), dryRun: false, approved: true)
+
+        // Unparseable id: rejected outright, never silently replaced by inheritance.
+        let unparseable = try await createTool.execute(
+            input: ToolInput(
+                toolName: "scheduler.create",
+                argumentsJSON: "{\"name\":\"Garbage\",\"prompt\":\"Never lands\",\"runAt\":\"\(fireISO)\",\"spaceId\":\"not-a-uuid\"}",
+                callID: "space-garbage"
+            ),
+            context: context
+        )
+        #expect(unparseable.isError)
+        #expect(await manager.listJobs(includeDisabled: true, spaceID: nil).isEmpty)
+
+        // Valid but unknown id: honored as-is, never swapped for the inherited Space.
+        let unknownExplicit = try await createTool.execute(
+            input: ToolInput(
+                toolName: "scheduler.create",
+                argumentsJSON: "{\"name\":\"Unknown\",\"prompt\":\"Passes through\",\"runAt\":\"\(fireISO)\",\"spaceId\":\"\(unknown.uuidString)\"}",
+                callID: "space-unknown"
+            ),
+            context: context
+        )
+        #expect(!unknownExplicit.isError)
+        let stored = await manager.listJobs(includeDisabled: true, spaceID: nil)
+        #expect(stored.count == 1)
+        #expect(stored.first?.spaceID == unknown)
+        #expect(stored.first?.spaceID != inherited)
+    }
 }

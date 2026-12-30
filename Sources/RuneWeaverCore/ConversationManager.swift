@@ -26,14 +26,16 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
     public var source: String?
     /// Linked goal identifier, when this session works toward a tracked goal.
     public var goalID: UUID?
+    /// Linked project Space identifier, when this session belongs to a Space.
+    public var spaceID: UUID?
     /// Session that spawned this session, when one did (e.g. a fan-out worker nests under the
     /// session that invoked the swarm).
     public var parentSessionID: UUID?
     /// Whether this session is archived (e.g. quiet close on uneventful background jobs).
     public var isArchived: Bool
 
-    /// Coding keys matching the persisted and wire shape. The goal link rides
-    /// the `goalId` spelling so dashboard payloads read one canonical key.
+    /// Coding keys matching the persisted and wire shape. The goal and space links ride
+    /// the `goalId` and `spaceId` spellings so dashboard payloads read one canonical key.
     private enum CodingKeys: String, CodingKey {
         case id
         case title
@@ -43,6 +45,7 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
         case updatedAt
         case source
         case goalID = "goalId"
+        case spaceID = "spaceId"
         case parentSessionID
         case isArchived
     }
@@ -92,6 +95,7 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
         updatedAt: Date = Date(),
         source: String? = nil,
         goalID: UUID? = nil,
+        spaceID: UUID? = nil,
         parentSessionID: UUID? = nil,
         isArchived: Bool = false
     ) {
@@ -103,6 +107,7 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
         self.updatedAt = updatedAt
         self.source = source
         self.goalID = goalID
+        self.spaceID = spaceID
         self.parentSessionID = parentSessionID
         self.isArchived = isArchived
     }
@@ -120,6 +125,7 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         self.source = try container.decodeIfPresent(String.self, forKey: .source)
         self.goalID = try container.decodeIfPresent(UUID.self, forKey: .goalID)
+        self.spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
         self.parentSessionID = try container.decodeIfPresent(UUID.self, forKey: .parentSessionID)
         self.isArchived = try container.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
     }
@@ -137,6 +143,7 @@ public struct ConversationSession: Sendable, Codable, Equatable, Identifiable {
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(source, forKey: .source)
         try container.encodeIfPresent(goalID, forKey: .goalID)
+        try container.encodeIfPresent(spaceID, forKey: .spaceID)
         try container.encodeIfPresent(parentSessionID, forKey: .parentSessionID)
         if isArchived {
             try container.encode(true, forKey: .isArchived)
@@ -157,14 +164,15 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
     /// Carried on the listing payload so the dashboard can resolve a
     /// session-to-goal chip without querying run history.
     public let goalID: UUID?
+    /// Linked project Space identifier, when this session belongs to a Space.
+    public let spaceID: UUID?
     /// Parent session identifier, when this session was spawned by another (e.g. a fan-out worker
     /// nesting under the session that invoked the swarm).
     public let parentSessionID: UUID?
     /// Whether this session is archived.
     public let isArchived: Bool
 
-    /// Coding keys matching the wire shape, with the goal link on the shared
-    /// canonical `goalId` spelling.
+    /// Coding keys matching the wire shape, with goal and space links on `goalId` and `spaceId`.
     private enum CodingKeys: String, CodingKey {
         case id
         case title
@@ -174,6 +182,7 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
         case updatedAt
         case source
         case goalID = "goalId"
+        case spaceID = "spaceId"
         case parentSessionID
         case isArchived
     }
@@ -187,6 +196,7 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
         updatedAt: Date,
         source: String? = nil,
         goalID: UUID? = nil,
+        spaceID: UUID? = nil,
         parentSessionID: UUID? = nil,
         isArchived: Bool = false
     ) {
@@ -198,6 +208,7 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
         self.updatedAt = updatedAt
         self.source = source
         self.goalID = goalID
+        self.spaceID = spaceID
         self.parentSessionID = parentSessionID
         self.isArchived = isArchived
     }
@@ -215,6 +226,7 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         self.source = try container.decodeIfPresent(String.self, forKey: .source)
         self.goalID = try container.decodeIfPresent(UUID.self, forKey: .goalID)
+        self.spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
         self.parentSessionID = try container.decodeIfPresent(UUID.self, forKey: .parentSessionID)
         self.isArchived = try container.decodeIfPresent(Bool.self, forKey: .isArchived) ?? false
     }
@@ -232,6 +244,7 @@ public struct SessionSummary: Sendable, Codable, Equatable, Identifiable {
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encodeIfPresent(source, forKey: .source)
         try container.encodeIfPresent(goalID, forKey: .goalID)
+        try container.encodeIfPresent(spaceID, forKey: .spaceID)
         try container.encodeIfPresent(parentSessionID, forKey: .parentSessionID)
         if isArchived {
             try container.encode(true, forKey: .isArchived)
@@ -318,8 +331,8 @@ public actor ConversationManager {
     /// Creates a new empty session and tracks it. Warm-up debounces internally and never blocks, so
     /// creation returns instantly and can never fail on warm-up.
     @discardableResult
-    public func createSession(goalID: UUID? = nil) async -> ConversationSession {
-        let session = ConversationSession(goalID: goalID)
+    public func createSession(goalID: UUID? = nil, spaceID: UUID? = nil) async -> ConversationSession {
+        let session = ConversationSession(goalID: goalID, spaceID: spaceID)
         sessions[session.id] = session
         AppleIntelligenceAssessor.shared.prewarm()
         await persist(session)
@@ -364,37 +377,6 @@ public actor ConversationManager {
         await readSingleMerged(id: id)
     }
 
-    /// Single merge point for title/source/goal/parent fills so the memory, disk-hit, and disk-miss
-    /// paths converge instead of drifting when one path gains a fix.
-    private func mergeTitleSource(
-        into session: ConversationSession,
-        title: String?,
-        source: String?,
-        goalID: UUID?,
-        parentSessionID: UUID?,
-        overwrite: Bool
-    ) -> (session: ConversationSession, changed: Bool) {
-        var merged = session
-        var changed = false
-        if let title, overwrite ? merged.title != title : merged.title == nil {
-            merged.title = title
-            changed = true
-        }
-        if let source, overwrite ? merged.source != source : merged.source == nil {
-            merged.source = source
-            changed = true
-        }
-        if let goalID, overwrite ? merged.goalID != goalID : merged.goalID == nil {
-            merged.goalID = goalID
-            changed = true
-        }
-        if let parentSessionID, overwrite ? merged.parentSessionID != parentSessionID : merged.parentSessionID == nil {
-            merged.parentSessionID = parentSessionID
-            changed = true
-        }
-        return (merged, changed)
-    }
-
     /// Returns the session, creating it when missing.
     @discardableResult
     public func ensureSession(
@@ -403,17 +385,12 @@ public actor ConversationManager {
         source: String? = nil,
         overwrite: Bool = false,
         goalID: UUID? = nil,
+        spaceID: UUID? = nil,
         parentSessionID: UUID? = nil
     ) async -> ConversationSession {
+        let fills = SessionFillFields(title: title, source: source, goalID: goalID, spaceID: spaceID, parentSessionID: parentSessionID, overwrite: overwrite)
         if let existing = sessions[id] {
-            let (merged, changed) = mergeTitleSource(
-                into: existing,
-                title: title,
-                source: source,
-                goalID: goalID,
-                parentSessionID: parentSessionID,
-                overwrite: overwrite
-            )
+            let (merged, changed) = mergeTitleSource(into: existing, fills: fills)
             if changed {
                 sessions[id] = merged
                 // Persist title/source fills so in-memory updates survive
@@ -424,28 +401,14 @@ public actor ConversationManager {
         }
         if let diskSession = await readSingleMerged(id: id) {
             if let concurrent = sessions[id] {
-                let (merged, changed) = mergeTitleSource(
-                    into: concurrent,
-                    title: title,
-                    source: source,
-                    goalID: goalID,
-                    parentSessionID: parentSessionID,
-                    overwrite: overwrite
-                )
+                let (merged, changed) = mergeTitleSource(into: concurrent, fills: fills)
                 if changed {
                     sessions[id] = merged
                     await persist(merged)
                 }
                 return merged
             }
-            let (mergedDisk, diskChanged) = mergeTitleSource(
-                into: diskSession,
-                title: title,
-                source: source,
-                goalID: goalID,
-                parentSessionID: parentSessionID,
-                overwrite: overwrite
-            )
+            let (mergedDisk, diskChanged) = mergeTitleSource(into: diskSession, fills: fills)
             if diskChanged {
                 sessions[id] = mergedDisk
                 await persist(mergedDisk)
@@ -453,14 +416,7 @@ public actor ConversationManager {
             return mergedDisk
         }
         if let concurrent = sessions[id] {
-            let (merged, changed) = mergeTitleSource(
-                into: concurrent,
-                title: title,
-                source: source,
-                goalID: goalID,
-                parentSessionID: parentSessionID,
-                overwrite: overwrite
-            )
+            let (merged, changed) = mergeTitleSource(into: concurrent, fills: fills)
             if changed {
                 sessions[id] = merged
                 await persist(merged)
@@ -480,7 +436,14 @@ public actor ConversationManager {
         // New sessions defer disk persistence until the first message append so empty/ghost
         // sessions are not written to episodes.db if a turn aborts before generation. Tracked in
         // unpersistedIDs to guard against reconciliation eviction in listSessions.
-        let session = ConversationSession(id: id, title: title, source: source, goalID: goalID, parentSessionID: parentSessionID)
+        let session = ConversationSession(
+            id: id,
+            title: title,
+            source: source,
+            goalID: goalID,
+            spaceID: spaceID,
+            parentSessionID: parentSessionID
+        )
         sessions[id] = session
         unpersistedIDs.insert(id)
         // Warm-up for newly created sessions only; the entry debounces
@@ -537,6 +500,7 @@ public actor ConversationManager {
                     updatedAt: session.updatedAt,
                     source: session.source,
                     goalID: session.goalID,
+                    spaceID: session.spaceID,
                     parentSessionID: session.parentSessionID,
                     isArchived: session.isArchived
                 )
@@ -568,6 +532,49 @@ public actor ConversationManager {
         session.updatedAt = Date()
         sessions[sessionID] = session
         await persist(session)
+    }
+
+    /// Links a session to a project Space, persisting the association. Passing nil detaches it.
+    public func linkSession(_ sessionID: UUID, toSpace spaceID: UUID?) async {
+        var sessionToUpdate: ConversationSession? = sessions[sessionID]
+        if sessionToUpdate == nil {
+            sessionToUpdate = await readSingleMerged(id: sessionID)
+        }
+        guard var session = sessionToUpdate, session.spaceID != spaceID else { return }
+        session.spaceID = spaceID
+        session.updatedAt = Date()
+        sessions[sessionID] = session
+        await persist(session)
+    }
+
+    /// Clears `spaceID` on every session pointing to a deleted Space (in-memory and on disk).
+    public func unlinkSpace(_ spaceID: UUID) async {
+        var updated: [ConversationSession] = []
+        let now = Date()
+        for (id, var session) in sessions where session.spaceID == spaceID {
+            session.spaceID = nil
+            session.updatedAt = now
+            sessions[id] = session
+            updated.append(session)
+        }
+        for session in updated {
+            await persist(session)
+        }
+        if let path = episodesDBPath {
+            do {
+                let diskSessions = try await SQLiteSerialIO.run {
+                    try SessionStoreIO.read(dbPath: path)
+                }
+                for var disk in diskSessions where disk.spaceID == spaceID {
+                    disk.spaceID = nil
+                    disk.updatedAt = now
+                    sessions[disk.id] = disk
+                    await persist(disk)
+                }
+            } catch {
+                RuneWeaverLog.stores.warning("ConversationManager: failed unlinking space \(spaceID): \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Updates the title of a session and persists it.

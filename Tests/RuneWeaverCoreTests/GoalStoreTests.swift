@@ -365,4 +365,58 @@ struct GoalStoreTests {
             #expect(scalar("SELECT COUNT(*) FROM goal_steps;") == 1)
         #endif
     }
+
+    @Test
+    func `goal space link round-trips through persistence`() async throws {
+        let (path, base) = makeGoalPath()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = GoalStore(dbPath: path)
+        let goal = makeGoal(title: "Spaced")
+        try await store.create(goal: goal, steps: [])
+
+        let spaceID = UUID()
+        try await store.setSpace(goalID: goal.id, spaceID: spaceID)
+        #expect(try await store.goal(id: goal.id)?.spaceID == spaceID)
+
+        // A fresh store instance proves the link rides the database, not memory.
+        let reloaded = GoalStore(dbPath: path)
+        #expect(try await reloaded.goal(id: goal.id)?.spaceID == spaceID)
+    }
+
+    @Test
+    func `setSpace nil clears link`() async throws {
+        let (path, base) = makeGoalPath()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = GoalStore(dbPath: path)
+        let goal = makeGoal(title: "Detachable")
+        try await store.create(goal: goal, steps: [])
+
+        try await store.setSpace(goalID: goal.id, spaceID: UUID())
+        #expect(try await store.goal(id: goal.id)?.spaceID != nil)
+
+        try await store.setSpace(goalID: goal.id, spaceID: nil)
+        // Reload through a fresh store so the cleared row, not memory, is proven.
+        #expect(try await GoalStore(dbPath: path).goal(id: goal.id)?.spaceID == nil)
+    }
+
+    @Test
+    func `unlinkSpace clears pointing goals and spares others`() async throws {
+        let (path, base) = makeGoalPath()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = GoalStore(dbPath: path)
+        let pointing = makeGoal(title: "Pointing")
+        let elsewhere = makeGoal(title: "Elsewhere")
+        try await store.create(goal: pointing, steps: [])
+        try await store.create(goal: elsewhere, steps: [])
+
+        let condemned = UUID()
+        let survivor = UUID()
+        try await store.setSpace(goalID: pointing.id, spaceID: condemned)
+        try await store.setSpace(goalID: elsewhere.id, spaceID: survivor)
+
+        try await store.unlinkSpace(condemned)
+
+        #expect(try await store.goal(id: pointing.id)?.spaceID == nil)
+        #expect(try await store.goal(id: elsewhere.id)?.spaceID == survivor)
+    }
 }

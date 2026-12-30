@@ -10,6 +10,7 @@ vi.mock("../../api", async (importOriginal) => {
   return {
     ...actual,
     listGoals: vi.fn(),
+    listSpaces: vi.fn(),
     patchGoal: vi.fn(),
     advanceGoal: vi.fn(),
   };
@@ -18,6 +19,7 @@ vi.mock("../../api", async (importOriginal) => {
 describe("GoalsCockpit", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.listSpaces).mockResolvedValue({ spaces: [], count: 0 });
   });
 
   it("shows paused goals in the count and lets the user resume them while hiding achieved/abandoned", async () => {
@@ -81,5 +83,41 @@ describe("GoalsCockpit", () => {
     await waitFor(() => {
       expect(api.patchGoal).toHaveBeenCalledWith("g-paused", { status: "active" });
     });
+  });
+
+  it("smart-defaults to Spaces when at least 1 active Space exists", async () => {
+    vi.mocked(api.listGoals).mockResolvedValue({ goals: [], count: 0 });
+    vi.mocked(api.listSpaces).mockResolvedValue({
+      spaces: [
+        {
+          id: "sp-1",
+          name: "June Disney Trip",
+          summary: "Lightning Lanes",
+          brief: "",
+          status: "active",
+          colorToken: "purple",
+          checklistDone: 1,
+          checklistTotal: 2,
+          sessionCount: 3,
+          goalCount: 1,
+          jobCount: 2,
+          createdAt: "2026-12-01T00:00:00Z",
+          updatedAt: "2026-12-28T00:00:00Z",
+        },
+      ],
+      count: 1,
+    });
+    const onStartChat = vi.fn();
+
+    render(<GoalsCockpit onStartChatInSpace={onStartChat} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Spaces (1)" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText("June Disney Trip")).toBeInTheDocument();
+      expect(screen.getByText("1/2 done")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "New chat in June Disney Trip" }));
+    expect(onStartChat).toHaveBeenCalledWith("sp-1");
   });
 });

@@ -108,6 +108,7 @@ interface UseChatActionsOptions {
   lastSteerTimestampRef: MutableRefObject<number>;
   sessionTokensRef: MutableRefObject<number>;
   sessionBaseRef: MutableRefObject<number>;
+  sessionSpaceIdRef?: MutableRefObject<string | null>;
   activeTurnStartMsRef: MutableRefObject<number | null>;
   inputHistoryRef: MutableRefObject<string[]>;
   historyIndexRef: MutableRefObject<number>;
@@ -162,6 +163,7 @@ export function useChatActions({
   lastSteerTimestampRef,
   sessionTokensRef,
   sessionBaseRef,
+  sessionSpaceIdRef,
   activeTurnStartMsRef,
   inputHistoryRef,
   historyIndexRef,
@@ -483,6 +485,7 @@ export function useChatActions({
       sessionBaseRef.current = sessionTokensRef.current;
 
       const effectiveSource = options?.source ?? "dashboard";
+      const activeSpaceId = sessionSpaceIdRef?.current ?? null;
       if (isOpen()) {
         const sent = sendMessage({
           text,
@@ -490,6 +493,7 @@ export function useChatActions({
           source: effectiveSource,
           ...(mediaIDs.length > 0 ? { mediaIDs } : {}),
           ...(options?.speakResponse ? { speakResponse: true } : {}),
+          ...(activeSpaceId ? { spaceId: activeSpaceId } : {}),
         });
         if (sent && mediaIDs.length > 0) {
           setAttachments([]);
@@ -504,6 +508,7 @@ export function useChatActions({
           targetSid,
           effectiveSource,
           mediaIDs.length > 0 ? mediaIDs : undefined,
+          activeSpaceId,
         );
         if (mediaIDs.length > 0) {
           // REST dispatch began, so the composer chips have left the owner's hands.
@@ -652,7 +657,7 @@ export function useChatActions({
         publishAgentActivity(Date.now());
       }
     },
-    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout],
+    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, sessionSpaceIdRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout],
   );
 
   return {

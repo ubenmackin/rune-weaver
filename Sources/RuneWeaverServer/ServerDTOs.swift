@@ -72,6 +72,10 @@ public enum ServerPaths {
     public static let run = "run"
     /// Scheduled sends subpath under `/scheduler`.
     public static let sends = "sends"
+    /// Project Spaces group.
+    public static let spaces = "spaces"
+    /// Items subpath under `/spaces/:id`.
+    public static let items = "items"
     /// Search group serving the local SearXNG lifecycle.
     public static let search = "search"
     /// Search health subpath under `/search`.
@@ -390,13 +394,16 @@ public struct ChatRequest: Content, Equatable {
     public var source: String?
     /// Uploaded artifact identifiers attached to this turn. Nil or empty means text-only.
     public var mediaIDs: [UUID]?
+    /// Optional project Space identifier to attach to a new or existing session before turn 1.
+    public var spaceId: UUID?
 
     /// Creates a chat request.
-    public init(text: String, sessionID: UUID? = nil, source: String? = nil, mediaIDs: [UUID]? = nil) {
+    public init(text: String, sessionID: UUID? = nil, source: String? = nil, mediaIDs: [UUID]? = nil, spaceId: UUID? = nil) {
         self.text = text
         self.sessionID = sessionID
         self.source = source
         self.mediaIDs = mediaIDs
+        self.spaceId = spaceId
     }
 
     /// Session to process under, generating one when omitted.
@@ -1214,7 +1221,7 @@ public struct SessionsResponse: Content, Equatable {
     }
 }
 
-/// Request payload to update session title for `PATCH /sessions/:id`.
+/// Request payload to update session title and/or Space link for `PATCH /sessions/:id`.
 public struct UpdateSessionRequest: Content, Equatable {
     /// Maximum accepted title length, mirroring
     /// `ConversationManager/maxTitleLength` so the API rejects huge titles
@@ -1223,10 +1230,14 @@ public struct UpdateSessionRequest: Content, Equatable {
         ConversationManager.maxTitleLength
     }
 
-    public let title: String
+    public let title: String?
+    public let spaceId: UUID?
+    public let clearSpace: Bool?
 
-    public init(title: String) {
+    public init(title: String? = nil, spaceId: UUID? = nil, clearSpace: Bool? = nil) {
         self.title = title
+        self.spaceId = spaceId
+        self.clearSpace = clearSpace
     }
 }
 

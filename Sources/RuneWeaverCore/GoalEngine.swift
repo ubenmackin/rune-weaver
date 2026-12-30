@@ -107,6 +107,7 @@ public actor GoalEngine {
         statement: String,
         cadence: Int? = nil,
         originSessionID: UUID? = nil,
+        spaceID: UUID? = nil,
         triggers: [GoalTriggerDraft] = []
     ) async throws -> Goal {
         guard config.enabled else {
@@ -130,6 +131,7 @@ public actor GoalEngine {
             stepIntervalMinutes: interval,
             nextDueAt: now.addingTimeInterval(TimeInterval(interval * 60)),
             originSessionID: originSessionID,
+            spaceID: spaceID,
             createdAt: now,
             updatedAt: now
         )

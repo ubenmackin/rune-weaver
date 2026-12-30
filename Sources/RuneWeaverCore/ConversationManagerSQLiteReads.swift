@@ -14,7 +14,7 @@ import Foundation
             var sessionsByID: [String: ConversationSession] = [:]
             var order: [String] = []
             var statement: OpaquePointer?
-            let selectSQL = "SELECT id, title, summary, created_at, updated_at, source, goal_id, parent_session_id, is_archived FROM sessions;"
+            let selectSQL = "SELECT id, title, summary, created_at, updated_at, source, goal_id, parent_session_id, is_archived, space_id FROM sessions;"
             guard sqlite3_prepare_v2(handle, selectSQL, -1, &statement, nil) == SQLITE_OK else {
                 throw ConversationManagerError.persistenceFailed("Could not read sessions")
             }
@@ -33,6 +33,7 @@ import Foundation
                     updatedAt: fields.updatedAt,
                     source: fields.source,
                     goalID: fields.goalID,
+                    spaceID: fields.spaceID,
                     parentSessionID: fields.parentSessionID,
                     isArchived: fields.isArchived
                 )
@@ -88,7 +89,8 @@ import Foundation
             sessionID: UUID
         ) throws -> ConversationSession? {
             var statement: OpaquePointer?
-            let sessionSQL = "SELECT id, title, summary, created_at, updated_at, source, goal_id, parent_session_id, is_archived FROM sessions WHERE id = ?;"
+            let sessionSQL = "SELECT id, title, summary, created_at, updated_at, source, goal_id, parent_session_id, is_archived, space_id FROM sessions "
+                + "WHERE id = ?;"
             guard sqlite3_prepare_v2(handle, sessionSQL, -1, &statement, nil) == SQLITE_OK else {
                 throw ConversationManagerError.persistenceFailed("Could not read session \(sessionID)")
             }
@@ -107,6 +109,7 @@ import Foundation
                 updatedAt: fields.updatedAt,
                 source: fields.source,
                 goalID: fields.goalID,
+                spaceID: fields.spaceID,
                 parentSessionID: fields.parentSessionID,
                 isArchived: fields.isArchived
             )
@@ -160,6 +163,8 @@ import Foundation
             /// Linked goal, nil for unlinked sessions. The static projection
             /// always selects `goal_id`.
             let goalID: UUID?
+            /// Linked project Space, nil for unassigned sessions.
+            let spaceID: UUID?
             /// Parent session, nil for unparented sessions. The static projection
             /// always selects `parent_session_id`.
             let parentSessionID: UUID?
@@ -168,7 +173,7 @@ import Foundation
         }
 
         /// Decodes session field columns for one stepped row. The static projection
-        /// always selects `goal_id`, `parent_session_id`, and `is_archived`.
+        /// always selects `goal_id`, `parent_session_id`, `is_archived`, and `space_id`.
         static func sessionFields(from statement: OpaquePointer?) -> SessionFields {
             let title = nonemptyText(statement, index: 1)
             let summary = nonemptyText(statement, index: 2)
@@ -178,6 +183,7 @@ import Foundation
             let goalID = columnText(statement, index: 6).flatMap { UUID(uuidString: $0) }
             let parentSessionID = columnText(statement, index: 7).flatMap { UUID(uuidString: $0) }
             let isArchived = sqlite3_column_int(statement, 8) != 0
+            let spaceID = columnText(statement, index: 9).flatMap { UUID(uuidString: $0) }
             return SessionFields(
                 title: title,
                 summary: summary,
@@ -185,6 +191,7 @@ import Foundation
                 updatedAt: updatedAt,
                 source: source,
                 goalID: goalID,
+                spaceID: spaceID,
                 parentSessionID: parentSessionID,
                 isArchived: isArchived
             )

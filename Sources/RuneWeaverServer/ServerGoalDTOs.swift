@@ -31,6 +31,7 @@ extension RuneWeaverCore.WSGoalSnapshot {
             stepIntervalMinutes: goal.stepIntervalMinutes,
             nextDueAt: goal.nextDueAt,
             originSessionID: goal.originSessionID,
+            spaceID: goal.spaceID,
             createdAt: goal.createdAt,
             updatedAt: goal.updatedAt,
             isPlanning: isPlanning
@@ -397,6 +398,8 @@ public struct GoalCreateRequest: Content, Equatable {
     public let statement: String
     /// Cadence hint in minutes; defaults to the configured interval when omitted.
     public let stepIntervalMinutes: Int?
+    /// Optional project Space identifier to link the new goal to.
+    public let spaceId: UUID?
     /// Event wake-ups to arm alongside the goal, when supplied.
     public let triggers: [GoalTriggerInput]?
 
@@ -405,11 +408,13 @@ public struct GoalCreateRequest: Content, Equatable {
         title: String,
         statement: String,
         stepIntervalMinutes: Int? = nil,
+        spaceId: UUID? = nil,
         triggers: [GoalTriggerInput]? = nil
     ) {
         self.title = title
         self.statement = statement
         self.stepIntervalMinutes = stepIntervalMinutes
+        self.spaceId = spaceId
         self.triggers = triggers
     }
 }
@@ -424,6 +429,10 @@ public struct GoalPatchRequest: Content, Equatable {
     public let statement: String?
     /// New cadence hint, when retiming.
     public let stepIntervalMinutes: Int?
+    /// Optional Space identifier to link this goal to.
+    public let spaceId: UUID?
+    /// Set true to detach this goal from its current Space.
+    public let clearSpace: Bool?
     /// Replacement set of event wake-ups; present means replace every armed
     /// trigger, absent leaves the armed set untouched.
     public let triggers: [GoalTriggerInput]?
@@ -434,12 +443,16 @@ public struct GoalPatchRequest: Content, Equatable {
         title: String? = nil,
         statement: String? = nil,
         stepIntervalMinutes: Int? = nil,
+        spaceId: UUID? = nil,
+        clearSpace: Bool? = nil,
         triggers: [GoalTriggerInput]? = nil
     ) {
         self.status = status
         self.title = title
         self.statement = statement
         self.stepIntervalMinutes = stepIntervalMinutes
+        self.spaceId = spaceId
+        self.clearSpace = clearSpace
         self.triggers = triggers
     }
 }
