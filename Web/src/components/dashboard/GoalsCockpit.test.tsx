@@ -114,7 +114,9 @@ describe("GoalsCockpit", () => {
     await waitFor(() => {
       expect(screen.getByRole("tab", { name: "Spaces (1)" })).toHaveAttribute("aria-selected", "true");
       expect(screen.getByText("June Disney Trip")).toBeInTheDocument();
-      expect(screen.getByText("1/2 done")).toBeInTheDocument();
+      expect(screen.getByText("Lightning Lanes")).toBeInTheDocument();
+      expect(screen.getByText("3 chats · 1 goals · 2 sched")).toBeInTheDocument();
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "New chat in June Disney Trip" }));

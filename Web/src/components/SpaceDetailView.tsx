@@ -9,10 +9,8 @@ import {
   getSpace,
   normalizeSpaceColor,
   updateSpace,
-  updateSpaceItem,
   type SpaceColorToken,
   type SpaceDetailResponse,
-  type SpaceItemKind,
 } from "../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../hooks/useSharedWebSocket";
 import { ChatIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "./icons";
@@ -44,7 +42,7 @@ export default function SpaceDetailView({
   const [brief, setBrief] = useState("");
   const [colorToken, setColorToken] = useState<SpaceColorToken>("purple");
   const [saving, setSaving] = useState(false);
-  const [newItemKind, setNewItemKind] = useState<SpaceItemKind>("checklist");
+  const [newItemKind, setNewItemKind] = useState<"note" | "link">("note");
   const [newItemTitle, setNewItemTitle] = useState("");
   const [newItemBody, setNewItemBody] = useState("");
   const [addingItem, setAddingItem] = useState(false);
@@ -145,15 +143,6 @@ export default function SpaceDetailView({
     }
   }
 
-  async function handleToggleItem(itemId: string, isDone: boolean) {
-    try {
-      await updateSpaceItem(spaceId, itemId, { isDone: !isDone });
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update item");
-    }
-  }
-
   async function handleDeleteItem(itemId: string) {
     try {
       await deleteSpaceItem(spaceId, itemId);
@@ -182,8 +171,11 @@ export default function SpaceDetailView({
     );
   }
 
-  const checklistItems = detail.items.filter((i) => i.kind === "checklist");
-  const otherItems = detail.items.filter((i) => i.kind !== "checklist");
+  const hasUnsavedChanges =
+    name.trim() !== detail.space.name ||
+    summary.trim() !== detail.space.summary ||
+    brief !== detail.space.brief ||
+    colorToken !== normalizeSpaceColor(detail.space.colorToken);
   const color = normalizeSpaceColor(detail.space.colorToken);
 
   return (
@@ -203,6 +195,14 @@ export default function SpaceDetailView({
           </div>
         </div>
         <div className="spaces-toolbar">
+          <button
+            type="submit"
+            form="space-meta-form"
+            className={hasUnsavedChanges ? "primary" : "ghost"}
+            disabled={saving || !hasUnsavedChanges || !name.trim()}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
           {onStartChatInSpace ? (
             <button type="button" className="primary" onClick={() => onStartChatInSpace(spaceId)}>
               <ChatIcon size={14} />
@@ -238,12 +238,9 @@ export default function SpaceDetailView({
 
       <div className="space-detail-grid">
         <div className="spaces-detail-column">
-          <form className="space-panel" onSubmit={(e) => void handleSaveMeta(e)}>
+          <form id="space-meta-form" className="space-panel" onSubmit={(e) => void handleSaveMeta(e)}>
             <div className="space-panel-head">
               <h2>Details &amp; Context Brief</h2>
-              <button type="submit" className="btn" disabled={saving || !name.trim()}>
-                {saving ? "Saving…" : "Save"}
-              </button>
             </div>
             <label className="text-xs muted">
               Name
@@ -292,95 +289,93 @@ export default function SpaceDetailView({
             </div>
           </form>
 
-          <section className="space-panel" aria-label="Checklist and notes">
+          <section className="space-panel" aria-label="Notes and links">
             <div className="space-panel-head">
-              <h2>
-                Checklist &amp; Notes ({detail.space.checklistDone}/{detail.space.checklistTotal} done)
-              </h2>
+              <h2>Notes &amp; Links ({detail.items.length})</h2>
+              <div className="segmented-toggle" role="tablist" aria-label="Item type">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={newItemKind === "note"}
+                  className={`segmented-toggle-btn${newItemKind === "note" ? " active" : ""}`}
+                  onClick={() => setNewItemKind("note")}
+                >
+                  Note
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={newItemKind === "link"}
+                  className={`segmented-toggle-btn${newItemKind === "link" ? " active" : ""}`}
+                  onClick={() => setNewItemKind("link")}
+                >
+                  Link
+                </button>
+              </div>
             </div>
+            <p className="space-panel-caption">
+              Pinned notes and links shared with the agent in this Space&apos;s chats.
+            </p>
 
             <form className="space-item-add-row" onSubmit={(e) => void handleAddItem(e)}>
-              <select
-                value={newItemKind}
-                onChange={(e) => setNewItemKind(e.target.value as SpaceItemKind)}
-                aria-label="Item type"
-              >
-                <option value="checklist">Checklist</option>
-                <option value="note">Note</option>
-                <option value="link">Link</option>
-              </select>
               <input
                 type="text"
                 value={newItemTitle}
                 onChange={(e) => setNewItemTitle(e.target.value)}
-                placeholder={newItemKind === "checklist" ? "Add a checklist item…" : "Title…"}
+                placeholder={newItemKind === "link" ? "Link label…" : "Note title…"}
               />
-              {newItemKind !== "checklist" ? (
-                <input
-                  type="text"
-                  value={newItemBody}
-                  onChange={(e) => setNewItemBody(e.target.value)}
-                  placeholder={newItemKind === "link" ? "URL or details…" : "Note details…"}
-                />
-              ) : null}
-              <button type="submit" className="btn" disabled={addingItem || !newItemTitle.trim()}>
+              <input
+                type="text"
+                value={newItemBody}
+                onChange={(e) => setNewItemBody(e.target.value)}
+                placeholder={newItemKind === "link" ? "https://… or reference" : "Details (optional)…"}
+              />
+              <button type="submit" className="ghost" disabled={addingItem || !newItemTitle.trim()}>
                 <PlusIcon size={13} />
                 <span>Add</span>
               </button>
             </form>
 
-            {checklistItems.length > 0 ? (
+            {detail.items.length > 0 ? (
               <div className="space-item-list">
-                {checklistItems.map((item) => (
-                  <div key={item.id} className={`space-item-row${item.isDone ? " is-done" : ""}`}>
-                    <input
-                      type="checkbox"
-                      checked={item.isDone}
-                      onChange={() => void handleToggleItem(item.id, item.isDone)}
-                      aria-label={`Toggle ${item.title}`}
-                    />
-                    <div className="space-item-content">
-                      <span className="space-item-title">{item.title}</span>
-                      {item.body ? <span className="space-item-body">{item.body}</span> : null}
+                {detail.items.map((item) => {
+                  const trimmedBody = item.body.trim();
+                  const isExternalLink = item.kind === "link" && /^https?:\/\//i.test(trimmedBody);
+                  return (
+                    <div key={item.id} className="space-item-row">
+                      <span className="space-badge">{item.kind}</span>
+                      <div className="space-item-content">
+                        <span className="space-item-title">{item.title}</span>
+                        {trimmedBody ? (
+                          isExternalLink ? (
+                            <a
+                              className="space-item-link-anchor"
+                              href={trimmedBody}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {trimmedBody}
+                            </a>
+                          ) : (
+                            <span className="space-item-body">{trimmedBody}</span>
+                          )
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="session-icon-btn delete"
+                        onClick={() => void handleDeleteItem(item.id)}
+                        aria-label={`Delete ${item.title}`}
+                      >
+                        <TrashIcon size={12} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="session-icon-btn delete"
-                      onClick={() => void handleDeleteItem(item.id)}
-                      aria-label={`Delete ${item.title}`}
-                    >
-                      <TrashIcon size={12} />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            ) : null}
-
-            {otherItems.length > 0 ? (
-              <div className="space-item-list">
-                {otherItems.map((item) => (
-                  <div key={item.id} className="space-item-row">
-                    <span className="space-badge">{item.kind}</span>
-                    <div className="space-item-content">
-                      <span className="space-item-title">{item.title}</span>
-                      {item.body ? <span className="space-item-body">{item.body}</span> : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="session-icon-btn delete"
-                      onClick={() => void handleDeleteItem(item.id)}
-                      aria-label={`Delete ${item.title}`}
-                    >
-                      <TrashIcon size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            {detail.items.length === 0 ? (
-              <p className="muted text-xs">No notes, checklist items, or links yet.</p>
-            ) : null}
+            ) : (
+              <p className="muted text-xs">No pinned notes or links yet.</p>
+            )}
           </section>
         </div>
 
@@ -388,11 +383,6 @@ export default function SpaceDetailView({
           <section className="space-panel" aria-label="Linked chats">
             <div className="space-panel-head">
               <h2>Linked Chats ({detail.sessions.length})</h2>
-              {onStartChatInSpace ? (
-                <button type="button" className="btn-link" onClick={() => onStartChatInSpace(spaceId)}>
-                  + New Chat
-                </button>
-              ) : null}
             </div>
             {detail.sessions.length === 0 ? (
               <p className="muted text-xs">No chats attached to this Space yet.</p>

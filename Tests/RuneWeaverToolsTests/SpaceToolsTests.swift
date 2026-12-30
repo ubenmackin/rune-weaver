@@ -143,7 +143,7 @@ struct SpaceToolsTests {
         #expect(linkedSpaceID != nil)
 
         let itemOut = try await itemTool.execute(
-            input: ToolInput(toolName: "space.item", argumentsJSON: #"{"action":"add","kind":"checklist","title":"Book Lightning Lanes"}"#, callID: "c2"),
+            input: ToolInput(toolName: "space.item", argumentsJSON: #"{"action":"add","kind":"note","title":"Book Lightning Lanes","body":"Opens 7 days prior"}"#, callID: "c2"),
             context: ctx
         )
         #expect(itemOut.isError == false)

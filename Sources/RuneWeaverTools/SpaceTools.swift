@@ -76,8 +76,8 @@ private struct SpaceListEntry: Encodable {
     let summary: String
     let status: SpaceStatus
     let colorToken: String?
-    let checklistDone: Int
-    let checklistTotal: Int
+    let pinnedNoteCount: Int
+    let pinnedLinkCount: Int
     let updatedAt: Date
 }
 
@@ -91,11 +91,11 @@ private struct SpaceDetailEnvelope: Encodable {
     let items: [SpaceItem]
 }
 
-/// Lists project Spaces with their summaries and checklist progress.
+/// Lists project Spaces with their summaries and status.
 public struct SpaceListTool: Tool, Sendable {
     public let name = "space.list"
     public let description =
-        "Lists project Spaces with their name, summary, status, color token, and checklist counts. "
+        "Lists project Spaces with their name, summary, status, color token, and pinned note/link counts. "
             + "Use to find an existing Space before creating a duplicate or linking a chat."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
@@ -121,15 +121,15 @@ public struct SpaceListTool: Tool, Sendable {
         let spaces = try await store.list(includeArchived: args.includeArchived ?? false)
         var entries: [SpaceListEntry] = []
         for space in spaces {
-            let counts = try await store.checklistCounts(spaceID: space.id)
+            let items = try await store.listItems(spaceID: space.id)
             entries.append(SpaceListEntry(
                 id: space.id,
                 name: space.name,
                 summary: space.summary,
                 status: space.status,
                 colorToken: space.colorToken,
-                checklistDone: counts.done,
-                checklistTotal: counts.total,
+                pinnedNoteCount: items.filter { $0.kind == .note }.count,
+                pinnedLinkCount: items.filter { $0.kind == .link }.count,
                 updatedAt: space.updatedAt
             ))
         }
@@ -141,7 +141,7 @@ public struct SpaceListTool: Tool, Sendable {
 public struct SpaceReadTool: Tool, Sendable {
     public let name = "space.read"
     public let description =
-        "Reads a project Space's full brief, notes, checklists, and links. "
+        "Reads a project Space's full brief, pinned notes, and links. "
             + "If spaceId is omitted, reads the Space linked to the current chat session."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
@@ -184,7 +184,7 @@ public struct SpaceReadTool: Tool, Sendable {
 public struct SpaceCreateTool: Tool, Sendable {
     public let name = "space.create"
     public let description =
-        "Creates a new project Space to organize briefs, notes, checklists, chats, goals, and scheduled check-ins. "
+        "Creates a new project Space to organize briefs, pinned notes, links, chats, goals, and scheduled check-ins. "
             + "Links the current chat session to the new Space by default (pass linkCurrentSession: false to skip)."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
@@ -324,21 +324,20 @@ public struct SpaceUpdateTool: Tool, Sendable {
     }
 }
 
-/// Adds, updates, or deletes a note, checklist entry, or link inside a Space.
+/// Adds, updates, or deletes a pinned note or link inside a Space.
 public struct SpaceItemTool: Tool, Sendable {
     public let name = "space.item"
     public let description =
-        "Adds, updates, or deletes a note, checklist item, or link inside a project Space. "
+        "Adds, updates, or deletes a pinned note or link inside a project Space. "
             + "If spaceId is omitted, targets the Space linked to the current chat session."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
             + #""action":{"type":"string","enum":["add","update","delete"]},"#
             + #""spaceId":{"type":"string","description":"Optional Space UUID (defaults to current chat's Space)"},"#
             + #""itemId":{"type":"string","description":"Item UUID (required for update/delete)"},"#
-            + #""kind":{"type":"string","enum":["note","checklist","link"],"description":"Item kind (required for add)"},"#
+            + #""kind":{"type":"string","enum":["note","link"],"description":"Item kind (required for add)"},"#
             + #""title":{"type":"string"},"#
-            + #""body":{"type":"string"},"#
-            + #""isDone":{"type":"boolean"}},"#
+            + #""body":{"type":"string"}},"#
             + #""required":["action"],"additionalProperties":false}"#
     )
     public let permissionLevel = PermissionLevel.requiresApproval
@@ -380,8 +379,8 @@ public struct SpaceItemTool: Tool, Sendable {
         do {
             switch action {
             case "add":
-                guard let kindRaw = args.kind?.lowercased(), let kind = SpaceItemKind(rawValue: kindRaw) else {
-                    return .failure("kind must be 'note', 'checklist', or 'link' when adding an item.", callID: input.callID)
+                guard let kindRaw = args.kind?.lowercased(), let kind = SpaceItemKind(rawValue: kindRaw), kind == .note || kind == .link else {
+                    return .failure("kind must be 'note' or 'link' when adding an item.", callID: input.callID)
                 }
                 guard let title = args.title else {
                     return .failure("title is required when adding a Space item.", callID: input.callID)

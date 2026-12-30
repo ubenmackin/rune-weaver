@@ -84,8 +84,7 @@ describe("SidebarSpacesShelf", () => {
     fireEvent.click(screen.getByText("Lightning Lane prep"));
     expect(onSelect).toHaveBeenCalledWith("s-disney");
 
-    const newButtons = screen.getAllByRole("button", { name: "New chat in June Disney Trip" });
-    fireEvent.click(newButtons[0]);
+    fireEvent.click(screen.getByRole("button", { name: "New chat in June Disney Trip" }));
     expect(onNewInSpace).toHaveBeenCalledWith("sp-disney");
   });
 });
