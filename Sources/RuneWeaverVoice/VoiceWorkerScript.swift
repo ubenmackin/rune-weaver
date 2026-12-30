@@ -143,6 +143,12 @@ enum VoiceWorkerScript {
         def _ensure_tts(self):
             if self.tts_model is not None:
                 return self.tts_model
+            try:
+                import torch
+                if hasattr(torch, "jit") and not hasattr(torch.jit, "script"):
+                    torch.jit.script = lambda obj, *args, **kwargs: obj
+            except Exception:
+                pass
             from mlx_audio.tts.utils import load_model
             # Verify the pinned snapshot before the library loads it by repo id.
             self._pinned_path(KOKORO_REPO, KOKORO_REVISION)
@@ -253,8 +259,12 @@ enum VoiceWorkerScript {
                         return
                     self._send_json(404, {"error": "not found"})
                 except ValueError as exc:
+                    print(f"[voice-worker] 400 {self.path}: {exc}", file=sys.stderr, flush=True)
                     self._send_json(400, {"error": str(exc)})
                 except Exception as exc:
+                    import traceback
+                    traceback.print_exc(file=sys.stderr)
+                    sys.stderr.flush()
                     self._send_json(500, {"error": str(exc)})
         return Handler
 

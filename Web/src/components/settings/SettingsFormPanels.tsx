@@ -28,6 +28,8 @@ export interface SettingsFormPanelsProps {
   tamperedCount: number;
   serverAllowedHostsCount: number;
   serverAllowedHostsError: string | null;
+  pushSuccessToast?: (msg: string) => void;
+  pushErrorToast?: (msg: string) => void;
 }
 
 // Renders access/indexing branches plus the tabbed config form.
@@ -41,6 +43,8 @@ export function SettingsFormPanels({
   tamperedCount,
   serverAllowedHostsCount,
   serverAllowedHostsError,
+  pushSuccessToast,
+  pushErrorToast,
 }: SettingsFormPanelsProps) {
   if (activeTab === "access") return <AccessPane />;
   if (activeTab === "indexing") return <IndexPolicyPanel />;
@@ -240,6 +244,8 @@ export function SettingsFormPanels({
           voiceIdleUnloadSeconds={form.voiceIdleUnloadSeconds}
           setVoiceIdleUnloadSeconds={form.setVoiceIdleUnloadSeconds}
           validationError={save.error}
+          pushSuccessToast={pushSuccessToast}
+          pushErrorToast={pushErrorToast}
         />
       )}
       {activeTab === "search" && (

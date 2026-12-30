@@ -124,33 +124,30 @@
     padding: 8px 8px 6px;
   }
 
-  /* Input stacks: the textarea takes the full first row and the actions drop
-   * below, so neither squeezes the other on narrow screens. */
-  .chat-input-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: flex-end;
-  }
-
-  /* 16px blocks iOS auto-zoom on focus; the full-row basis puts the buttons on
-   * their own line while the height bounds keep long drafts from covering the
-   * stream. Length is enforced by the server's MAX_CHAT_TEXT_LENGTH guard, not CSS. */
-  .chat-input-row textarea {
-    flex: 1 1 100%;
-    min-height: 56px;
+  /* Integrated composer keeps the textarea full width above a thumb-friendly
+   * toolbar so tools and submit actions never squeeze the draft box. */
+  .chat-composer textarea {
+    min-height: 52px;
     max-height: 160px;
     font-size: 16px;
   }
 
-  /* Shared 44px targets clear the minimum touch size and stretch across the
-   * second row so Send, Steer, and Cancel stay reachable with thumbs. */
-  .chat-input-row .chat-send-btn,
-  .chat-input-row .chat-cancel-btn {
+  .chat-composer-toolbar {
+    padding: 6px;
+  }
+
+  /* Shared 44px targets clear the minimum touch size on narrow screens. */
+  .chat-composer .chat-attach-btn,
+  .chat-composer .voice-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .chat-composer .chat-send-btn,
+  .chat-composer .chat-cancel-btn {
     height: 44px;
     min-height: 44px;
     padding: 0 14px;
-    flex: 1 1 auto;
   }
 
   /* Inline approvals compress with the same gutter as the message stream so

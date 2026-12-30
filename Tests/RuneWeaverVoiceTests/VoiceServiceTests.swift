@@ -82,7 +82,7 @@ private struct LoudProvisioningError: LocalizedError {
     }
 }
 
-private func makeMinimalWAV() -> Data {
+private func makeMinimalWAV(fllrPad: Int = 0) -> Data {
     var data = Data()
     func appendASCII(_ text: String) { data.append(Data(text.utf8)) }
     func appendU32(_ value: UInt32) {
@@ -95,8 +95,11 @@ private func makeMinimalWAV() -> Data {
     }
     let samples = 1600 // 0.1s at 16kHz
     let dataSize = UInt32(samples * 2)
+    // Apple `say` emits an `FLLR` zero-filled padding chunk before `data`; odd-length
+    // RIFF chunk bodies are padded to an even byte boundary.
+    let fllrChunkSize = fllrPad > 0 ? 8 + fllrPad + (fllrPad % 2) : 0
     appendASCII("RIFF")
-    appendU32(36 + dataSize)
+    appendU32(36 + dataSize + UInt32(fllrChunkSize))
     appendASCII("WAVE")
     appendASCII("fmt ")
     appendU32(16)
@@ -106,10 +109,30 @@ private func makeMinimalWAV() -> Data {
     appendU32(32000)
     appendU16(2)
     appendU16(16)
+    if fllrPad > 0 {
+        appendASCII("FLLR")
+        appendU32(UInt32(fllrPad))
+        data.append(Data(count: fllrPad))
+        if fllrPad % 2 == 1 {
+            data.append(0)
+        }
+    }
     appendASCII("data")
     appendU32(dataSize)
     data.append(Data(count: Int(dataSize)))
     return data
+}
+
+private func withU32LE(_ value: UInt32) -> Data {
+    var le = value.littleEndian
+    return Data(bytes: &le, count: 4)
+}
+
+private func readU32LE(_ data: Data, at offset: Int) -> UInt32 {
+    UInt32(data[data.startIndex + offset])
+        | (UInt32(data[data.startIndex + offset + 1]) << 8)
+        | (UInt32(data[data.startIndex + offset + 2]) << 16)
+        | (UInt32(data[data.startIndex + offset + 3]) << 24)
 }
 
 @Suite("Voice Service")
@@ -224,8 +247,19 @@ struct VoiceServiceTests {
         #expect(!requirements.isEmpty)
         for requirement in requirements {
             #expect(!requirement.contains(">="))
+            #expect(!requirement.contains("["))
             #expect(requirement.contains("=="))
             #expect(requirement.contains("--hash=sha256:"))
+        }
+    }
+
+    @Test
+    func `Stage-specific provisioning failure copy stays safe`() {
+        for stage in VoiceProvisionStage.allCases {
+            let message = VoiceRuntimeProvisioner.clientFacingFailure(for: stage)
+            #expect(!message.isEmpty)
+            #expect(!message.contains("/Users/"))
+            #expect(!message.contains("STDERR"))
         }
     }
 
@@ -393,5 +427,89 @@ struct VoiceServiceTests {
         } catch {
             #expect(!error.localizedDescription.contains(tempURL.path))
         }
+    }
+
+    @Test
+    func `FLLR-padded say WAV canonicalizes to a stripped 44-byte header`() {
+        // Apple `say` pads odd-length chunk bodies to even boundaries, so an odd
+        // FLLR body exercises the 2-byte chunk pad the walker must skip.
+        for fllrPad in [64, 5] {
+            let input = makeMinimalWAV(fllrPad: fllrPad)
+            let output = SystemTTSBackend.canonicalizePCM16WAV(input)
+            #expect(output != nil)
+            guard let output else { continue }
+
+            #expect(output.count == 44 + 3200)
+            #expect(output.prefix(4) == Data("RIFF".utf8))
+            #expect(output.subdata(in: 8 ..< 12) == Data("WAVE".utf8))
+            #expect(readU32LE(output, at: 16) == 16) // fmt chunk size
+            #expect(readU32LE(output, at: 40) == 3200) // data chunk size
+            #expect(output.subdata(in: 36 ..< 40) == Data("data".utf8)) // no FLLR survives
+
+            let inputAudio = input.subdata(in: input.count - 3200 ..< input.count)
+            let outputAudio = output.subdata(in: 44 ..< output.count)
+            #expect(outputAudio == inputAudio)
+        }
+    }
+
+    @Test
+    func `empty or zero-frame data chunk returns nil`() {
+        // Zero-frame payload: canonical 44-byte header with an empty data body.
+        var zeroFrame = Data()
+        zeroFrame.append(Data("RIFF".utf8))
+        zeroFrame.append(withU32LE(36))
+        zeroFrame.append(Data("WAVE".utf8))
+        zeroFrame.append(Data("fmt ".utf8))
+        zeroFrame.append(withU32LE(16))
+        zeroFrame.append(withU32LE(0x0001_0001)) // PCM format + mono
+        zeroFrame.append(withU32LE(16000))
+        zeroFrame.append(withU32LE(32000))
+        zeroFrame.append(withU32LE(0x0010_0002)) // blockAlign 2 + bits 16
+        zeroFrame.append(Data("data".utf8))
+        zeroFrame.append(withU32LE(0))
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(zeroFrame) == nil)
+
+        // An FLLR chunk ahead of the empty data chunk must not rescue it.
+        var paddedEmpty = zeroFrame
+        paddedEmpty.insert(contentsOf: Data("FLLR".utf8) + withU32LE(8) + Data(count: 8), at: 36)
+        paddedEmpty.replaceSubrange(4 ..< 8, with: withU32LE(36 + 16))
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(paddedEmpty) == nil)
+    }
+
+    @Test
+    func `malformed or truncated WAV returns nil`() {
+        let minimalWAV = makeMinimalWAV()
+
+        // Fewer than 44 bytes.
+        let truncated = minimalWAV.subdata(in: minimalWAV.startIndex ..< minimalWAV.startIndex + 40)
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(truncated) == nil)
+
+        // Wrong RIFF magic.
+        var wrongMagic = minimalWAV
+        wrongMagic.replaceSubrange(0 ..< 4, with: Data("RIFX".utf8))
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(wrongMagic) == nil)
+
+        // Missing fmt chunk.
+        var missingFmt = Data()
+        missingFmt.append(Data("RIFF".utf8))
+        missingFmt.append(withU32LE(36 + 3200))
+        missingFmt.append(Data("WAVE".utf8))
+        missingFmt.append(Data("data".utf8))
+        missingFmt.append(withU32LE(3200))
+        missingFmt.append(Data(count: 3200))
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(missingFmt) == nil)
+
+        // Missing data chunk.
+        var missingData = Data(minimalWAV.prefix(36))
+        missingData.replaceSubrange(4 ..< 8, with: withU32LE(28))
+        #expect(SystemTTSBackend.canonicalizePCM16WAV(missingData) == nil)
+    }
+
+    @Test
+    func `canonical WAV passes through unchanged`() {
+        let input = makeMinimalWAV()
+        let output = SystemTTSBackend.canonicalizePCM16WAV(input)
+        #expect(output != nil)
+        #expect(output == input)
     }
 }

@@ -25,4 +25,7 @@ public enum RuneWeaverLog {
 
     /// Logger for the menu bar application and desktop control subsystem.
     public static let app = Logger(label: "com.runeweaver.app")
+
+    /// Logger for local speech-to-text, text-to-speech, and runtime provisioning.
+    public static let voice = Logger(label: "com.runeweaver.voice")
 }

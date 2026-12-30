@@ -38,7 +38,9 @@ describe("audioPlaybackQueue", () => {
       });
     }
     const prev = (globalThis as { AudioContext?: unknown }).AudioContext;
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
     (globalThis as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
+    (globalThis as { Audio?: unknown }).Audio = undefined;
     try {
       const queue = new AudioPlaybackQueue();
       const states: boolean[] = [];
@@ -61,6 +63,96 @@ describe("audioPlaybackQueue", () => {
       expect(states[states.length - 1]).toBe(false);
     } finally {
       (globalThis as { AudioContext?: unknown }).AudioContext = prev;
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    }
+  });
+
+  it("rejects empty blobs and prefers reusable HTMLAudioElement even when AudioContext exists", async () => {
+    const queue = new AudioPlaybackQueue();
+    await expect(queue.playBlob(new Blob([]), "empty-test")).rejects.toThrow("empty");
+
+    const instances: Array<{
+      src: string;
+      preload: string;
+      onended: (() => void) | null;
+      onerror: (() => void) | null;
+      play: ReturnType<typeof vi.fn>;
+      pause: ReturnType<typeof vi.fn>;
+    }> = [];
+    const decodeSpy = vi.fn(async () => ({ duration: 1.0 }));
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+    const prevAudioCtx = (globalThis as { AudioContext?: unknown }).AudioContext;
+    const prevCreateURL = URL.createObjectURL;
+    const prevRevokeURL = URL.revokeObjectURL;
+
+    class WorkingAudioContext {
+      state = "running";
+      sampleRate = 22050;
+      destination = {};
+      resume = vi.fn(async () => {});
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = vi.fn(() => ({ buffer: null, connect: vi.fn(), start: vi.fn() }));
+      decodeAudioData = decodeSpy;
+    }
+
+    let urlCounter = 0;
+    (globalThis as { AudioContext?: unknown }).AudioContext = WorkingAudioContext;
+    (globalThis as { Audio?: unknown }).Audio = class {
+      src = "";
+      preload = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = vi.fn(async () => {});
+      pause = vi.fn();
+      constructor() {
+        instances.push(this);
+      }
+    };
+    URL.createObjectURL = vi.fn(() => `blob:test-audio-${++urlCounter}`);
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const states: boolean[] = [];
+      queue.subscribe((s) => states.push(s.playing));
+
+      queue.unlock();
+      expect(instances).toHaveLength(1);
+      expect(instances[0].src.startsWith("data:audio/wav;base64,")).toBe(true);
+
+      await queue.playBlob(new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/wav" }), "primary-1");
+      // Reuses the same unlocked Audio element and never touches AudioContext.decodeAudioData.
+      expect(instances).toHaveLength(1);
+      expect(decodeSpy).not.toHaveBeenCalled();
+      expect(queue.isPlaying).toBe(true);
+      expect(instances[0].src).toBe("blob:test-audio-1");
+
+      instances[0].onended?.();
+      expect(queue.isPlaying).toBe(false);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-audio-1");
+      expect(states).toEqual([true, false]);
+
+      // Streamed chunks also use the reusable HTMLAudioElement sequentially.
+      queue.enqueueChunk("turn-2", 1, new Uint8Array([5, 6]).buffer, true);
+      queue.enqueueChunk("turn-2", 0, new Uint8Array([3, 4]).buffer, false);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(instances).toHaveLength(1);
+      expect(instances[0].src).toBe("blob:test-audio-2");
+      expect(queue.isPlaying).toBe(true);
+
+      instances[0].onended?.();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-audio-2");
+      expect(instances[0].src).toBe("blob:test-audio-3");
+
+      queue.stop();
+      expect(instances[0].pause).toHaveBeenCalled();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-audio-3");
+      expect(queue.isPlaying).toBe(false);
+    } finally {
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
+      (globalThis as { AudioContext?: unknown }).AudioContext = prevAudioCtx;
+      URL.createObjectURL = prevCreateURL;
+      URL.revokeObjectURL = prevRevokeURL;
     }
   });
 });

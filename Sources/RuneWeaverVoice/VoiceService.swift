@@ -121,7 +121,7 @@ public actor VoiceService {
             speechRecognitionPermission: permissionStatusProvider(),
             autoBootstrap: config.autoBootstrap,
             provisioning: provisioner.currentProgress(),
-            lastError: provisioner.currentLastError() == nil ? nil : VoiceRuntimeProvisioner.genericProvisioningFailure,
+            lastError: provisioner.currentLastError(),
             availableVoices: kokoroVoices + systemVoices
         )
     }
@@ -133,6 +133,7 @@ public actor VoiceService {
                 guard let self else { return }
                 do {
                     try await self.provisioner.ensureProvisioned(target: target)
+                    await self.daemon.stop()
                 } catch {
                     // Failure is captured on provisioner.lastError and surfaced via status.
                 }
@@ -205,7 +206,8 @@ public actor VoiceService {
         text: String,
         voiceOverride: String? = nil,
         speedOverride: Double? = nil,
-        sanitizeMarkdown: Bool = true
+        sanitizeMarkdown: Bool = true,
+        providerOverride: String? = nil
     ) async throws -> SynthesizedAudio {
         let prepared = sanitizeMarkdown ? SpeechTextSanitizer.sanitize(text) : text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prepared.isEmpty else {
@@ -221,11 +223,17 @@ public actor VoiceService {
         } else {
             voice = VoiceOverrideValidation.isValidVoice(config.ttsVoice) ? config.ttsVoice : ""
         }
+        let trimmedProvider = providerOverride?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let effectiveProvider: String = if let trimmedProvider, !trimmedProvider.isEmpty, VoiceConfig.allowedTTSProviders.contains(trimmedProvider) {
+            trimmedProvider
+        } else {
+            config.ttsProvider
+        }
         let speed = max(VoiceConfig.minTTSSpeed, min(VoiceConfig.maxTTSSpeed, speedOverride ?? config.ttsSpeed))
         let start = Date()
 
-        if config.ttsProvider == "system" {
-            let wav = try await systemTTS.synthesize(text: prepared, voice: voice, speed: speed)
+        if effectiveProvider == "system" {
+            let wav = try await systemTTS.synthesize(text: prepared, voice: fallbackSystemVoice(voice), speed: speed)
             return SynthesizedAudio(data: wav, durationMs: elapsedMs(since: start), provider: systemTTS.providerID)
         }
 
