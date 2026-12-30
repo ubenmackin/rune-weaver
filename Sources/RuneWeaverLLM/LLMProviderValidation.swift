@@ -120,9 +120,12 @@ private func buildOpenAIChatWireMessages(messages: [Message]) -> [[String: Any]]
     for message in messages {
         if message.role == .tool {
             let extracted = VisionGate.extractDataURLs(message.content)
+            let toolContent = extracted.dataURLs.isEmpty
+                ? extracted.cleanedText
+                : extracted.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
             var entry: [String: Any] = [
                 "role": OpenAIWireRole.string(for: message.role),
-                "content": extracted.cleanedText
+                "content": toolContent
             ]
             if let callID = message.toolCallID {
                 entry["tool_call_id"] = callID
@@ -131,7 +134,7 @@ private func buildOpenAIChatWireMessages(messages: [Message]) -> [[String: Any]]
 
             if !extracted.dataURLs.isEmpty {
                 var contentParts: [[String: Any]] = [
-                    ["type": "text", "text": "Screenshot result from tool:"]
+                    ["type": "text", "text": "Image result from tool:"]
                 ]
                 for url in extracted.dataURLs {
                     contentParts.append([
@@ -351,14 +354,17 @@ private func buildOpenAIResponsesWireInput(messages: [Message]) -> [[String: Any
     for message in ordered {
         if message.role == .tool {
             let extracted = VisionGate.extractDataURLs(message.content)
+            let toolOutput = extracted.dataURLs.isEmpty
+                ? extracted.cleanedText
+                : extracted.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
             wireInput.append([
                 "type": "function_call_output",
                 "call_id": message.toolCallID ?? "",
-                "output": extracted.cleanedText
+                "output": toolOutput
             ])
             if !extracted.dataURLs.isEmpty {
                 var contentParts: [[String: Any]] = [
-                    ["type": "input_text", "text": "Screenshot result from tool:"]
+                    ["type": "input_text", "text": "Image result from tool:"]
                 ]
                 for url in extracted.dataURLs {
                     contentParts.append([

@@ -6,33 +6,70 @@ import Foundation
 /// Persisted messages keep their original text and references; results here
 /// are never persisted and the store is only read, never mutated.
 public enum MediaMessageMaterializer {
+    /// Tool names whose trusted JSON envelopes may carry an inspectable `mediaID`
+    /// that is transiently materialized for the model during the active turn.
+    private static let trustedImageToolNames: Set<String> = [
+        "media.present_image",
+        "media.generate_image",
+        "files.read"
+    ]
+
     /// Materializes one history for a single model round.
-    /// The current user message gains inline payloads; every other media
-    /// message gains manifest lines naming its artifacts instead.
+    /// Current user gains inline payloads; other media gain manifest lines;
+    /// trusted current-turn non-error tool results gain transient downscaled payloads.
     public static func materialize(
         messages: [Message],
         currentUserMessageID: UUID?,
         store: MediaStore?
     ) async -> [Message] {
+        let currentUserIndex = currentUserMessageID.flatMap { id in
+            messages.lastIndex(where: { $0.id == id && $0.role == .user })
+        }
+        var toolNameByCallID: [String: String] = [:]
+        if let currentUserIndex, currentUserIndex + 1 < messages.count {
+            for message in messages[(currentUserIndex + 1)...] where message.role == .assistant {
+                for rawLine in NormalizedText.splitLines(message.content) {
+                    let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let parsed = ToolInput.parsePlaceholderLine(line) else { continue }
+                    toolNameByCallID[parsed.callID] = parsed.toolName
+                }
+            }
+        }
+
         var result: [Message] = []
         result.reserveCapacity(messages.count)
-        for message in messages {
-            guard let refs = message.media, !refs.isEmpty else {
-                result.append(message)
+        for (index, message) in messages.enumerated() {
+            if let refs = message.media, !refs.isEmpty {
+                let isCurrentUser = message.id == currentUserMessageID && message.role == .user
+                var content = message.content
+                if isCurrentUser {
+                    for ref in refs {
+                        content += await currentUserAppendix(for: ref, store: store)
+                    }
+                } else {
+                    for ref in refs {
+                        content += manifestLine(for: ref)
+                    }
+                }
+                result.append(message.withContent(content))
                 continue
             }
-            let isCurrentUser = message.id == currentUserMessageID && message.role == .user
-            var content = message.content
-            if isCurrentUser {
-                for ref in refs {
-                    content += await currentUserAppendix(for: ref, store: store)
-                }
-            } else {
-                for ref in refs {
-                    content += manifestLine(for: ref)
-                }
+
+            if message.role == .tool,
+               message.isError != true,
+               let currentUserIndex,
+               index > currentUserIndex,
+               let store,
+               let callID = message.toolCallID,
+               let toolName = toolNameByCallID[callID],
+               trustedImageToolNames.contains(toolName),
+               let appendix = await toolImageAppendix(content: message.content, toolName: toolName, store: store)
+            {
+                result.append(message.withContent(message.content + appendix))
+                continue
             }
-            result.append(message.withContent(content))
+
+            result.append(message)
         }
         return result
     }
@@ -42,7 +79,7 @@ public enum MediaMessageMaterializer {
         switch ref.kind {
         case .image:
             if let store, let downscaled = await store.downscaledDataURL(for: ref.id) {
-                return "\n{\"imageDataBase64\": \"\(downscaled)\"}"
+                return "\n\n\(downscaled)"
             }
             return "\n[image unavailable: \(ref.fileName)]"
         case .pdf, .textFile:
@@ -58,6 +95,29 @@ public enum MediaMessageMaterializer {
             }
             return appendix
         }
+    }
+
+    /// Transient downscaled image appendix for one trusted current-turn tool JSON envelope.
+    private static func toolImageAppendix(
+        content: String,
+        toolName: String,
+        store: MediaStore
+    ) async -> String? {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"),
+              let data = trimmed.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any]
+        else { return nil }
+        if toolName == "files.read" {
+            guard (object["mimeCategory"] as? String) == "image" else { return nil }
+        }
+        guard let rawID = object["mediaID"] as? String,
+              let mediaID = UUID(uuidString: rawID),
+              let ref = await store.reference(id: mediaID),
+              ref.kind == .image,
+              let downscaled = await store.downscaledDataURL(for: mediaID)
+        else { return nil }
+        return "\n\n\(downscaled)"
     }
 
     /// Manifest line for one historical reference, naming it without payloads.
