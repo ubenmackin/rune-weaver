@@ -275,6 +275,7 @@ public actor Orchestrator {
                 text: text,
                 source: input.source,
                 sessionID: sessionID,
+                hasAttachedMedia: !attachedMedia.isEmpty,
                 pendingEpisodic: &pendingEpisodic,
                 onEvent: onEvent,
                 didEmitRecallDiagnostics: &didEmitRecallDiagnostics
@@ -295,6 +296,7 @@ public actor Orchestrator {
                 text: text,
                 source: input.source,
                 sessionID: sessionID,
+                hasAttachedMedia: !attachedMedia.isEmpty,
                 pendingEpisodic: &pendingEpisodic
             )
         } catch let error as CancellationError {
@@ -324,6 +326,7 @@ public actor Orchestrator {
         text: String,
         source: String,
         sessionID: UUID,
+        hasAttachedMedia: Bool = false,
         pendingEpisodic: inout [(content: String, role: Message.Role)],
         onEvent: (@Sendable (OrchestratorEvent) async -> Void)?,
         didEmitRecallDiagnostics: inout Bool
@@ -341,6 +344,7 @@ public actor Orchestrator {
                 text: text,
                 source: source,
                 sessionID: sessionID,
+                hasAttachedMedia: hasAttachedMedia,
                 pendingEpisodic: &pendingEpisodic,
                 onEvent: onEvent
             )
@@ -760,11 +764,17 @@ extension Orchestrator {
         text: String,
         source: String,
         sessionID: UUID,
+        hasAttachedMedia: Bool = false,
         pendingEpisodic: inout [(content: String, role: Message.Role)],
         onEvent: (@Sendable (OrchestratorEvent) async -> Void)?
     ) async -> OrchestratorResponse? {
         let isParked = isSessionParked(sessionID)
-        guard !SemanticAnswerCache.isExcludedTurn(source: source, executedToolCalls: 0, isParked: isParked) else { return nil }
+        guard !SemanticAnswerCache.isExcludedTurn(
+            source: source,
+            executedToolCalls: 0,
+            isParked: isParked,
+            hasMedia: hasAttachedMedia
+        ) else { return nil }
         // A cached pure answer must never preempt recall or live freshness: the lookup runs before
         // the recall slot, so a freshness query would otherwise hit a stale pure answer and skip the
         // live tools the router plan would have required.
@@ -796,8 +806,20 @@ extension Orchestrator {
     }
 
     /// Files one pure Q&A answer so the next identical question hits the cache.
-    private func storeAnswerCacheIfPure(query: String, source: String, finalText: String, executedToolCalls: Int, isParked: Bool = false) async {
-        guard !SemanticAnswerCache.isExcludedTurn(source: source, executedToolCalls: executedToolCalls, isParked: isParked),
+    private func storeAnswerCacheIfPure(
+        query: String,
+        source: String,
+        finalText: String,
+        executedToolCalls: Int,
+        isParked: Bool = false,
+        hasMedia: Bool = false
+    ) async {
+        guard !SemanticAnswerCache.isExcludedTurn(
+                  source: source,
+                  executedToolCalls: executedToolCalls,
+                  isParked: isParked,
+                  hasMedia: hasMedia
+              ),
               OrchestratorToolLoop.shouldStoreAssistantText(finalText) else { return }
         await memoryEngine?.cacheAnswer(
             finalText,
@@ -1006,6 +1028,7 @@ extension Orchestrator {
         text: String,
         source: String,
         sessionID: UUID,
+        hasAttachedMedia: Bool = false,
         pendingEpisodic: inout [(content: String, role: Message.Role)]
     ) async throws -> OrchestratorResponse {
         let outcome = try await runTurnLoop(request, pendingEpisodic: &pendingEpisodic)
@@ -1030,7 +1053,8 @@ extension Orchestrator {
                     query: text,
                     source: source,
                     finalText: finalText,
-                    executedToolCalls: toolActions.count
+                    executedToolCalls: toolActions.count,
+                    hasMedia: hasAttachedMedia || !presentedMedia.isEmpty
                 )
             }
             let cumulativeTokens = accumulateSessionTokens(loopBilled, for: sessionID)

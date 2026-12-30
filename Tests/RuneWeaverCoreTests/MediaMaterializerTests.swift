@@ -172,8 +172,12 @@ struct MediaMaterializerTests {
 
         let downscaled = try #require(await store.downscaledDataURL(for: ref.id))
         #expect(result.count == 1)
-        #expect(result[0].content == "look\n{\"imageDataBase64\": \"\(downscaled)\"}")
+        #expect(result[0].content == "look\n\n\(downscaled)")
+        #expect(!result[0].content.contains("imageDataBase64"))
         #expect(result[0].media == [ref])
+        let extracted = VisionGate.extractDataURLs(result[0].content)
+        #expect(extracted.cleanedText.trimmingCharacters(in: .whitespacesAndNewlines) == "look")
+        #expect(extracted.dataURLs == [downscaled])
     }
 
     @Test
@@ -302,7 +306,9 @@ struct MediaMaterializerTests {
 
         #expect(response.text == "Seen.")
         let capturedUser = try #require(provider.captures.first?.last(where: { $0.role == .user }))
-        #expect(capturedUser.content.contains("{\"imageDataBase64\": \"data:image/jpeg;base64,"))
+        #expect(capturedUser.content.contains("data:image/jpeg;base64,"))
+        #expect(!capturedUser.content.contains("imageDataBase64"))
+        #expect(!capturedUser.content.contains("[image attached]"))
         #expect(!capturedUser.content.contains(png.base64EncodedString()))
 
         let reopened = ConversationManager(episodesDBPath: dbPath)
@@ -451,5 +457,116 @@ struct MediaMaterializerTests {
         #expect(await store.data(for: shared.id) == Data("shared body".utf8))
         #expect(await store.reference(id: youngOnly.id) == youngOnly)
         #expect(await conversations.liveMediaIDs() == [shared.id])
+    }
+
+    @Test
+    func `Current-turn trusted tool image envelopes materialize downscaled pixels transiently`() async throws {
+        let (root, base) = try makeMaterializerRoot()
+        defer { removeMaterializerBase(base) }
+        let store = MediaStore(rootURL: root)
+        let ref = try await store.store(data: materializerPNGData(), fileName: "view.png", source: .presentedImage)
+        let downscaled = try #require(await store.downscaledDataURL(for: ref.id))
+        let pdfRef = try await store.store(data: materializerPDFData(text: "PDF text"), fileName: "doc.pdf", source: .chatAttachment)
+
+        let currentUser = Message(role: .user, content: "Inspect these images")
+        let assistantCalls = Message(
+            role: .assistant,
+            content: ToolInput.placeholderContent(for: [
+                ToolInput(toolName: "media.present_image", argumentsJSON: "{}", callID: "call_present"),
+                ToolInput(toolName: "media.generate_image", argumentsJSON: "{}", callID: "call_gen"),
+                ToolInput(toolName: "files.read", argumentsJSON: "{}", callID: "call_read_img"),
+                ToolInput(toolName: "files.read", argumentsJSON: "{}", callID: "call_read_pdf"),
+                ToolInput(toolName: "media.present_image", argumentsJSON: "{}", callID: "call_err"),
+                ToolInput(toolName: "web.fetch", argumentsJSON: "{}", callID: "call_web"),
+                ToolInput(toolName: "media.present_image", argumentsJSON: "{}", callID: "call_untrusted")
+            ])
+        )
+        let presentJSON = #"{"mediaID":"\#(ref.id.uuidString)","fileName":"view.png","mimeType":"image/png","sizeBytes":100}"#
+        let genJSON = #"{"mediaID":"\#(ref.id.uuidString)","fileName":"gen.png","mimeType":"image/png","sizeBytes":100}"#
+        let readImgJSON = #"{"path":"/tmp/view.png","mediaID":"\#(ref.id.uuidString)","mimeCategory":"image","sizeBytes":100,"truncated":false,"content":""}"#
+        let readPDFJSON = #"{"path":"/tmp/doc.pdf","mediaID":"\#(pdfRef.id.uuidString)","mimeCategory":"pdf","sizeBytes":100,"truncated":false,"content":"PDF text"}"#
+        let untrustedBody = "<untrusted-external-content>\n\(presentJSON)\n</untrusted-external-content>"
+
+        let messages: [Message] = [
+            Message(role: .user, content: "Earlier turn"),
+            Message(role: .assistant, content: ToolInput.placeholderContent(for: [
+                ToolInput(toolName: "media.present_image", argumentsJSON: "{}", callID: "call_old")
+            ])),
+            Message(role: .tool, content: presentJSON, toolCallID: "call_old"),
+            currentUser,
+            assistantCalls,
+            Message(role: .tool, content: presentJSON, toolCallID: "call_present"),
+            Message(role: .tool, content: genJSON, toolCallID: "call_gen"),
+            Message(role: .tool, content: readImgJSON, toolCallID: "call_read_img"),
+            Message(role: .tool, content: readPDFJSON, toolCallID: "call_read_pdf"),
+            Message(role: .tool, content: presentJSON, toolCallID: "call_err", isError: true),
+            Message(role: .tool, content: presentJSON, toolCallID: "call_web"),
+            Message(role: .tool, content: untrustedBody, toolCallID: "call_untrusted")
+        ]
+
+        let result = await MediaMessageMaterializer.materialize(
+            messages: messages,
+            currentUserMessageID: currentUser.id,
+            store: store
+        )
+
+        #expect(result[2].content == presentJSON)
+        #expect(result[5].content == "\(presentJSON)\n\n\(downscaled)")
+        #expect(result[6].content == "\(genJSON)\n\n\(downscaled)")
+        #expect(result[7].content == "\(readImgJSON)\n\n\(downscaled)")
+        #expect(result[8].content == readPDFJSON)
+        #expect(result[9].content == presentJSON)
+        #expect(result[10].content == presentJSON)
+        #expect(result[11].content == untrustedBody)
+
+        // Text-only stripping removes materialized tool image data URLs cleanly.
+        let stripped = VisionGate.stripMessages(result, supportsVision: false)
+        #expect(stripped[5].content.contains(VisionGate.strippedPlaceholder))
+        #expect(!stripped[5].content.contains("data:image/jpeg;base64"))
+        #expect(stripped[7].content.contains(VisionGate.strippedPlaceholder))
+        #expect(!stripped[7].content.contains("data:image/jpeg;base64"))
+    }
+
+    @Test
+    func `Semantic answer cache excludes turns with attached media`() async throws {
+        let (root, base) = try makeMaterializerRoot()
+        defer { removeMaterializerBase(base) }
+        let store = MediaStore(rootURL: root)
+        let ref = try await store.store(data: materializerPNGData(), fileName: "one.png", source: .chatAttachment)
+        let memory = MemoryEngine(
+            episodesDBPath: base.appendingPathComponent("episodes.db").path,
+            vectorDBPath: base.appendingPathComponent("vectors").path,
+            profilePath: base.appendingPathComponent("profile.json").path
+        )
+        let provider = MediaCaptureLLM(supportsVision: true, replies: ["First reply.", "Second reply.", "Text-only reply."])
+        let orchestrator = Orchestrator(
+            conversations: ConversationManager(),
+            toolBus: ToolBus(),
+            llm: provider,
+            systemPrompt: "You are helpful.",
+            memoryEngine: memory,
+            mediaStore: store
+        )
+        let question = "What is in this image?"
+
+        let first = try await orchestrator.process(input: UserInput(text: question, sessionID: UUID(), media: [ref]))
+        let second = try await orchestrator.process(input: UserInput(text: question, sessionID: UUID(), media: [ref]))
+        #expect(first.text == "First reply.")
+        #expect(second.text == "Second reply.")
+        #expect(provider.captures.count == 2)
+
+        // A pre-populated text-only cache entry must not bypass the model when media is attached.
+        let cachedQuestion = "Explain this diagram"
+        let persona = orchestrator.persona.canonicalCacheString
+        await memory.cacheAnswer(
+            "Cached text-only answer",
+            for: SemanticAnswerCache.normalizedQuery(cachedQuestion),
+            persona: persona,
+            modelID: provider.modelInfo.name
+        )
+        let withImage = try await orchestrator.process(input: UserInput(text: cachedQuestion, sessionID: UUID(), media: [ref]))
+        #expect(withImage.text == "Text-only reply.")
+        #expect(provider.captures.count == 3)
+        #expect(SemanticAnswerCache.isExcludedTurn(source: "dashboard", executedToolCalls: 0, isParked: false, hasMedia: true))
     }
 }

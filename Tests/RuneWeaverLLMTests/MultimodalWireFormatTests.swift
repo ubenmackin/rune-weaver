@@ -258,4 +258,95 @@ struct MultimodalWireFormatTests {
         #expect((outputMsg["type"] as? String) == "function_call_output")
         #expect((outputMsg["output"] as? String) == #"{"result":"ok"}"#)
     }
+
+    @Test
+    func `Materialized user image produces clean text without imageDataBase64 or placeholder`() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("runeweaver-wire-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = MediaStore(rootURL: base.appendingPathComponent("media", isDirectory: true))
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
+        let ref = try await store.store(data: png, fileName: "sunset.png", source: .chatAttachment)
+        let downscaled = try #require(await store.downscaledDataURL(for: ref.id))
+
+        let original = Message(role: .user, content: "Can you let me know what is in this image?", media: [ref])
+        let materialized = await MediaMessageMaterializer.materialize(
+            messages: [original],
+            currentUserMessageID: original.id,
+            store: store
+        )
+
+        // Chat Completions wire
+        let chatData = try openAIChatRequestBody(model: "qwen-3.6", messages: materialized, tools: [], stream: true)
+        let chatJSON = try #require(try JSONSerialization.jsonObject(with: chatData) as? [String: Any])
+        let chatMessages = try #require(chatJSON["messages"] as? [[String: Any]])
+        try #require(chatMessages.count == 1)
+        let chatParts = try #require(chatMessages[0]["content"] as? [[String: Any]])
+        try #require(chatParts.count == 2)
+        let chatText = try #require(chatParts[0]["text"] as? String)
+        #expect(chatText == "Can you let me know what is in this image?")
+        #expect(!chatText.contains("imageDataBase64"))
+        #expect(!chatText.contains("[image attached]"))
+        let chatImg = try #require(chatParts[1]["image_url"] as? [String: Any])
+        #expect((chatImg["url"] as? String) == downscaled)
+
+        // Responses API wire
+        let respData = try openAIResponsesRequestBody(model: "gpt-4o", messages: materialized, tools: [], stream: true)
+        let respJSON = try #require(try JSONSerialization.jsonObject(with: respData) as? [String: Any])
+        let respInput = try #require(respJSON["input"] as? [[String: Any]])
+        try #require(respInput.count == 1)
+        let respParts = try #require(respInput[0]["content"] as? [[String: Any]])
+        try #require(respParts.count == 2)
+        let respText = try #require(respParts[0]["text"] as? String)
+        #expect(respText == "Can you let me know what is in this image?")
+        #expect(!respText.contains("imageDataBase64"))
+        #expect(!respText.contains("[image attached]"))
+        #expect((respParts[1]["type"] as? String) == "input_image")
+        #expect((respParts[1]["image_url"] as? String) == downscaled)
+    }
+
+    @Test
+    func `Materialized tool bare data URL emits trimmed JSON and Image result caption`() throws {
+        let callID = "call_present_1"
+        let envelope = #"{"fileName":"photo.jpg","mediaID":"00000000-0000-0000-0000-000000000001","mimeType":"image/jpeg","sizeBytes":42}"#
+        let dataURL = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+        let messages = [
+            Message(role: .user, content: "Show me that photo"),
+            Message(role: .assistant, content: ToolInput.placeholderContent(for: [
+                ToolInput(toolName: "media.present_image", argumentsJSON: "{}", callID: callID)
+            ])),
+            Message(role: .tool, content: "\(envelope)\n\n\(dataURL)", toolCallID: callID)
+        ]
+
+        // Chat Completions wire
+        let chatData = try openAIChatRequestBody(model: "qwen-3.6", messages: messages, tools: [], stream: true)
+        let chatJSON = try #require(try JSONSerialization.jsonObject(with: chatData) as? [String: Any])
+        let chatMessages = try #require(chatJSON["messages"] as? [[String: Any]])
+        try #require(chatMessages.count == 4)
+        let chatToolContent = try #require(chatMessages[2]["content"] as? String)
+        #expect(chatToolContent == envelope)
+        #expect(!chatToolContent.contains("[image attached]"))
+        #expect(!chatToolContent.contains("data:image"))
+        let chatInjectedParts = try #require(chatMessages[3]["content"] as? [[String: Any]])
+        try #require(chatInjectedParts.count == 2)
+        #expect((chatInjectedParts[0]["text"] as? String) == "Image result from tool:")
+        let chatImg = try #require(chatInjectedParts[1]["image_url"] as? [String: Any])
+        #expect((chatImg["url"] as? String) == dataURL)
+
+        // Responses API wire
+        let respData = try openAIResponsesRequestBody(model: "gpt-4o", messages: messages, tools: [], stream: true)
+        let respJSON = try #require(try JSONSerialization.jsonObject(with: respData) as? [String: Any])
+        let respInput = try #require(respJSON["input"] as? [[String: Any]])
+        try #require(respInput.count == 4)
+        let respOutput = try #require(respInput[2]["output"] as? String)
+        #expect(respOutput == envelope)
+        #expect(!respOutput.contains("[image attached]"))
+        #expect(!respOutput.contains("data:image"))
+        let respInjectedParts = try #require(respInput[3]["content"] as? [[String: Any]])
+        try #require(respInjectedParts.count == 2)
+        #expect((respInjectedParts[0]["text"] as? String) == "Image result from tool:")
+        #expect((respInjectedParts[1]["type"] as? String) == "input_image")
+        #expect((respInjectedParts[1]["image_url"] as? String) == dataURL)
+    }
 }

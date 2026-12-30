@@ -71,8 +71,13 @@ public actor SemanticAnswerCache {
     /// Whether a turn is excluded from the cache entirely. Excluding them at the turn boundary is
     /// what makes "never store" imply "never hit": an excluded turn files nothing, so no later
     /// lookup can match its text.
-    public static func isExcludedTurn(source: String?, executedToolCalls: Int, isParked: Bool = false) -> Bool {
-        if isParked {
+    public static func isExcludedTurn(
+        source: String?,
+        executedToolCalls: Int,
+        isParked: Bool = false,
+        hasMedia: Bool = false
+    ) -> Bool {
+        if isParked || hasMedia {
             return true
         }
         if Orchestrator.isBackgroundSource(source) {
