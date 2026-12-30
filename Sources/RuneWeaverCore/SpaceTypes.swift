@@ -24,7 +24,8 @@ public enum SpaceBounds {
     public static let maxItemBodyChars = 4000
     public static let maxItemsPerSpace = 200
     public static let maxPromptBriefChars = 700
-    public static let maxPromptChecklistItems = 6
+    public static let maxPromptPinnedItems = 6
+    public static let maxPromptItemSnippetChars = 140
     public static let allowedColorTokens: Set<String> = ["purple", "teal", "sky", "amber", "green"]
     public static let defaultColorToken = "purple"
 

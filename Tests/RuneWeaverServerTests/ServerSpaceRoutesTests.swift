@@ -118,21 +118,21 @@ struct ServerSpaceRoutesTests {
             app,
             method: .POST,
             path: "/spaces/\(spaceID.uuidString)/items",
-            body: CreateSpaceItemRequest(kind: "checklist", title: "Book park tickets", body: nil, isDone: false)
+            body: CreateSpaceItemRequest(kind: "note", title: "Book park tickets", body: "Confirmation 123", isDone: false)
         )
         #expect(itemRes.status == .created)
         let item = try itemRes.content.decode(SpaceItemDTO.self)
         #expect(item.title == "Book park tickets")
 
-        let toggleRes = try await send(
+        let updateRes = try await send(
             app,
             method: .PATCH,
             path: "/spaces/\(spaceID.uuidString)/items/\(item.id.uuidString)",
-            body: UpdateSpaceItemRequest(title: nil, body: nil, isDone: true, sortOrder: nil)
+            body: UpdateSpaceItemRequest(title: nil, body: "Confirmation 456", isDone: nil, sortOrder: nil)
         )
-        #expect(toggleRes.status == .ok)
-        let toggledItem = try toggleRes.content.decode(SpaceItemDTO.self)
-        #expect(toggledItem.isDone == true)
+        #expect(updateRes.status == .ok)
+        let updatedItem = try updateRes.content.decode(SpaceItemDTO.self)
+        #expect(updatedItem.body == "Confirmation 456")
 
         let session = await app.runeWeaver.conversations.createSession()
         let linkRes = try await send(
@@ -153,7 +153,6 @@ struct ServerSpaceRoutesTests {
         #expect(listRes.status == .ok)
         let list = try listRes.content.decode(SpacesListResponse.self)
         #expect(list.count == 1)
-        #expect(list.spaces.first?.checklistDone == 1)
         #expect(list.spaces.first?.sessionCount == 1)
 
         let deleteRes = try await send(app, method: .DELETE, path: "/spaces/\(spaceID.uuidString)")

@@ -192,11 +192,11 @@ export default function GoalsCockpit({
             <div className="empty-goals-content">
               <h3 className="empty-goals-title">No Spaces Yet</h3>
               <p className="empty-goals-desc">
-                Group notes, checklists, linked chats, goals, and upcoming check-ins under one project workspace.
+                Group briefs, notes, links, chats, goals, and upcoming check-ins under one project workspace.
               </p>
               <button
                 type="button"
-                className="btn new-goal-btn"
+                className="primary new-goal-btn"
                 onClick={() => onOpenSpaces?.()}
               >
                 <PlusIcon size={14} />
@@ -208,10 +208,6 @@ export default function GoalsCockpit({
           <div className="goals-cockpit-list">
             {spaces.map((space) => {
               const color = normalizeSpaceColor(space.colorToken);
-              const pct =
-                space.checklistTotal > 0
-                  ? Math.round((space.checklistDone / space.checklistTotal) * 100)
-                  : 0;
               return (
                 <article key={space.id} className="space-cockpit-card">
                   <div className="space-cockpit-header">
@@ -224,18 +220,10 @@ export default function GoalsCockpit({
                       {space.name}
                     </h3>
                   </div>
-                  {space.checklistTotal > 0 ? (
-                    <div className="goal-progress-wrap">
-                      <div className="goal-progress-labels">
-                        <span className="step-counts-text">
-                          {space.checklistDone}/{space.checklistTotal} done
-                        </span>
-                        <span className="percent-text">{pct}%</span>
-                      </div>
-                      <div className="progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="progress-fill" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
+                  {space.summary ? (
+                    <p className="space-cockpit-summary" title={space.summary}>
+                      {space.summary}
+                    </p>
                   ) : null}
                   <div className="space-cockpit-footer">
                     <span>

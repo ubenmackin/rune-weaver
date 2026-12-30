@@ -240,16 +240,27 @@ public actor SpaceStore {
             let boundedBrief = MemoryEngine.truncateRecallBlock(briefTrimmed, maxChars: SpaceBounds.maxPromptBriefChars)
             lines.append("Space Brief:\n\(boundedBrief)")
         }
-        let openChecklist = items.filter { $0.kind == .checklist && !$0.isDone }
-        if !openChecklist.isEmpty {
-            let shown = openChecklist.prefix(SpaceBounds.maxPromptChecklistItems)
-            let bullets = shown.map { "- [ ] \(MemoryEngine.singleLineSquashed($0.title))" }
-            let extraCount = openChecklist.count - shown.count
-            var checklistBlock = "Open Space Checklist:\n" + bullets.joined(separator: "\n")
-            if extraCount > 0 {
-                checklistBlock += "\n- (+\(extraCount) more open item\(extraCount == 1 ? "" : "s"))"
+        let pinnedItems = items.filter { $0.kind == .note || $0.kind == .link }
+        if !pinnedItems.isEmpty {
+            let shown = pinnedItems.prefix(SpaceBounds.maxPromptPinnedItems)
+            let bullets = shown.map { item -> String in
+                let title = MemoryEngine.singleLineSquashed(item.title)
+                let bodyTrimmed = item.body.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !bodyTrimmed.isEmpty else {
+                    return "- [\(item.kind.rawValue)] \(title)"
+                }
+                let snippet = MemoryEngine.truncateRecallBlock(
+                    MemoryEngine.singleLineSquashed(bodyTrimmed),
+                    maxChars: SpaceBounds.maxPromptItemSnippetChars
+                )
+                return "- [\(item.kind.rawValue)] \(title): \(snippet)"
             }
-            lines.append(checklistBlock)
+            let extraCount = pinnedItems.count - shown.count
+            var pinnedBlock = "Pinned Space Notes & Links:\n" + bullets.joined(separator: "\n")
+            if extraCount > 0 {
+                pinnedBlock += "\n- (+\(extraCount) more pinned item\(extraCount == 1 ? "" : "s"))"
+            }
+            lines.append(pinnedBlock)
         }
         lines.append("Note: When calling scheduler.create or goal.create in this conversation, they automatically inherit this Space unless overridden.")
         return lines.joined(separator: "\n")

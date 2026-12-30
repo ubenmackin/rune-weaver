@@ -70,8 +70,17 @@
 }
 .spaces-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+.spaces-toolbar button,
+.space-card-footer button,
+.space-item-add-row button,
+.space-cockpit-footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .spaces-grid {
   display: grid;
@@ -188,6 +197,11 @@
   justify-content: space-between;
   gap: 8px;
 }
+.space-panel-caption {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
 .space-brief-textarea {
   width: 100%;
   min-height: 92px;
@@ -241,18 +255,24 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.space-item-add-row input,
-.space-item-add-row select {
+.space-item-add-row input {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: var(--bg-main);
   color: var(--text-main);
   padding: 6px 8px;
   font-size: 12px;
-}
-.space-item-add-row input {
   flex: 1;
   min-width: 150px;
+}
+.space-item-link-anchor {
+  font-size: 12px;
+  color: var(--accent-purple-light);
+  text-decoration: none;
+  word-break: break-all;
+}
+.space-item-link-anchor:hover {
+  text-decoration: underline;
 }
 .space-linked-row {
   display: flex;
@@ -305,6 +325,14 @@ button.space-linked-row:hover {
 }
 .space-cockpit-title:hover {
   color: var(--accent-purple-light);
+}
+.space-cockpit-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .space-cockpit-footer {
   display: flex;
@@ -525,10 +553,11 @@ button.space-linked-row:hover {
   cursor: pointer;
   padding: 3px;
   border-radius: var(--radius-sm);
-  opacity: 0;
+  opacity: 0.65;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: opacity 120ms ease;
 }
 .sidebar-space-row:hover .sidebar-space-add-btn,
 .sidebar-space-row:focus-within .sidebar-space-add-btn {
@@ -539,22 +568,6 @@ button.space-linked-row:hover {
   display: flex;
   flex-direction: column;
   gap: 1px;
-}
-.sidebar-space-child-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  color: var(--accent-purple-light);
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  text-align: left;
-}
-.sidebar-space-child-new:hover {
-  background: var(--bg-subtle);
 }
 .sidebar-recents-label {
   padding: 2px 8px 4px;

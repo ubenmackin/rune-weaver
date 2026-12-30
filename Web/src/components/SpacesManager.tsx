@@ -129,7 +129,7 @@ export default function SpacesManager({
         <div>
           <h1>Spaces</h1>
           <p className="spaces-header-subtitle">
-            Organize project briefs, checklists, linked chats, goals, and scheduled check-ins together.
+            Organize project briefs, pinned notes, links, linked chats, goals, and scheduled check-ins together.
           </p>
         </div>
         <div className="spaces-toolbar">
@@ -169,9 +169,9 @@ export default function SpacesManager({
           <div className="empty-goals-content">
             <h3 className="empty-goals-title">No Spaces Yet</h3>
             <p className="empty-goals-desc">
-              Create a Space for an ongoing project, trip, or topic so related chats, checklists, and check-ins stay in one place.
+              Create a Space for an ongoing project, trip, or topic so related chats, notes, links, and check-ins stay in one place.
             </p>
-            <button type="button" className="btn" onClick={() => setCreateOpen(true)}>
+            <button type="button" className="primary" onClick={() => setCreateOpen(true)}>
               <PlusIcon size={14} />
               <span>Create Space</span>
             </button>
@@ -181,10 +181,6 @@ export default function SpacesManager({
         <div className="spaces-grid">
           {spaces.map((space) => {
             const color = normalizeSpaceColor(space.colorToken);
-            const pct =
-              space.checklistTotal > 0
-                ? Math.round((space.checklistDone / space.checklistTotal) * 100)
-                : 0;
             return (
               <article key={space.id} className="space-card">
                 <div className="space-card-head">
@@ -195,19 +191,6 @@ export default function SpacesManager({
                   {space.status === "archived" ? <span className="space-badge">Archived</span> : null}
                 </div>
                 {space.summary ? <p className="space-card-summary">{space.summary}</p> : null}
-                {space.checklistTotal > 0 ? (
-                  <div className="goal-progress-wrap">
-                    <div className="goal-progress-labels">
-                      <span className="step-counts-text">
-                        {space.checklistDone}/{space.checklistTotal} checklist
-                      </span>
-                      <span className="percent-text">{pct}%</span>
-                    </div>
-                    <div className="progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                      <div className="progress-fill" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                ) : null}
                 <div className="space-card-meta">
                   <span>{space.sessionCount} chats</span>
                   <span>· {space.goalCount} goals</span>
@@ -218,7 +201,7 @@ export default function SpacesManager({
                     Open Space
                   </button>
                   {onStartChatInSpace ? (
-                    <button type="button" className="btn" onClick={() => onStartChatInSpace(space.id)}>
+                    <button type="button" className="ghost" onClick={() => onStartChatInSpace(space.id)}>
                       <ChatIcon size={13} />
                       <span>New Chat</span>
                     </button>

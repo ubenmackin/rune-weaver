@@ -153,7 +153,7 @@ export default function SidebarSpacesShelf({
               maxLength={120}
               aria-label="New Space name"
             />
-            <button type="submit" className="btn" disabled={busy || !newName.trim()}>
+            <button type="submit" className="primary" disabled={busy || !newName.trim()}>
               Add
             </button>
           </form>
@@ -221,16 +221,6 @@ export default function SidebarSpacesShelf({
                           );
                         })
                       )}
-                      {onNewSessionInSpace ? (
-                        <button
-                          type="button"
-                          className="sidebar-space-child-new"
-                          onClick={() => onNewSessionInSpace(space.id)}
-                        >
-                          <PlusIcon size={11} />
-                          <span>New chat in {space.name}</span>
-                        </button>
-                      ) : null}
                     </div>
                   ) : null}
                 </div>

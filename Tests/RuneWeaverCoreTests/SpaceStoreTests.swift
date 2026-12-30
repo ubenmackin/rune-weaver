@@ -31,24 +31,23 @@ struct SpaceStoreTests {
         let fetched = try await store.get(id: created.id)
         #expect(fetched?.name == "June Disney Trip")
 
-        let item1 = try await store.addItem(spaceID: created.id, kind: .checklist, title: "Book Lightning Lanes (June 9)")
-        let item2 = try await store.addItem(spaceID: created.id, kind: .checklist, title: "Book Parents LL (June 14)")
-        _ = try await store.addItem(spaceID: created.id, kind: .note, title: "Hotel confirmation", body: "ABC-123")
+        let note = try await store.addItem(spaceID: created.id, kind: .note, title: "Hotel confirmation", body: "ABC-123")
+        let link = try await store.addItem(spaceID: created.id, kind: .link, title: "Disney Dining", body: "https://disneyworld.disney.go.com")
+        _ = try await store.addItem(spaceID: created.id, kind: .checklist, title: "Legacy checklist item")
 
-        var counts = try await store.checklistCounts(spaceID: created.id)
+        let counts = try await store.checklistCounts(spaceID: created.id)
         #expect(counts.done == 0)
-        #expect(counts.total == 2)
+        #expect(counts.total == 1)
 
-        let toggled = try await store.updateItem(spaceID: created.id, itemID: item1.id, isDone: true)
-        #expect(toggled.isDone == true)
-        counts = try await store.checklistCounts(spaceID: created.id)
-        #expect(counts.done == 1)
-        #expect(counts.total == 2)
+        let updatedNote = try await store.updateItem(spaceID: created.id, itemID: note.id, body: "XYZ-789")
+        #expect(updatedNote.body == "XYZ-789")
 
         let footing = try await store.promptFooting(for: created.id)
         #expect(footing?.contains("June Disney Trip") == true)
-        #expect(footing?.contains("Book Parents LL (June 14)") == true)
-        #expect(footing?.contains("Book Lightning Lanes (June 9)") == false)
+        #expect(footing?.contains("Pinned Space Notes & Links:") == true)
+        #expect(footing?.contains("- [note] Hotel confirmation: XYZ-789") == true)
+        #expect(footing?.contains("- [link] Disney Dining: https://disneyworld.disney.go.com") == true)
+        #expect(footing?.contains("Legacy checklist item") == false)
 
         let archived = try await store.update(id: created.id, status: .archived)
         #expect(archived.status == .archived)
@@ -56,7 +55,7 @@ struct SpaceStoreTests {
         #expect(try await store.list(includeArchived: true).count == 1)
         #expect(try await store.promptFooting(for: created.id) == nil)
 
-        let deletedItem = try await store.deleteItem(spaceID: created.id, itemID: item2.id)
+        let deletedItem = try await store.deleteItem(spaceID: created.id, itemID: link.id)
         #expect(deletedItem == true)
     }
 
@@ -187,21 +186,21 @@ struct SpaceStoreTests {
             name: "Overflowing",
             brief: String(repeating: "brief ", count: 300)
         )
-        for index in 0 ..< SpaceBounds.maxPromptChecklistItems + 4 {
-            _ = try await store.addItem(spaceID: space.id, kind: .checklist, title: "Open task \(index)")
+        for index in 0 ..< SpaceBounds.maxPromptPinnedItems + 4 {
+            _ = try await store.addItem(spaceID: space.id, kind: .note, title: "Pinned note \(index)", body: "Detail \(index)")
         }
 
         let footing = try await store.promptFooting(for: space.id)
         let footingText = try #require(footing)
         // The stored brief is truncated into a bounded footing chunk, never injected whole.
         let briefStart = try #require(footingText.range(of: "Space Brief:\n"))
-        let briefEnd = try #require(footingText.range(of: "\nOpen Space Checklist:"))
+        let briefEnd = try #require(footingText.range(of: "\nPinned Space Notes & Links:"))
         let briefChunk = footingText.distance(from: briefStart.upperBound, to: briefEnd.lowerBound)
         #expect(briefChunk <= SpaceBounds.maxPromptBriefChars)
         #expect(briefChunk < space.brief.count)
-        // Open checklist lines are capped, with the remainder summarized rather than injected.
-        #expect(footingText.components(separatedBy: "- [ ]").count - 1 == SpaceBounds.maxPromptChecklistItems)
-        #expect(footingText.contains("more open item"))
+        // Pinned note/link lines are capped, with the remainder summarized rather than injected.
+        #expect(footingText.components(separatedBy: "- [note]").count - 1 == SpaceBounds.maxPromptPinnedItems)
+        #expect(footingText.contains("more pinned item"))
     }
 
     @Test
