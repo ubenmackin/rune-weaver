@@ -7,9 +7,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 4px;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 0;
   flex-shrink: 0;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);

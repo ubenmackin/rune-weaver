@@ -311,6 +311,8 @@ export default function SettingsManager({
             tamperedCount={tamperedCount}
             serverAllowedHostsCount={serverAllowedHostsCount}
             serverAllowedHostsError={serverAllowedHostsError}
+            pushSuccessToast={pushSuccessToast}
+            pushErrorToast={pushErrorToast}
           />
         </div>
       </div>

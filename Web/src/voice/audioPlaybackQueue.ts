@@ -11,10 +11,18 @@ interface PendingChunk {
   isFinal: boolean;
 }
 
-/** Decodes and plays streamed WAV chunks strictly in sequence with instant cancellation. */
+// Minimal valid 1-sample silent PCM16 WAV (22.05 kHz mono) used to prime Safari <audio> inside a user gesture.
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQIAAAAAAA==";
+
+/** Plays streamed or standalone WAV audio via reusable HTMLAudioElement (with AudioContext fallback). */
 export class AudioPlaybackQueue {
   private context: AudioContext | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
+  private sharedAudio: HTMLAudioElement | null = null;
+  private audioPrimed = false;
+  private activeAudioElement: HTMLAudioElement | null = null;
+  private activeObjectURL: string | null = null;
   private activeTurnID: string | null = null;
   private nextExpectedSequence = 0;
   private pending = new Map<number, PendingChunk>();
@@ -35,20 +43,35 @@ export class AudioPlaybackQueue {
     return this.playing;
   }
 
-  /** Synchronously creates/resumes AudioContext inside a user gesture handler (iOS Safari requirement). */
+  /** Synchronously primes reusable HTMLAudioElement and AudioContext inside a user gesture handler. */
   unlock(): void {
     if (typeof window === "undefined") return;
-    if (!this.context) {
-      const AudioCtx =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.context = new AudioCtx();
+    if (typeof Audio !== "undefined") {
+      if (!this.sharedAudio) {
+        this.sharedAudio = new Audio();
+        this.sharedAudio.preload = "auto";
+      }
+      if (!this.audioPrimed && !this.playing) {
+        this.audioPrimed = true;
+        const audio = this.sharedAudio;
+        audio.src = SILENT_WAV_DATA_URI;
+        try {
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.then === "function") {
+            void playPromise
+              .then(() => {
+                if (!this.playing && this.activeAudioElement !== audio) {
+                  audio.pause();
+                }
+              })
+              .catch(() => {});
+          }
+        } catch {
+          // Ignore priming failures in test or restricted contexts.
+        }
       }
     }
-    if (this.context && this.context.state === "suspended") {
-      void this.context.resume().catch(() => {});
-    }
+    this.ensureAudioContext(true);
   }
 
   /** Enqueues a single streamed chunk belonging to `turnID`. */
@@ -71,14 +94,190 @@ export class AudioPlaybackQueue {
     void this.pump();
   }
 
-  /** Plays a standalone audio Blob (for per-message replay or Voice Settings test). */
+  /** Plays a standalone audio Blob (preferring HTMLAudioElement for reliable macOS Safari output). */
   async playBlob(blob: Blob, id: string): Promise<void> {
-    this.unlock();
-    const arrayBuffer = await blob.arrayBuffer();
-    this.enqueueChunk(id, 0, arrayBuffer, true);
+    if (!blob || blob.size === 0) {
+      throw new Error("Synthesized audio was empty.");
+    }
+    this.stopInternal(false);
+    this.activeTurnID = id;
+    const myGen = this.generation;
+    let lastError: unknown = null;
+
+    if (this.canUseAudioElement()) {
+      try {
+        await this.playBlobWithAudioElement(blob, id, myGen, () => {
+          this.playing = false;
+          this.activeTurnID = null;
+          this.emit();
+        });
+        return;
+      } catch (err) {
+        if (myGen !== this.generation) return;
+        lastError = err;
+      }
+    }
+
+    try {
+      await this.playBlobWithAudioContext(blob, myGen);
+    } catch (err) {
+      if (myGen !== this.generation) return;
+      const cause = lastError ?? err;
+      throw cause instanceof Error
+        ? cause
+        : new Error("Audio playback was blocked by the browser.");
+    }
   }
 
-  /** Immediately halts active audio and drops queued chunks (used on barge-in and manual stop). */
+  private canUseAudioElement(): boolean {
+    return (
+      typeof Audio !== "undefined" &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function"
+    );
+  }
+
+  private ensureAudioContext(prime: boolean): AudioContext | null {
+    if (typeof window === "undefined") return null;
+    if (!this.context) {
+      const AudioCtx =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.context = new AudioCtx();
+      }
+    }
+    const ctx = this.context;
+    if (!ctx) return null;
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      void ctx.resume().catch(() => {});
+    }
+    if (
+      prime &&
+      typeof ctx.createBuffer === "function" &&
+      typeof ctx.createBufferSource === "function"
+    ) {
+      try {
+        const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // Ignore priming failures in test or restricted contexts.
+      }
+    }
+    return ctx;
+  }
+
+  private async playBlobWithAudioContext(blob: Blob, myGen: number): Promise<void> {
+    const ctx = this.ensureAudioContext(false);
+    if (!ctx) {
+      throw new Error("Browser audio playback is unavailable.");
+    }
+    const arrayBuffer = await blob.arrayBuffer();
+    if (myGen !== this.generation) return;
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      await ctx.resume();
+      if (myGen !== this.generation) return;
+    }
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    if (myGen !== this.generation) return;
+    if (!decoded || (typeof decoded.duration === "number" && decoded.duration <= 0)) {
+      throw new Error("Decoded audio buffer has zero duration.");
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = decoded;
+    source.connect(ctx.destination);
+    this.activeSource = source;
+    this.playing = true;
+    this.emit();
+    source.onended = () => {
+      if (myGen !== this.generation) return;
+      this.activeSource = null;
+      this.playing = false;
+      this.activeTurnID = null;
+      this.emit();
+    };
+    source.start(0);
+  }
+
+  private getOrCreateSharedAudio(): HTMLAudioElement {
+    if (!this.sharedAudio) {
+      this.sharedAudio = new Audio();
+      this.sharedAudio.preload = "auto";
+    }
+    return this.sharedAudio;
+  }
+
+  private async playBlobWithAudioElement(
+    blob: Blob,
+    id: string,
+    myGen: number,
+    onComplete: () => void,
+  ): Promise<void> {
+    const audio = this.getOrCreateSharedAudio();
+    const objectURL = URL.createObjectURL(blob);
+    this.revokeActiveObjectURL();
+    this.activeAudioElement = audio;
+    this.activeObjectURL = objectURL;
+    this.activeTurnID = id;
+    audio.src = objectURL;
+
+    const cleanup = () => {
+      if (this.activeAudioElement === audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        this.activeAudioElement = null;
+      }
+      if (this.activeObjectURL === objectURL) {
+        URL.revokeObjectURL(objectURL);
+        this.activeObjectURL = null;
+      }
+    };
+
+    audio.onended = () => {
+      if (myGen !== this.generation) return;
+      cleanup();
+      onComplete();
+    };
+    audio.onerror = () => {
+      if (myGen !== this.generation) return;
+      cleanup();
+      onComplete();
+    };
+
+    try {
+      await audio.play();
+      if (myGen !== this.generation) {
+        audio.pause();
+        cleanup();
+        return;
+      }
+      if (!this.playing) {
+        this.playing = true;
+        this.emit();
+      }
+    } catch (err) {
+      cleanup();
+      throw new Error(
+        err instanceof Error && err.message
+          ? `Audio playback failed: ${err.message}`
+          : "Audio playback was blocked by the browser."
+      );
+    }
+  }
+
+  private revokeActiveObjectURL(): void {
+    if (this.activeObjectURL) {
+      if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(this.activeObjectURL);
+      }
+      this.activeObjectURL = null;
+    }
+  }
+
+  /** Immediately halts active audio and drops queued chunks while keeping sharedAudio unlocked. */
   stop(): void {
     this.stopInternal(true);
   }
@@ -100,6 +299,17 @@ export class AudioPlaybackQueue {
       }
       this.activeSource = null;
     }
+    if (this.activeAudioElement) {
+      try {
+        this.activeAudioElement.onended = null;
+        this.activeAudioElement.onerror = null;
+        this.activeAudioElement.pause();
+      } catch {
+        // Ignore teardown errors.
+      }
+      this.activeAudioElement = null;
+    }
+    this.revokeActiveObjectURL();
     if (this.playing) {
       this.playing = false;
       if (notify) this.emit();
@@ -109,7 +319,7 @@ export class AudioPlaybackQueue {
   }
 
   private async pump(): Promise<void> {
-    if (this.decoding || this.activeSource) return;
+    if (this.decoding || this.activeSource || this.activeAudioElement) return;
     const next = this.pending.get(this.nextExpectedSequence);
     if (!next) {
       if (this.sawFinal && this.pending.size === 0 && this.playing) {
@@ -133,13 +343,39 @@ export class AudioPlaybackQueue {
       return;
     }
 
-    this.unlock();
-    const ctx = this.context;
+    const myGen = this.generation;
+    const turnID = this.activeTurnID ?? "stream";
+
+    const advanceAfterChunk = () => {
+      if (next.isFinal && this.pending.size === 0) {
+        this.playing = false;
+        this.activeTurnID = null;
+        this.emit();
+      } else {
+        void this.pump();
+      }
+    };
+
+    if (this.canUseAudioElement()) {
+      try {
+        const blob = new Blob([next.data], { type: "audio/wav" });
+        await this.playBlobWithAudioElement(blob, turnID, myGen, advanceAfterChunk);
+        return;
+      } catch {
+        if (myGen !== this.generation) return;
+        // Fall through to AudioContext fallback below.
+      }
+    }
+
+    const ctx = this.ensureAudioContext(false);
     if (!ctx) return;
 
-    const myGen = this.generation;
     this.decoding = true;
     try {
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        await ctx.resume();
+        if (myGen !== this.generation) return;
+      }
       const bufferCopy = next.data.slice(0);
       const decoded = await ctx.decodeAudioData(bufferCopy);
       if (myGen !== this.generation) return;
@@ -155,13 +391,7 @@ export class AudioPlaybackQueue {
       source.onended = () => {
         if (myGen !== this.generation) return;
         this.activeSource = null;
-        if (next.isFinal && this.pending.size === 0) {
-          this.playing = false;
-          this.activeTurnID = null;
-          this.emit();
-        } else {
-          void this.pump();
-        }
+        advanceAfterChunk();
       };
       source.start(0);
     } catch {

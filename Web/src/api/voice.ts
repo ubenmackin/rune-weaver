@@ -58,6 +58,7 @@ export interface VoiceSynthesizeRequest {
   voice?: string;
   speed?: number;
   sanitizeMarkdown?: boolean;
+  provider?: string;
 }
 
 export interface VoiceSynthesizeResult {

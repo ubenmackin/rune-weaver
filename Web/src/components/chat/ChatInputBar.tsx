@@ -161,12 +161,12 @@ export default function ChatInputBar({
           {attachmentError}
         </div>
       ) : null}
-      <div className="chat-input-row">
+      <div className="chat-composer">
         <textarea
           ref={textareaRef}
           id="chat-message-prompt"
           name="chat_message_prompt"
-          rows={3}
+          rows={2}
           aria-label="Chat input"
           placeholder={
             chatSettings.sendOnEnter
@@ -188,76 +188,82 @@ export default function ChatInputBar({
           data-1p-ignore="true"
           data-form-type="other"
         />
-        <label className="chat-attach-btn" title="Attach files">
-          <input
-            type="file"
-            className="chat-attach-input"
-            multiple
-            accept={ATTACHMENT_ACCEPT}
-            aria-label="Attach files"
-            disabled={pending}
-            onChange={handleAttachmentPick}
-          />
-          <span aria-hidden="true">+</span>
-        </label>
-        {voice ? (
-          <div className="voice-input-actions">
-            <button
-              type="button"
-              className={`voice-icon-btn${voice.isRecording ? " recording" : ""}`}
-              onClick={() =>
-                voice.isRecording
-                  ? void voice.stopRecordingAndSend()
-                  : void voice.startRecording()
-              }
-              disabled={voice.isTranscribing}
-              aria-label={voice.isRecording ? "Stop recording" : "Dictate message"}
-              title={voice.isRecording ? "Stop and transcribe" : "Push to talk / dictate"}
-            >
-              {voice.isRecording ? <StopSquareIcon size={14} /> : <MicIcon size={16} />}
-            </button>
-            <button
-              type="button"
-              className="voice-icon-btn voice-mode-btn"
-              onClick={() => void voice.openVoiceMode()}
-              aria-label="Start Voice Mode"
-              title="Start hands-free Voice Mode"
-            >
-              <WaveformIcon size={16} />
-            </button>
+        <div className="chat-composer-toolbar">
+          <div className="chat-composer-tools">
+            <label className="chat-attach-btn" title="Attach files">
+              <input
+                type="file"
+                className="chat-attach-input"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                aria-label="Attach files"
+                disabled={pending}
+                onChange={handleAttachmentPick}
+              />
+              <span aria-hidden="true">+</span>
+            </label>
+            {voice ? (
+              <div className="voice-input-actions">
+                <button
+                  type="button"
+                  className={`voice-icon-btn${voice.isRecording ? " recording" : ""}`}
+                  onClick={() =>
+                    voice.isRecording
+                      ? void voice.stopRecordingAndSend()
+                      : void voice.startRecording()
+                  }
+                  disabled={voice.isTranscribing}
+                  aria-label={voice.isRecording ? "Stop recording" : "Dictate message"}
+                  title={voice.isRecording ? "Stop and transcribe" : "Push to talk / dictate"}
+                >
+                  {voice.isRecording ? <StopSquareIcon size={14} /> : <MicIcon size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="voice-icon-btn voice-mode-btn"
+                  onClick={() => void voice.openVoiceMode()}
+                  aria-label="Start Voice Mode"
+                  title="Start hands-free Voice Mode"
+                >
+                  <WaveformIcon size={16} />
+                </button>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        {pending ? (
-          <>
-            <button
-              type="button"
-              className="chat-cancel-btn"
-              onClick={() => void onCancel()}
-              aria-label="Cancel turn"
-              title="Cancel the active turn (briefly paused right after steering so fresh guidance isn't dropped)"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="primary chat-send-btn"
-              onClick={onSteer}
-              aria-label="Steer turn"
-              disabled={input.trim().length === 0}
-            >
-              Steer
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="primary chat-send-btn"
-            onClick={() => void onSend()}
-            disabled={input.trim().length === 0 && attachments.length === 0}
-          >
-            Send
-          </button>
-        )}
+          <div className="chat-composer-submit">
+            {pending ? (
+              <>
+                <button
+                  type="button"
+                  className="chat-cancel-btn"
+                  onClick={() => void onCancel()}
+                  aria-label="Cancel turn"
+                  title="Cancel the active turn (briefly paused right after steering so fresh guidance isn't dropped)"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary chat-send-btn"
+                  onClick={onSteer}
+                  aria-label="Steer turn"
+                  disabled={input.trim().length === 0}
+                >
+                  Steer
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="primary chat-send-btn"
+                onClick={() => void onSend()}
+                disabled={input.trim().length === 0 && attachments.length === 0}
+              >
+                Send
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Ephemeral session trust sits directly below the input row */}

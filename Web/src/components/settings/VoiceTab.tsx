@@ -15,6 +15,11 @@ import {
   DEFAULT_VOICE_WHISPER_MODEL,
 } from "./settingsAdvancedCounts";
 import { SwitchControl } from "./SwitchControl";
+import {
+  buildLanguageOptions,
+  filterVoicesByProviderAndLanguage,
+  normalizeLocaleTag,
+} from "./voiceLanguageOptions";
 
 // Advanced Voice validation messages the disclosure can focus. Shared by the
 // panel prop and the shell error router so one message never prints twice.
@@ -58,6 +63,8 @@ export interface VoiceTabProps {
   voiceIdleUnloadSeconds: number | string;
   setVoiceIdleUnloadSeconds: (val: number | string) => void;
   validationError?: string | null;
+  pushSuccessToast?: (msg: string) => void;
+  pushErrorToast?: (msg: string) => void;
 }
 
 export function VoiceTab({
@@ -78,6 +85,8 @@ export function VoiceTab({
   voiceIdleUnloadSeconds,
   setVoiceIdleUnloadSeconds,
   validationError = null,
+  pushSuccessToast,
+  pushErrorToast,
 }: VoiceTabProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [status, setStatus] = useState<VoiceStatusResponse | null>(null);
@@ -85,19 +94,38 @@ export function VoiceTab({
   const [provisionBusy, setProvisionBusy] = useState(false);
   const [testingVoice, setTestingVoice] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testStatus, setTestStatus] = useState<string | null>(null);
   const playbackRef = useRef<AudioPlaybackQueue | null>(null);
+  const wasProvisioningRef = useRef(false);
+
+  const applyStatus = useCallback(
+    (next: VoiceStatusResponse) => {
+      const wasProvisioning = wasProvisioningRef.current;
+      const isProvisioning = Boolean(next.provisioning);
+      wasProvisioningRef.current = isProvisioning;
+      setStatus(next);
+      setStatusError(null);
+      if (wasProvisioning && !isProvisioning) {
+        if (next.lastError) {
+          pushErrorToast?.(next.lastError);
+        } else {
+          pushSuccessToast?.("Local voice runtime is ready.");
+        }
+      }
+    },
+    [pushErrorToast, pushSuccessToast]
+  );
 
   const loadStatus = useCallback(async () => {
     try {
       const next = await getVoiceStatus();
-      setStatus(next);
-      setStatusError(null);
+      applyStatus(next);
     } catch (err) {
       setStatusError(
         err instanceof Error ? err.message : "Could not load voice runtime status."
       );
     }
-  }, []);
+  }, [applyStatus]);
 
   useEffect(() => {
     void loadStatus();
@@ -106,12 +134,14 @@ export function VoiceTab({
     };
   }, [loadStatus]);
 
-  const handleWSFrame = useCallback((frame: { type: string; status?: unknown }) => {
-    if (frame.type === "voice_status_updated" && frame.status) {
-      setStatus(frame.status as VoiceStatusResponse);
-      setStatusError(null);
-    }
-  }, []);
+  const handleWSFrame = useCallback(
+    (frame: { type: string; status?: unknown }) => {
+      if (frame.type === "voice_status_updated" && frame.status) {
+        applyStatus(frame.status as VoiceStatusResponse);
+      }
+    },
+    [applyStatus]
+  );
 
   useSharedWebSocket(handleWSFrame);
 
@@ -129,11 +159,13 @@ export function VoiceTab({
     setStatusError(null);
     try {
       const next = await provisionVoice(target);
-      setStatus(next);
+      applyStatus(next);
+      pushSuccessToast?.("Preparing local voice runtime…");
     } catch (err) {
-      setStatusError(
-        err instanceof Error ? err.message : "Could not start voice provisioning."
-      );
+      const message =
+        err instanceof Error ? err.message : "Could not start voice provisioning.";
+      setStatusError(message);
+      pushErrorToast?.(message);
     } finally {
       setProvisionBusy(false);
     }
@@ -143,10 +175,11 @@ export function VoiceTab({
     if (!playbackRef.current) {
       playbackRef.current = new AudioPlaybackQueue();
     }
-    playbackRef.current.unlock();
     playbackRef.current.stop();
+    playbackRef.current.unlock();
     setTestingVoice(true);
     setTestError(null);
+    setTestStatus(null);
     try {
       const speedNum = Number(voiceTTSSpeed);
       const result = await synthesizeVoiceSpeech({
@@ -154,8 +187,11 @@ export function VoiceTab({
         voice: voiceTTSVoice.trim() || undefined,
         speed: Number.isFinite(speedNum) ? speedNum : 1.0,
         sanitizeMarkdown: false,
+        provider: voiceTTSProvider || undefined,
       });
       await playbackRef.current.playBlob(result.blob, `voice-test-${Date.now()}`);
+      const label = result.provider === "kokoro" ? "Kokoro" : result.provider === "system" ? "macOS system voice" : result.provider;
+      setTestStatus(`Preview played via ${label}${result.usedFallback ? " (fallback)" : ""}.`);
     } catch (err) {
       setTestError(err instanceof Error ? err.message : "Voice preview failed.");
     } finally {
@@ -163,16 +199,55 @@ export function VoiceTab({
     }
   };
 
-  const filteredVoices = useMemo(() => {
-    const all = status?.availableVoices ?? [];
-    if (voiceTTSProvider === "kokoro") {
-      return all.filter((v) => v.provider === "kokoro");
+  const languageOptions = useMemo(
+    () => buildLanguageOptions(status?.availableVoices ?? [], voiceLanguage),
+    [status?.availableVoices, voiceLanguage]
+  );
+
+  const selectedLanguageValue = useMemo(() => {
+    const trimmed = voiceLanguage.trim();
+    if (!trimmed || trimmed.toLowerCase() === "auto") return "auto";
+    const normalized = normalizeLocaleTag(trimmed);
+    const exact = languageOptions.find((opt) => opt.value === trimmed);
+    if (exact) return exact.value;
+    const matched = languageOptions.find(
+      (opt) => opt.value.toLowerCase() === normalized.toLowerCase()
+    );
+    return matched ? matched.value : trimmed;
+  }, [languageOptions, voiceLanguage]);
+
+  const voiceFilter = useMemo(
+    () =>
+      filterVoicesByProviderAndLanguage(
+        status?.availableVoices ?? [],
+        voiceTTSProvider,
+        voiceLanguage
+      ),
+    [status?.availableVoices, voiceTTSProvider, voiceLanguage]
+  );
+  const filteredVoices = voiceFilter.voices;
+
+  const resetVoiceIfIncompatible = (nextProvider: string, nextLanguage: string) => {
+    if (!status || !voiceTTSVoice.trim()) return;
+    const nextFiltered = filterVoicesByProviderAndLanguage(
+      status.availableVoices ?? [],
+      nextProvider,
+      nextLanguage
+    );
+    if (!nextFiltered.voices.some((v) => v.id === voiceTTSVoice)) {
+      setVoiceTTSVoice("");
     }
-    if (voiceTTSProvider === "system") {
-      return all.filter((v) => v.provider === "system");
-    }
-    return all;
-  }, [status?.availableVoices, voiceTTSProvider]);
+  };
+
+  const handleTTSProviderChange = (nextProvider: string) => {
+    setVoiceTTSProvider(nextProvider);
+    resetVoiceIfIncompatible(nextProvider, voiceLanguage);
+  };
+
+  const handleLanguageChange = (nextLanguage: string) => {
+    setVoiceLanguage(nextLanguage);
+    resetVoiceIfIncompatible(voiceTTSProvider, nextLanguage);
+  };
 
   const resetVoiceAdvanced = () => {
     setVoiceWhisperModel(DEFAULT_VOICE_WHISPER_MODEL);
@@ -216,7 +291,7 @@ export function VoiceTab({
             id="tts-provider"
             className="input-field"
             value={voiceTTSProvider}
-            onChange={(e) => setVoiceTTSProvider(e.target.value)}
+            onChange={(e) => handleTTSProviderChange(e.target.value)}
           >
             <option value="auto">Auto (Kokoro with macOS fallback)</option>
             <option value="kokoro">Kokoro Neural (Local)</option>
@@ -230,6 +305,25 @@ export function VoiceTab({
 
       <div className="form-row settings-stack-gap">
         <div className="form-group flex-1">
+          <label htmlFor="voice-language">Language</label>
+          <select
+            id="voice-language"
+            className="input-field"
+            value={selectedLanguageValue}
+            onChange={(e) => handleLanguageChange(e.target.value)}
+          >
+            {languageOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <span className="form-group-hint">
+            Used for speech recognition and filtering the Voice list.
+          </span>
+        </div>
+
+        <div className="form-group flex-1">
           <label htmlFor="tts-voice">Voice</label>
           <div className="voice-input-actions">
             <select
@@ -239,8 +333,8 @@ export function VoiceTab({
               onChange={(e) => setVoiceTTSVoice(e.target.value)}
             >
               <option value="">Provider default</option>
-              {filteredVoices.map((voice) => (
-                <option key={`${voice.provider}:${voice.id}`} value={voice.id}>
+              {filteredVoices.map((voice, index) => (
+                <option key={`${voice.provider}:${voice.language}:${voice.id}:${index}`} value={voice.id}>
                   {voice.name} ({voice.provider} · {voice.quality})
                 </option>
               ))}
@@ -256,37 +350,25 @@ export function VoiceTab({
           </div>
           {testError ? (
             <span className="form-group-hint">{testError}</span>
+          ) : testStatus ? (
+            <span className="form-group-hint" role="status">{testStatus}</span>
+          ) : voiceFilter.usedPrimaryFallback && voiceFilter.primaryLanguageCode ? (
+            <span className="form-group-hint">
+              No exact regional match for the selected provider; showing {voiceFilter.primaryLanguageCode} voices.
+            </span>
+          ) : selectedLanguageValue !== "auto" && filteredVoices.length === 0 ? (
+            <span className="form-group-hint">
+              No voices match this provider and language. Using Provider default.
+            </span>
+          ) : selectedLanguageValue === "auto" ? (
+            <span className="form-group-hint">
+              Showing all voices for the selected provider. Choose a language to narrow the list.
+            </span>
           ) : (
             <span className="form-group-hint">
               Leave as Provider default to use the active engine&apos;s recommended voice.
             </span>
           )}
-        </div>
-
-        <div className="form-group flex-1">
-          <label htmlFor="voice-language">Language</label>
-          <input
-            id="voice-language"
-            type="text"
-            className="input-field"
-            list="voice-language-presets"
-            value={voiceLanguage}
-            onChange={(e) => setVoiceLanguage(e.target.value)}
-            placeholder="auto"
-          />
-          <datalist id="voice-language-presets">
-            <option value="auto" />
-            <option value="en" />
-            <option value="en-US" />
-            <option value="en-GB" />
-            <option value="es" />
-            <option value="fr" />
-            <option value="de" />
-            <option value="ja" />
-          </datalist>
-          <span className="form-group-hint">
-            Use auto to detect language automatically, or a BCP-47 tag (e.g. en, en-US).
-          </span>
         </div>
       </div>
 
@@ -337,7 +419,9 @@ export function VoiceTab({
               Kokoro: {status?.ttsProvisioned ? "Installed" : "Not installed"}
             </span>
             {status?.speechRecognitionPermission ? (
-              <span className="badge badge-muted">
+              <span
+                className={`badge ${status.speechRecognitionPermission === "granted" ? "badge-green" : "badge-muted"}`}
+              >
                 Apple Speech: {status.speechRecognitionPermission}
               </span>
             ) : null}
@@ -359,10 +443,14 @@ export function VoiceTab({
           </div>
         ) : null}
         {status?.lastError ? (
-          <p className="form-group-hint">{status.lastError}</p>
+          <div className="error-banner" role="alert" data-testid="voice-runtime-error">
+            {status.lastError}
+          </div>
         ) : null}
         {statusError ? (
-          <p className="form-group-hint">{statusError}</p>
+          <div className="error-banner" role="alert" data-testid="voice-runtime-error">
+            {statusError}
+          </div>
         ) : null}
 
         <div className="voice-runtime-actions">

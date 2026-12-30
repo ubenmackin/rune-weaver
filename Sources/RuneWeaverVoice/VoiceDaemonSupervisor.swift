@@ -162,6 +162,7 @@ public actor VoiceDaemonSupervisor {
         guard fileManager.isExecutableFile(atPath: python.path), fileManager.fileExists(atPath: script.path) else {
             throw VoiceEngineError.sttUnavailable("Managed voice runtime is not yet provisioned.")
         }
+        try? await provisioner.refreshWorkerScript()
 
         let socketURL = resolvedSocketURL
         let runDir = socketURL.deletingLastPathComponent()

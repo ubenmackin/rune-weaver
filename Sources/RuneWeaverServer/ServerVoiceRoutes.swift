@@ -24,12 +24,20 @@ public struct VoiceSynthesizeRequest: Content, Equatable {
     public let voice: String?
     public let speed: Double?
     public let sanitizeMarkdown: Bool?
+    public let provider: String?
 
-    public init(text: String, voice: String? = nil, speed: Double? = nil, sanitizeMarkdown: Bool? = true) {
+    public init(
+        text: String,
+        voice: String? = nil,
+        speed: Double? = nil,
+        sanitizeMarkdown: Bool? = true,
+        provider: String? = nil
+    ) {
         self.text = text
         self.voice = voice
         self.speed = speed
         self.sanitizeMarkdown = sanitizeMarkdown
+        self.provider = provider
     }
 }
 
@@ -116,12 +124,14 @@ func registerVoiceRoutes(_ app: Application) {
         } else {
             voiceOverride = nil
         }
+        let providerOverride = try parseSynthesizeProviderOverride(body.provider)
         do {
             let audio = try await req.application.runeWeaver.voiceService.synthesize(
                 text: trimmed,
                 voiceOverride: voiceOverride,
                 speedOverride: body.speed,
-                sanitizeMarkdown: body.sanitizeMarkdown ?? true
+                sanitizeMarkdown: body.sanitizeMarkdown ?? true,
+                providerOverride: providerOverride
             )
             let headers = HTTPHeaders([
                 ("Content-Type", audio.mimeType),
@@ -150,6 +160,15 @@ private func mapVoiceError(_ error: VoiceEngineError) -> Abort {
     case .provisioningFailed:
         Abort(.internalServerError, reason: "Voice provisioning failed.")
     }
+}
+
+private func parseSynthesizeProviderOverride(_ raw: String?) throws -> String? {
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard let trimmed, !trimmed.isEmpty else { return nil }
+    guard VoiceConfig.allowedTTSProviders.contains(trimmed) else {
+        throw Abort(.badRequest, reason: "provider must be one of \(VoiceConfig.allowedTTSProviders.joined(separator: ", ")).")
+    }
+    return trimmed
 }
 
 /// Overrides reach child-process argv, so a leading dash would parse as an option.

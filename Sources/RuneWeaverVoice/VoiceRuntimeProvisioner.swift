@@ -1,5 +1,6 @@
 // Rune Weaver Voice — Single-flight on-demand provisioner for managed Whisper and Kokoro runtimes.
 
+import CryptoKit
 import Foundation
 import RuneWeaverCore
 
@@ -7,25 +8,33 @@ import RuneWeaverCore
 public actor VoiceRuntimeProvisioner {
     /// Default managed voice virtual environment path.
     public static let defaultVenvPath = "~/.runeweaver/venv/voice"
-    /// Pinned packages installed for local Whisper STT.
-    public static let sttRequirements = [
-        "mlx-whisper==0.4.2 --hash=sha256:19a343deaa85f461be4fdc9c14e6e8b61d65260374872e07f9f6101ad397a053"
-    ]
-    /// Pinned packages installed for local Kokoro neural TTS.
-    public static let ttsRequirements = [
-        "mlx-audio==0.4.4 --hash=sha256:39fe81b03e2b1354be70de82dc8bf01dd6e75efcb464150afef89f18f734d0d5 " +
-            "--hash=sha256:d751e5f477517e4e7f04de5567318e2fe91b4606af5d7e4b2973603c4777814a",
-        "soundfile==0.12.1 --hash=sha256:bceaab5c4febb11ea0554566784bcf4bc2e3977b53946dda2b12804b4fe524a8 " +
-            "--hash=sha256:d922be1563ce17a69582a352a86f28ed8c9f6a8bc951df63476ffc310c064bfa " +
-            "--hash=sha256:828a79c2e75abab5359f780c81dccd4953c45a2c4cd4f05ba3e233ddf984b882 " +
-            "--hash=sha256:e8e1017b2cf1dda767aef19d2fd9ee5ebe07e050d430f77a0a7c66ba08b8cdae",
-        "misaki[en]==0.9.4 --hash=sha256:90e2eeb169786c014c429e5058d2ea6bcd02d651f2a24450ba6c9ffc0f8da15a " +
-            "--hash=sha256:3960fa3e6de179a90ee8e628446a4a4f6b8c730b6e3410999cf396189f4d9c40",
-        "numpy==1.26.4 --hash=sha256:03a8c78d01d9781b28a6989f6fa1bb2c4f2d51201cf99d3dd875df6fbd96b23b " +
-            "--hash=sha256:b3ce300f3644fb06443ee2222c2201dd3a89ea6040541412b8fa189341847218"
-    ]
+    /// Pinned transitive requirements installed for local Whisper STT.
+    public static let sttRequirements: [String] = VoiceRequirementsSTT.entries
+    /// Pinned transitive requirements installed for local Kokoro neural TTS.
+    public static let ttsRequirements: [String] = VoiceRequirementsTTS.entries
     /// Client-facing provisioning failure copy; never carries child-process output.
     static let genericProvisioningFailure = "Voice runtime provisioning failed. Please try again."
+
+    /// Maps a provisioning stage to fixed client-safe failure copy without child-process output or paths.
+    public static func clientFacingFailure(for stage: VoiceProvisionStage) -> String {
+        switch stage {
+        case .resolvingPython:
+            "Preparing managed Python runtime failed. Check Rune Weaver logs for details."
+        case .creatingVenv:
+            "Creating local voice environment failed. Check Rune Weaver logs for details."
+        case .installingSTT:
+            "Installing Whisper STT packages failed. Check Rune Weaver logs for details."
+        case .installingTTS:
+            "Installing Kokoro TTS packages failed. Check Rune Weaver logs for details."
+        case .verifying:
+            "Verifying local voice runtime failed. Check Rune Weaver logs for details."
+        }
+    }
+
+    private struct StageFailure: Error {
+        let stage: VoiceProvisionStage
+        let underlying: Error
+    }
 
     /// Optional progress listener invoked on stage transitions.
     public typealias ProgressHandler = @Sendable (VoiceProvisionProgress?) async -> Void
@@ -105,7 +114,9 @@ public actor VoiceRuntimeProvisioner {
     /// Ensures the requested voice runtime is provisioned; coalesces concurrent callers into one flight.
     public func ensureProvisioned(target: VoiceProvisionTarget) async throws {
         let ready = await readiness()
-        if isSatisfied(target: target, ready: ready) {
+        let upToDate = probeHook != nil || isLockStampCurrent(for: target)
+        if isSatisfied(target: target, ready: ready), upToDate {
+            try? refreshWorkerScript()
             return
         }
         if let existing = inFlight {
@@ -129,19 +140,58 @@ public actor VoiceRuntimeProvisioner {
             await setProgress(nil)
         } catch {
             inFlight = nil
-            lastError = error is CancellationError ? nil : Self.genericProvisioningFailure
+            if error is CancellationError {
+                lastError = nil
+            } else {
+                let message = Self.clientFacingMessage(for: error)
+                lastError = message
+                RuneWeaverLog.voice.error("VoiceRuntimeProvisioner: provisioning target=\(target.rawValue) failed: \(Self.underlyingDescription(error))")
+            }
             await setProgress(nil)
             throw Self.clientFacingProvisioningError(error)
         }
     }
 
-    /// Maps any provisioning failure to generic client-facing copy so raw
+    /// Maps any provisioning failure to safe client-facing copy so raw
     /// child-process output and local paths never reach status or callers.
     private static func clientFacingProvisioningError(_ error: Error) -> Error {
         if error is CancellationError {
             return error
         }
-        return VoiceEngineError.provisioningFailed(genericProvisioningFailure)
+        return VoiceEngineError.provisioningFailed(clientFacingMessage(for: error))
+    }
+
+    private static func clientFacingMessage(for error: Error) -> String {
+        if let stageFailure = error as? StageFailure {
+            return clientFacingFailure(for: stageFailure.stage)
+        }
+        return genericProvisioningFailure
+    }
+
+    private static func underlyingDescription(_ error: Error) -> String {
+        if let stageFailure = error as? StageFailure {
+            return "stage=\(stageFailure.stage.rawValue) error=\(stageFailure.underlying.localizedDescription)"
+        }
+        return error.localizedDescription
+    }
+
+    private func runStage<T>(
+        _ stage: VoiceProvisionStage,
+        target: VoiceProvisionTarget,
+        startedAt: Date,
+        operation: () async throws -> T
+    ) async throws -> T {
+        await setProgress(VoiceProvisionProgress(target: target, stage: stage, startedAt: startedAt))
+        RuneWeaverLog.voice.info("VoiceRuntimeProvisioner: stage=\(stage.rawValue) target=\(target.rawValue) started")
+        do {
+            let value = try await operation()
+            RuneWeaverLog.voice.info("VoiceRuntimeProvisioner: stage=\(stage.rawValue) target=\(target.rawValue) completed")
+            return value
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            throw StageFailure(stage: stage, underlying: error)
+        }
     }
 
     private func runProvision(target: VoiceProvisionTarget, startedAt: Date) async throws {
@@ -153,26 +203,36 @@ public actor VoiceRuntimeProvisioner {
             return
         }
 
-        await setProgress(VoiceProvisionProgress(target: target, stage: .resolvingPython, startedAt: startedAt))
-        let basePython = try await pythonProvisioner.ensureProvisioned()
+        let basePython = try await runStage(.resolvingPython, target: target, startedAt: startedAt) {
+            try await pythonProvisioner.ensureProvisioned()
+        }
 
-        await setProgress(VoiceProvisionProgress(target: target, stage: .creatingVenv, startedAt: startedAt))
-        try await ensureVenvAndScript(basePython: basePython)
+        try await runStage(.creatingVenv, target: target, startedAt: startedAt) {
+            try await ensureVenvAndScript(basePython: basePython)
+        }
 
         let pipURL = venvURL.appendingPathComponent("bin/pip")
         if target == .stt || target == .all {
-            await setProgress(VoiceProvisionProgress(target: target, stage: .installingSTT, startedAt: startedAt))
-            try await installPackages(pipURL: pipURL, requirements: Self.sttRequirements, label: "Whisper STT")
+            try await runStage(.installingSTT, target: target, startedAt: startedAt) {
+                try await installPackages(pipURL: pipURL, requirements: Self.sttRequirements, label: "Whisper STT")
+                writeLockStamp(for: .stt)
+            }
         }
         if target == .tts || target == .all {
-            await setProgress(VoiceProvisionProgress(target: target, stage: .installingTTS, startedAt: startedAt))
-            try await installPackages(pipURL: pipURL, requirements: Self.ttsRequirements, label: "Kokoro TTS")
+            try await runStage(.installingTTS, target: target, startedAt: startedAt) {
+                try await installPackages(pipURL: pipURL, requirements: Self.ttsRequirements, label: "Kokoro TTS")
+                writeLockStamp(for: .tts)
+            }
         }
 
-        await setProgress(VoiceProvisionProgress(target: target, stage: .verifying, startedAt: startedAt))
-        let finalReady = await readiness()
-        guard isSatisfied(target: target, ready: finalReady) else {
-            throw VoiceEngineError.provisioningFailed("Voice runtime verification failed after installation.")
+        try await runStage(.verifying, target: target, startedAt: startedAt) {
+            let finalReady = await readiness()
+            guard isSatisfied(target: target, ready: finalReady) else {
+                RuneWeaverLog.voice.error(
+                    "VoiceRuntimeProvisioner: verification failed target=\(target.rawValue) stt=\(finalReady.stt) tts=\(finalReady.tts)"
+                )
+                throw VoiceEngineError.provisioningFailed("Voice runtime verification failed after installation.")
+            }
         }
     }
 
@@ -193,10 +253,21 @@ public actor VoiceRuntimeProvisioner {
                 maxErrorBytes: 16 * 1024
             )
             guard result.exitCode == 0 else {
+                let stderrTail = Self.tail(result.stderrString)
+                let stdoutTail = Self.tail(result.stdoutString)
+                RuneWeaverLog.voice.error(
+                    "VoiceRuntimeProvisioner: venv creation failed exit=\(result.exitCode) stderr=\(stderrTail) stdout=\(stdoutTail)"
+                )
                 throw VoiceEngineError.provisioningFailed("Could not create voice environment.")
             }
             try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
         }
+        try writeWorkerScript()
+    }
+
+    /// Refreshes the embedded `voice_worker.py` in an existing venv so daemon starts always run current code.
+    public func refreshWorkerScript() throws {
+        guard FileManager.default.fileExists(atPath: venvURL.path) else { return }
         try writeWorkerScript()
     }
 
@@ -206,6 +277,43 @@ public actor VoiceRuntimeProvisioner {
         let data = Data(VoiceWorkerScript.source.utf8)
         try data.write(to: scriptURL, options: .atomic)
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: scriptURL.path)
+    }
+
+    private func lockStampURL(for component: String) -> URL {
+        venvURL.appendingPathComponent(".\(component)-lock-sha")
+    }
+
+    private static func lockHash(_ requirements: [String]) -> String {
+        let digest = SHA256.hash(data: Data(requirements.joined(separator: "\n").utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func writeLockStamp(for target: VoiceProvisionTarget) {
+        switch target {
+        case .stt:
+            try? Self.lockHash(Self.sttRequirements)
+                .write(to: lockStampURL(for: "stt"), atomically: true, encoding: .utf8)
+        case .tts:
+            try? Self.lockHash(Self.ttsRequirements)
+                .write(to: lockStampURL(for: "tts"), atomically: true, encoding: .utf8)
+        case .all:
+            writeLockStamp(for: .stt)
+            writeLockStamp(for: .tts)
+        }
+    }
+
+    private func isLockStampCurrent(for target: VoiceProvisionTarget) -> Bool {
+        func matches(_ component: String, _ requirements: [String]) -> Bool {
+            guard let raw = try? String(contentsOf: lockStampURL(for: component), encoding: .utf8) else {
+                return false
+            }
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines) == Self.lockHash(requirements)
+        }
+        switch target {
+        case .stt: return matches("stt", Self.sttRequirements)
+        case .tts: return matches("tts", Self.ttsRequirements)
+        case .all: return matches("stt", Self.sttRequirements) && matches("tts", Self.ttsRequirements)
+        }
     }
 
     private func installPackages(pipURL: URL, requirements: [String], label: String) async throws {
@@ -235,8 +343,20 @@ public actor VoiceRuntimeProvisioner {
             maxErrorBytes: 32 * 1024
         )
         guard result.exitCode == 0 else {
+            let stderrTail = Self.tail(result.stderrString)
+            let stdoutTail = Self.tail(result.stdoutString)
+            RuneWeaverLog.voice.error(
+                "VoiceRuntimeProvisioner: pip install failed label=\(label) exit=\(result.exitCode) stderr=\(stderrTail) stdout=\(stdoutTail)"
+            )
             throw VoiceEngineError.provisioningFailed("Failed installing \(label).")
         }
+    }
+
+    private static func tail(_ text: String, maxCharacters: Int = 2000) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "<empty>" }
+        guard trimmed.count > maxCharacters else { return trimmed }
+        return String(trimmed.suffix(maxCharacters))
     }
 
     private func probePythonImport(python: URL, module: String) async -> Bool {
