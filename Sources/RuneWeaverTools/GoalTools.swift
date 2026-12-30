@@ -13,14 +13,23 @@ public struct GoalCreateArgs: Sendable, Equatable, Decodable {
     public let statement: String
     /// Cadence hint in minutes; nil keeps the configured default.
     public let stepIntervalMinutes: Int?
+    /// Optional Space UUID to associate with the goal.
+    public let spaceId: String?
     /// Event wake-ups to arm alongside the goal; nil arms none.
     public let triggers: [GoalTriggerArgs]?
 
     /// Creates create args.
-    public init(title: String, statement: String, stepIntervalMinutes: Int? = nil, triggers: [GoalTriggerArgs]? = nil) {
+    public init(
+        title: String,
+        statement: String,
+        stepIntervalMinutes: Int? = nil,
+        spaceId: String? = nil,
+        triggers: [GoalTriggerArgs]? = nil
+    ) {
         self.title = title
         self.statement = statement
         self.stepIntervalMinutes = stepIntervalMinutes
+        self.spaceId = spaceId
         self.triggers = triggers
     }
 
@@ -30,6 +39,7 @@ public struct GoalCreateArgs: Sendable, Equatable, Decodable {
         case stepIntervalMinutes
         case stepIntervalSnake = "step_interval_minutes"
         case cadence
+        case spaceId
         case triggers
     }
 
@@ -49,6 +59,7 @@ public struct GoalCreateArgs: Sendable, Equatable, Decodable {
         } else {
             stepIntervalMinutes = nil
         }
+        spaceId = try container.decodeIfPresent(String.self, forKey: .spaceId)
         triggers = try container.decodeIfPresent([GoalTriggerArgs].self, forKey: .triggers)
     }
 
@@ -560,6 +571,7 @@ public struct GoalCreateTool: Tool, Sendable {
             + #""statement":{"type":"string","description":"Fuller intent shown to the owner and model"},"#
             + #""stepIntervalMinutes":{"type":"integer","#
             + #""description":"Cadence hint in minutes between advancements (default daily, 5-20160)","minimum":5,"maximum":20160},"#
+            + #""spaceId":{"type":"string","description":"Optional Space UUID (auto-inherits current chat's Space when omitted)"},"#
             + #""triggers":{"type":"array","description":"Optional event wake-ups that pull the goal forward when a matching event arrives","#
             + #""maxItems":32,"items":{"type":"object","properties":{"#
             + #""eventKind":{"type":"string","description":"Event kind to watch, for example step_done, completed, needs_input, tool, or episode"},"#
@@ -620,6 +632,16 @@ public struct GoalCreateTool: Tool, Sendable {
             return .success("Dry run: would create goal '\(args.trimmedTitle)'\(suffix).", callID: input.callID)
         }
         do {
+            // Inherit the session's Space when omitted so goals started inside a Space stay grouped.
+            let resolvedSpaceID: UUID?
+            if let rawSpace = args.spaceId?.trimmingCharacters(in: .whitespacesAndNewlines), !rawSpace.isEmpty {
+                guard let parsed = UUID(uuidString: rawSpace) else {
+                    return .failure("Invalid goal.create arguments: 'spaceId' must be a valid UUID.", callID: input.callID)
+                }
+                resolvedSpaceID = parsed
+            } else {
+                resolvedSpaceID = await conversations?.session(id: context.conversationID)?.spaceID
+            }
             // The creation placeholder plans in the background inside the engine, so the
             // tool returns the snapshot immediately while decomposition lands shortly after;
             // status reads observe the plan without the tool paying the planning timeout.
@@ -628,6 +650,7 @@ public struct GoalCreateTool: Tool, Sendable {
                 statement: args.trimmedStatement,
                 cadence: cadence,
                 originSessionID: context.conversationID,
+                spaceID: resolvedSpaceID,
                 triggers: drafts
             )
             // Link the creating chat so the dashboard chip resolves from the session alone.

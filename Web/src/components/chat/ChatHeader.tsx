@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { goalStatusTone, type Goal } from "../../api";
 import { SettingsIcon, TargetIcon } from "../icons";
+import ChatSpaceChip, { type ChatSpaceControl } from "./ChatSpaceChip";
 import type { ChatVoiceController } from "./useChatVoice";
 import { VolumeIcon, VolumeOffIcon } from "./voiceIcons";
 
@@ -19,6 +20,7 @@ interface ChatHeaderProps {
   onOpenSettings: () => void;
   onNewSession: () => void;
   voice?: ChatVoiceController;
+  spaceControl?: ChatSpaceControl;
 }
 
 export default function ChatHeader({
@@ -34,6 +36,7 @@ export default function ChatHeader({
   onOpenSettings,
   onNewSession,
   voice,
+  spaceControl,
 }: ChatHeaderProps) {
   return (
     <div className="chat-panel-header">
@@ -66,6 +69,7 @@ export default function ChatHeader({
         <span className="session-id-tag font-mono" title={sessionID}>
           {sessionID.slice(0, 8)}
         </span>
+        {spaceControl ? <ChatSpaceChip control={spaceControl} /> : null}
         {/* Goal chip: compact pursuit pill shown only for a session the
             engine linked to a goal. Clicking opens the drawer; the chip
             stays mounted while the drawer is open so Escape can return

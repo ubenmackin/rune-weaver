@@ -335,7 +335,7 @@ func schedulerRunTitle(for job: SchedulerJob, at startTime: Date) -> String {
 func makeSchedulerRunSession(job: SchedulerJob, startTime: Date, conversations: ConversationManager) async -> UUID {
     let sessionID = UUID()
     let runTitle = schedulerRunTitle(for: job, at: startTime)
-    await conversations.ensureSession(id: sessionID, title: runTitle, source: "scheduler", overwrite: true)
+    await conversations.ensureSession(id: sessionID, title: runTitle, source: "scheduler", overwrite: true, spaceID: job.spaceID)
     return sessionID
 }
 

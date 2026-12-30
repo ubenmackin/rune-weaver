@@ -26,6 +26,7 @@ export interface Goal {
   stepIntervalMinutes: number;
   nextDueAt: string | number | null;
   originSessionId: string | null;
+  spaceId?: string | null;
   createdAt: string | number;
   updatedAt: string | number;
   isPlanning?: boolean;
@@ -77,6 +78,7 @@ export interface GoalCreateInput {
   title: string;
   statement: string;
   stepIntervalMinutes?: number;
+  spaceId?: string | null;
 }
 
 // Edit request for `PATCH /goals/:id`. Every field is optional so one call can rename, restate,
@@ -86,6 +88,8 @@ export interface GoalPatchInput {
   title?: string;
   statement?: string;
   stepIntervalMinutes?: number;
+  spaceId?: string | null;
+  clearSpace?: boolean;
 }
 
 // Manual step move for `PATCH /goals/:id/steps/:stepId`. Status is required

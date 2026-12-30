@@ -78,6 +78,8 @@ public struct Goal: Sendable, Codable, Equatable, Identifiable {
     public var nextDueAt: Date?
     /// Session that originated the goal, when known.
     public let originSessionID: UUID?
+    /// Linked project Space identifier, when this goal belongs to a Space.
+    public var spaceID: UUID?
     /// When the goal was first persisted.
     public let createdAt: Date
     /// When the goal row last changed.
@@ -92,6 +94,7 @@ public struct Goal: Sendable, Codable, Equatable, Identifiable {
         stepIntervalMinutes: Int,
         nextDueAt: Date? = nil,
         originSessionID: UUID? = nil,
+        spaceID: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -102,6 +105,7 @@ public struct Goal: Sendable, Codable, Equatable, Identifiable {
         self.stepIntervalMinutes = stepIntervalMinutes
         self.nextDueAt = nextDueAt
         self.originSessionID = originSessionID
+        self.spaceID = spaceID
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

@@ -673,6 +673,26 @@ public actor SchedulerStore {
         return removed
     }
 
+    /// Clears `spaceID` on every job pointing to a deleted Space and persists updates.
+    public func unlinkSpace(_ spaceID: UUID) async {
+        let now = Date()
+        var affected: [SchedulerJob] = []
+        for (id, var job) in jobs where job.spaceID == spaceID {
+            job.spaceID = nil
+            job.updatedAt = now
+            jobs[id] = job
+            affected.append(job)
+        }
+        guard !affected.isEmpty, let dbPath else { return }
+        #if canImport(SQLite3)
+            for job in affected {
+                await SQLiteSerialIO.runUncancellable {
+                    SQLiteSchedulerJobStore.write(job: job, dbPath: dbPath)
+                }
+            }
+        #endif
+    }
+
     /// Removes every job.
     public func clear() async {
         jobs.removeAll()

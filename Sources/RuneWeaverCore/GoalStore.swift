@@ -74,12 +74,18 @@ public protocol GoalStoring: Sendable {
     func fireMatchingTriggers(events: [GoalObservedEvent], now: Date) async throws -> [GoalTriggerFire]
     /// Reads goal audit events created after `since`, newest first, bounded by `limit`.
     func observedEvents(since: Date, limit: Int?) async throws -> [GoalObservedEvent]
+    /// Links or detaches a goal from a project Space.
+    func setSpace(goalID: UUID, spaceID: UUID?) async throws
+    /// Clears `space_id` on all goals pointing to a deleted Space.
+    func unlinkSpace(_ spaceID: UUID) async throws
 }
 
 /// Convenience overloads so callers can omit the bound without a protocol-level
 /// default argument. The full two-parameter form stays the single requirement
 /// so unbounded reads still spell `nil` explicitly and ride the same SQL path.
 extension GoalStoring {
+    public func setSpace(goalID _: UUID, spaceID _: UUID?) async throws {}
+    public func unlinkSpace(_: UUID) async throws {}
     /// Lists goals filtered by state with no row bound.
     public func list(status: GoalStatus?) async throws -> [Goal] {
         try await list(status: status, limit: nil)
@@ -250,6 +256,22 @@ public actor GoalStore: GoalStoring {
         }
     }
 
+    /// Links or detaches a goal from a project Space.
+    public func setSpace(goalID: UUID, spaceID: UUID?) async throws {
+        let dbPath = self.dbPath
+        try await SQLiteSerialIO.run {
+            try SQLiteGoalStore.setSpace(goalID: goalID, spaceID: spaceID, dbPath: dbPath)
+        }
+    }
+
+    /// Clears `space_id` on all goals pointing to a deleted Space.
+    public func unlinkSpace(_ spaceID: UUID) async throws {
+        let dbPath = self.dbPath
+        try await SQLiteSerialIO.run {
+            try SQLiteGoalStore.unlinkSpace(spaceID, dbPath: dbPath)
+        }
+    }
+
     /// Reads a goal's steps ordered by ordinal.
     public func steps(goalID: UUID) async throws -> [GoalStep] {
         let dbPath = self.dbPath
@@ -368,6 +390,7 @@ public actor GoalStore: GoalStoring {
                     step_interval_minutes INTEGER NOT NULL,
                     next_due_at REAL,
                     origin_session_id TEXT,
+                    space_id TEXT,
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL
                 );
@@ -405,7 +428,24 @@ public actor GoalStore: GoalStoring {
                 """,
                 failure: GoalStoreError.persistenceFailed
             )
+            try migrateSpaceColumnIfNeeded(handle: handle)
             return handle
+        }
+
+        /// Adds `space_id` to `goals` databases predating project Spaces.
+        private static func migrateSpaceColumnIfNeeded(handle: OpaquePointer?) throws {
+            var names: Set<String> = []
+            var statement: OpaquePointer?
+            if sqlite3_prepare_v2(handle, "PRAGMA table_info(goals);", -1, &statement, nil) == SQLITE_OK {
+                defer { sqlite3_finalize(statement) }
+                while sqlite3_step(statement) == SQLITE_ROW {
+                    if let name = columnText(statement, index: 1) {
+                        names.insert(name.lowercased())
+                    }
+                }
+            }
+            guard !names.contains("space_id") else { return }
+            try exec(handle: handle, sql: "ALTER TABLE goals ADD COLUMN space_id TEXT;")
         }
 
         /// Executes a multi-statement SQL string.
@@ -443,6 +483,7 @@ public actor GoalStore: GoalStoring {
             }
             let createdAt = Date(timeIntervalSince1970: sqlite3_column_double(statement, 7))
             let updatedAt = Date(timeIntervalSince1970: sqlite3_column_double(statement, 8))
+            let spaceID = columnText(statement, index: 9).flatMap { UUID(uuidString: $0) }
             return Goal(
                 id: id,
                 title: title,
@@ -451,6 +492,7 @@ public actor GoalStore: GoalStoring {
                 stepIntervalMinutes: interval,
                 nextDueAt: nextDueAt,
                 originSessionID: originSessionID,
+                spaceID: spaceID,
                 createdAt: createdAt,
                 updatedAt: updatedAt
             )
@@ -458,11 +500,11 @@ public actor GoalStore: GoalStoring {
 
         /// Inserts or replaces one goal row.
         static func insertGoal(_ goal: Goal, handle: OpaquePointer?) throws {
-            let sql = "INSERT INTO goals(id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at) "
-                + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            let sql = "INSERT INTO goals(id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, "
+                + "created_at, updated_at, space_id) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 + "ON CONFLICT(id) DO UPDATE SET title=excluded.title, statement=excluded.statement, status=excluded.status, "
                 + "step_interval_minutes=excluded.step_interval_minutes, next_due_at=excluded.next_due_at, "
-                + "origin_session_id=excluded.origin_session_id, updated_at=excluded.updated_at;"
+                + "origin_session_id=excluded.origin_session_id, updated_at=excluded.updated_at, space_id=excluded.space_id;"
             var statement: OpaquePointer?
             guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
                 throw GoalStoreError.persistenceFailed("Could not prepare goal upsert")
@@ -481,6 +523,7 @@ public actor GoalStore: GoalStoring {
             bindText(statement, index: 7, value: goal.originSessionID?.uuidString)
             sqlite3_bind_double(statement, 8, goal.createdAt.timeIntervalSince1970)
             sqlite3_bind_double(statement, 9, goal.updatedAt.timeIntervalSince1970)
+            bindText(statement, index: 10, value: goal.spaceID?.uuidString)
             guard sqlite3_step(statement) == SQLITE_DONE else {
                 throw GoalStoreError.persistenceFailed("Could not write goal \(goal.id)")
             }
@@ -541,7 +584,7 @@ public actor GoalStore: GoalStoring {
             let handle = try open(dbPath: dbPath)
             defer { sqlite3_close(handle) }
             var statement: OpaquePointer?
-            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at "
+            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at, space_id "
                 + "FROM goals WHERE id = ?;"
             guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
                 throw GoalStoreError.persistenceFailed("Could not prepare goal read")
@@ -562,7 +605,7 @@ public actor GoalStore: GoalStoring {
             guard FileManager.default.fileExists(atPath: expanded) else { return [] }
             let handle = try open(dbPath: dbPath)
             defer { sqlite3_close(handle) }
-            let base = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at FROM goals"
+            let base = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at, space_id FROM goals"
             let filtered = status != nil ? base + " WHERE status = ?" : base
             let ordered = filtered + " ORDER BY created_at ASC, rowid ASC"
             let sql = limit != nil ? ordered + " LIMIT ?;" : ordered + ";"
@@ -599,7 +642,7 @@ public actor GoalStore: GoalStoring {
             let handle = try open(dbPath: dbPath)
             defer { sqlite3_close(handle) }
             var statement: OpaquePointer?
-            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at "
+            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at, space_id "
                 + "FROM goals WHERE status = ? AND next_due_at IS NOT NULL AND next_due_at <= ? "
                 + "ORDER BY next_due_at ASC, created_at ASC, rowid ASC;"
             guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -725,7 +768,7 @@ public actor GoalStore: GoalStoring {
                 throw GoalStoreError.notFound("No goal \(goalID)")
             }
             var readStatement: OpaquePointer?
-            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at "
+            let sql = "SELECT id, title, statement, status, step_interval_minutes, next_due_at, origin_session_id, created_at, updated_at, space_id "
                 + "FROM goals WHERE id = ?;"
             guard sqlite3_prepare_v2(handle, sql, -1, &readStatement, nil) == SQLITE_OK else {
                 throw GoalStoreError.persistenceFailed("Could not prepare edited goal read")
@@ -736,6 +779,48 @@ public actor GoalStore: GoalStoring {
                 throw GoalStoreError.notFound("No goal \(goalID)")
             }
             return updated
+        }
+
+        /// Links or detaches a goal from a project Space.
+        static func setSpace(goalID: UUID, spaceID: UUID?, dbPath: String) throws {
+            let expanded = (dbPath as NSString).expandingTildeInPath
+            guard FileManager.default.fileExists(atPath: expanded) else {
+                throw GoalStoreError.notFound("No goal \(goalID)")
+            }
+            let handle = try open(dbPath: dbPath)
+            defer { sqlite3_close(handle) }
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, "UPDATE goals SET space_id = ?, updated_at = ? WHERE id = ?;", -1, &stmt, nil) == SQLITE_OK else {
+                throw GoalStoreError.persistenceFailed("Could not prepare goal space update")
+            }
+            defer { sqlite3_finalize(stmt) }
+            bindText(stmt, index: 1, value: spaceID?.uuidString)
+            sqlite3_bind_double(stmt, 2, Date().timeIntervalSince1970)
+            bindText(stmt, index: 3, value: goalID.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw GoalStoreError.persistenceFailed("Could not update space for goal \(goalID)")
+            }
+            guard sqlite3_changes(handle) > 0 else {
+                throw GoalStoreError.notFound("No goal \(goalID)")
+            }
+        }
+
+        /// Clears `space_id` on every goal pointing to a deleted Space.
+        static func unlinkSpace(_ spaceID: UUID, dbPath: String) throws {
+            let expanded = (dbPath as NSString).expandingTildeInPath
+            guard FileManager.default.fileExists(atPath: expanded) else { return }
+            let handle = try open(dbPath: dbPath)
+            defer { sqlite3_close(handle) }
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, "UPDATE goals SET space_id = NULL, updated_at = ? WHERE space_id = ?;", -1, &stmt, nil) == SQLITE_OK else {
+                throw GoalStoreError.persistenceFailed("Could not prepare goal space unlink")
+            }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_double(stmt, 1, Date().timeIntervalSince1970)
+            bindText(stmt, index: 2, value: spaceID.uuidString)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw GoalStoreError.persistenceFailed("Could not unlink space \(spaceID) from goals")
+            }
         }
 
         /// Counts goals currently in the active or unplanned state.

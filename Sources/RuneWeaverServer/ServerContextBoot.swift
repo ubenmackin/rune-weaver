@@ -13,6 +13,7 @@ extension ServerContext {
         let durable: DurableServerStores
         let bus: ToolBus
         let goalStore: GoalStore
+        let spaceStore: SpaceStore
         let goalEngine: GoalEngine
         let ideasStore: IdeasStore
         let ideasEngine: IdeasEngine?
@@ -71,6 +72,7 @@ extension ServerContext {
         let notifier: any SchedulerNotifier?
         let indexCoordinator: IndexCoordinator?
         let goalStore: GoalStore
+        let spaceStore: SpaceStore
         let goalEngine: GoalEngine
         /// Proactive suggestion engine, or nil when `[ideas]` is disabled.
         let ideasEngine: IdeasEngine?
@@ -111,6 +113,7 @@ extension ServerContext {
         let bus = ToolBus(permissionGate: permissionGate)
         let resolvedGoalDBPath = config.episodesDBPath ?? MemoryConfig.defaultEpisodesDBPath
         let goalStore = GoalStore(dbPath: resolvedGoalDBPath)
+        let spaceStore = SpaceStore(dbPath: goalStore.dbPath)
         // Ideas share the goals database and the serving provider; the engine
         // stays nil while `[ideas]` is disabled so a stock install never spends
         // a background review call.
@@ -144,6 +147,7 @@ extension ServerContext {
             durable: durable,
             bus: bus,
             goalStore: goalStore,
+            spaceStore: spaceStore,
             goalEngine: goalEngine,
             ideasStore: ideasStore,
             ideasEngine: ideasEngine,
@@ -181,6 +185,12 @@ extension ServerContext {
         let scheduledSendBooking: any ScheduledSendBooking?
         /// Seam letting `scheduler.*` tools manage jobs and one-off check-ins.
         let schedulerManager: any SchedulerJobManaging?
+        /// Resolves the active session's Space for auto-inheritance on `scheduler.create`.
+        let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
+        /// Durable project Space store backing `space.*` tools.
+        let spaceStore: SpaceStore
+        /// Cache invalidation and live broadcast callback fired on Space tool mutations.
+        let spaceMutatedNotifier: (@Sendable () async -> Void)?
         /// The one policy store for this process, shared by the supervisor
         /// built for `api.request` and the settings policy routes.
         let policyStore: PolicyStore
@@ -219,6 +229,9 @@ extension ServerContext {
             goalUpdatedNotifier: args.goalUpdatedNotifier,
             scheduledSendBooking: args.scheduledSendBooking,
             schedulerManager: args.schedulerManager,
+            sessionSpaceResolver: args.sessionSpaceResolver,
+            spaceStore: args.spaceStore,
+            spaceMutatedNotifier: args.spaceMutatedNotifier,
             stagedFilesStore: args.stagedFiles,
             supersededReviewNotifier: args.supersededReviewNotifier,
             fanOutEngine: args.fanOutEngine,
@@ -242,6 +255,7 @@ extension ServerContext {
         args: RuntimeEngineArgs
     ) -> RuntimeEngines {
         let steeringQueue = SteeringQueue()
+        let spaceContextBridge = SpaceContextBridge(spaces: args.spaceStore, conversations: args.conversations)
         let orchestrator = Orchestrator(
             conversations: args.conversations,
             toolBus: args.bus,
@@ -257,7 +271,8 @@ extension ServerContext {
             permissionGate: args.permissionGate,
             recallBudgets: args.recallBudgets,
             persona: args.persona,
-            mediaStore: args.mediaStore
+            mediaStore: args.mediaStore,
+            spaceContextProvider: spaceContextBridge
         )
         // The serving provider doubles as the guarded judge so file mode plus
         // judge travel together from boot instead of defaulting to surfacing all.
@@ -457,6 +472,14 @@ extension ServerContext {
             fanOutEngine: args.fanOutEngine,
             scheduledSendBooking: SchedulerStoreBookingAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
             schedulerManager: SchedulerStoreJobAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
+            sessionSpaceResolver: { [conversations = args.goals.conversations] sessionID in
+                await conversations.session(id: sessionID)?.spaceID
+            },
+            spaceStore: args.services.spaceStore,
+            spaceMutatedNotifier: { [memoryEngine = args.memoryEngine, hub = args.services.durable.hub] in
+                await memoryEngine.answerCache.invalidateOnMemoryWrite()
+                await hub.broadcastSpacesChanged()
+            },
             policyStore: args.policyStore,
             egressSupervisor: egressSupervisor
         ))
@@ -744,7 +767,7 @@ extension ServerContext {
             approvals: services.approvals, permissionGate: permissionGate, embedder: embedder,
             securityConfig: securityConfig, recallBudgets: recallBudgets.clamped(), durable: services.durable,
             notifier: webPush.combinedNotifier, indexCoordinator: indexCoordinator,
-            goalStore: services.goalStore, goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
+            goalStore: services.goalStore, spaceStore: services.spaceStore, goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
             proactiveConfig: proactiveConfig, fanOutConfig: fanOutConfig,
             activeTurns: activeTurns, persona: persona, mediaStore: resolvedMediaStore
         ))
@@ -773,7 +796,7 @@ extension ServerContext {
             mediaTransport: mediaTransport, searchEnsurer: searchEnsurer, mediaSecrets: mediaSecrets,
             secrets: secrets, desktopCaptureBridge: desktopCaptureBridge,
             desktopControlBridge: desktopControlBridge, desktopConfig: desktopConfig,
-            goals: services.goalStore, goalEngine: services.goalEngine, goalsConfig: goalsConfig,
+            goals: services.goalStore, spaces: services.spaceStore, goalEngine: services.goalEngine, goalsConfig: goalsConfig,
             ideas: services.ideasStore, ideasEngine: services.ideasEngine, ideasConfig: ideasConfig,
             proactiveConfig: proactiveConfig, stagedFiles: stagedFilesStore, fanOut: engines.fanOutEngine,
             policyStore: resolvedPolicyStore, egressSupervisor: egressSupervisor,

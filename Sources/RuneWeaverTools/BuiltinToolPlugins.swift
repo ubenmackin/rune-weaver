@@ -1,5 +1,6 @@
 // Rune Weaver Tools — Built-in tool plugin registration surface.
 
+import Foundation
 import RuneWeaverCore
 
 /// Shared built-in tool suites registered on every `ToolBus` by CLI, app, and serve.
@@ -46,6 +47,9 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
+        spaceStore: SpaceStore? = nil,
+        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -98,35 +102,26 @@ public enum BuiltinToolPlugins {
             supersededReviewNotifier: supersededReviewNotifier,
             mediaStore: mediaStore
         )
-        // Bash always registers so GET /tools stays stable; a disabled config fails closed inside
-        // BashTool.execute via its enabled guard.
-        let sharedWorkspace = workspaceStore ?? WorkspaceStore(config: workspaceConfig)
-        let bashTool = BashTool(
+        appendRuntimeTools(
+            to: &tools,
             bashConfig: bashConfig,
-            filesConfig: filesConfig ?? FilesConfig(),
-            allowUnsandboxedFallback: false,
-            egressSupervisor: supervisor,
+            filesConfig: filesConfig,
             workspaceConfig: workspaceConfig,
-            workspaceStore: sharedWorkspace,
-            containers: containerSeam
+            workspaceStore: workspaceStore,
+            supervisor: supervisor,
+            containerSeam: containerSeam,
+            memoryEngine: memoryEngine,
+            embedder: embedder,
+            goalEngine: goalEngine,
+            goalStore: goalStore,
+            goalConversations: goalConversations,
+            goalsConfig: goalsConfig,
+            goalUpdatedNotifier: goalUpdatedNotifier,
+            schedulerManager: schedulerManager,
+            sessionSpaceResolver: sessionSpaceResolver,
+            spaceStore: spaceStore,
+            spaceMutatedNotifier: spaceMutatedNotifier
         )
-        tools.append(bashTool)
-        tools.append(QuestionAskTool())
-        if let memoryEngine {
-            tools += MemoryTools.makeTools(engine: memoryEngine, embedder: embedder)
-        }
-        if let goalEngine, let goalStore {
-            tools += GoalTools.makeTools(
-                engine: goalEngine,
-                store: goalStore,
-                conversations: goalConversations,
-                goalsConfig: goalsConfig,
-                goalUpdatedNotifier: goalUpdatedNotifier
-            )
-        }
-        if let schedulerManager {
-            tools += SchedulerTools.makeTools(manager: schedulerManager)
-        }
         tools += try await makeTools(
             browserConfig: browserConfig,
             mediaConfig: mediaConfig,
@@ -181,6 +176,9 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
+        spaceStore: SpaceStore? = nil,
+        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
         workspaceStore: WorkspaceStore? = nil,
         calendarGateway: any CalendarGateway? = nil,
         remindersGateway: any RemindersGateway? = nil,
@@ -217,6 +215,9 @@ public enum BuiltinToolPlugins {
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
+            sessionSpaceResolver: sessionSpaceResolver,
+            spaceStore: spaceStore,
+            spaceMutatedNotifier: spaceMutatedNotifier,
             fanOutEngine: fanOutEngine,
             policyStore: policyStore,
             egressSupervisor: egressSupervisor,
@@ -265,6 +266,9 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
+        spaceStore: SpaceStore? = nil,
+        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -310,6 +314,9 @@ public enum BuiltinToolPlugins {
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
+            sessionSpaceResolver: sessionSpaceResolver,
+            spaceStore: spaceStore,
+            spaceMutatedNotifier: spaceMutatedNotifier,
             stagedFilesStore: stagedFilesStore,
             supersededReviewNotifier: supersededReviewNotifier,
             fanOutEngine: fanOutEngine,
@@ -572,6 +579,66 @@ extension BuiltinToolPlugins {
                 engine: fanOutEngine,
                 conversations: goalConversations,
                 allowedToolNames: FanOutEngine.readOnlyToolNames(in: tools)
+            )
+        }
+    }
+
+    /// Appends the runtime suites (bash, question, memory, goals, scheduler, spaces) in
+    /// registration order.
+    private static func appendRuntimeTools(
+        to tools: inout [any Tool],
+        bashConfig: BashConfig = BashConfig(),
+        filesConfig: FilesConfig? = nil,
+        workspaceConfig: WorkspaceConfig = WorkspaceConfig(),
+        workspaceStore: WorkspaceStore? = nil,
+        supervisor: OutboundEgressSupervisor,
+        containerSeam: ContainerSeam,
+        memoryEngine: MemoryEngine? = nil,
+        embedder: any EmbeddingsBackend? = nil,
+        goalEngine: GoalEngine? = nil,
+        goalStore: GoalStore? = nil,
+        goalConversations: ConversationManager? = nil,
+        goalsConfig: GoalsConfig = GoalsConfig(),
+        goalUpdatedNotifier: (@Sendable (Goal, [GoalStep]) async -> Void)? = nil,
+        schedulerManager: any SchedulerJobManaging? = nil,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
+        spaceStore: SpaceStore? = nil,
+        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil
+    ) {
+        // Bash always registers so GET /tools stays stable; a disabled config fails closed inside
+        // BashTool.execute via its enabled guard.
+        let sharedWorkspace = workspaceStore ?? WorkspaceStore(config: workspaceConfig)
+        let bashTool = BashTool(
+            bashConfig: bashConfig,
+            filesConfig: filesConfig ?? FilesConfig(),
+            allowUnsandboxedFallback: false,
+            egressSupervisor: supervisor,
+            workspaceConfig: workspaceConfig,
+            workspaceStore: sharedWorkspace,
+            containers: containerSeam
+        )
+        tools.append(bashTool)
+        tools.append(QuestionAskTool())
+        if let memoryEngine {
+            tools += MemoryTools.makeTools(engine: memoryEngine, embedder: embedder)
+        }
+        if let goalEngine, let goalStore {
+            tools += GoalTools.makeTools(
+                engine: goalEngine,
+                store: goalStore,
+                conversations: goalConversations,
+                goalsConfig: goalsConfig,
+                goalUpdatedNotifier: goalUpdatedNotifier
+            )
+        }
+        if let schedulerManager {
+            tools += SchedulerTools.makeTools(manager: schedulerManager, sessionSpaceResolver: sessionSpaceResolver)
+        }
+        if let spaceStore {
+            tools += SpaceTools.makeTools(
+                store: spaceStore,
+                conversations: goalConversations,
+                onMutated: spaceMutatedNotifier
             )
         }
     }

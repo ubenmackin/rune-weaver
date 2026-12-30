@@ -427,7 +427,7 @@ describe("TopNav profile menu", () => {
       Array.from(menu.querySelectorAll('[role="menuitem"]')).map((item) =>
         item.textContent?.trim(),
       ),
-    ).toEqual(["Goals", "Schedules", "Runs"]);
+    ).toEqual(["Spaces", "Goals", "Schedules", "Runs"]);
 
     // The Memory trigger reveals its children in canonical order.
     await user.click(screen.getByRole("button", { name: "Memory" }));

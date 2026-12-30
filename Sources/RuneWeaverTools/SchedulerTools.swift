@@ -14,10 +14,13 @@ public enum SchedulerTools {
     ]
 
     /// Builds all scheduler tools wired to the provided manager seam.
-    public static func makeTools(manager: any SchedulerJobManaging) -> [any Tool] {
+    public static func makeTools(
+        manager: any SchedulerJobManaging,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil
+    ) -> [any Tool] {
         [
             SchedulerListTool(manager: manager),
-            SchedulerCreateTool(manager: manager),
+            SchedulerCreateTool(manager: manager, sessionSpaceResolver: sessionSpaceResolver),
             SchedulerUpdateTool(manager: manager),
             SchedulerDeleteTool(manager: manager)
         ]
@@ -103,9 +106,14 @@ public struct SchedulerListTool: Tool, Sendable {
     public let permissionLevel = PermissionLevel.readOnly
 
     private let manager: any SchedulerJobManaging
+    private let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
 
-    public init(manager: any SchedulerJobManaging) {
+    public init(
+        manager: any SchedulerJobManaging,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil
+    ) {
         self.manager = manager
+        self.sessionSpaceResolver = sessionSpaceResolver
     }
 
     private struct Args: Decodable {
@@ -142,9 +150,13 @@ public struct SchedulerCreateTool: Tool, Sendable {
     public let name = "scheduler.create"
     public let description =
         "Proposes a scheduled job that wakes the agent up for a full turn later. "
-            + "Pass runAt (ISO-8601 datetime) for a one-off check-in/reminder that fires once and auto-disables, "
-            + "or pass schedule (5-field cron) with optional expiresAt (ISO-8601 end date) for a recurring job. "
-            + "One-off check-ins default misfirePolicy to catch_up so sleep never drops a reminder."
+            + "ALWAYS use this tool (with runAt ISO-8601 datetime) whenever the user asks YOU/the agent to "
+            + "remind them, check in, wake up, follow up, poke them, or take action on a future date/time "
+            + "(e.g. 'remind me 7 days before June 9 to book Lightning Lanes'). "
+            + "Pass schedule (5-field cron) with optional expiresAt for recurring jobs. "
+            + "Do NOT use reminders.create for agent-driven reminders or check-ins — reminders.create only adds a passive item to Apple Reminders. "
+            + "One-off check-ins auto-disable after firing and default misfirePolicy to catch_up so sleep never drops a check-in. "
+            + "If spaceId is omitted while chatting inside a Space, the job automatically inherits that Space."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
             + #""name":{"type":"string","description":"Concise human-readable title (e.g. 'Book Disney Lightning Lanes')"},"#
@@ -159,9 +171,14 @@ public struct SchedulerCreateTool: Tool, Sendable {
     public let permissionLevel = PermissionLevel.requiresApproval
 
     private let manager: any SchedulerJobManaging
+    private let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
 
-    public init(manager: any SchedulerJobManaging) {
+    public init(
+        manager: any SchedulerJobManaging,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil
+    ) {
         self.manager = manager
+        self.sessionSpaceResolver = sessionSpaceResolver
     }
 
     private struct Args: Decodable {
@@ -183,7 +200,12 @@ public struct SchedulerCreateTool: Tool, Sendable {
         }
         let draft: SchedulerJobCreateDraft
         do {
-            draft = try Self.validateDraft(args, originSessionID: context.conversationID)
+            let inheritedSpaceID: UUID? = if args.spaceId?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                await sessionSpaceResolver?(context.conversationID)
+            } else {
+                nil
+            }
+            draft = try Self.validateDraft(args, originSessionID: context.conversationID, inheritedSpaceID: inheritedSpaceID)
         } catch {
             return .failure(error.localizedDescription, callID: input.callID)
         }
@@ -199,7 +221,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
         }
     }
 
-    private static func validateDraft(_ args: Args, originSessionID: UUID) throws -> SchedulerJobCreateDraft {
+    private static func validateDraft(_ args: Args, originSessionID: UUID, inheritedSpaceID: UUID? = nil) throws -> SchedulerJobCreateDraft {
         let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let prompt = args.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !prompt.isEmpty else {
@@ -210,7 +232,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
         let scheduleTrimmed = args.schedule?.trimmingCharacters(in: .whitespacesAndNewlines)
         let schedule = (scheduleTrimmed?.isEmpty == false) ? scheduleTrimmed : nil
         let policy = try SchedulerToolEncoding.parseOptionalPolicy(args.misfirePolicy)
-        let spaceID = try SchedulerToolEncoding.parseOptionalUUID(args.spaceId, field: "spaceId")
+        let spaceID = try SchedulerToolEncoding.parseOptionalUUID(args.spaceId, field: "spaceId") ?? inheritedSpaceID
 
         guard (runAt != nil) != (schedule != nil) else {
             throw SchedulerJobManagementError.invalidField("Provide exactly one of runAt (one-off) or schedule (cron).")
@@ -278,9 +300,14 @@ public struct SchedulerUpdateTool: Tool, Sendable {
     public let permissionLevel = PermissionLevel.requiresApproval
 
     private let manager: any SchedulerJobManaging
+    private let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
 
-    public init(manager: any SchedulerJobManaging) {
+    public init(
+        manager: any SchedulerJobManaging,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil
+    ) {
         self.manager = manager
+        self.sessionSpaceResolver = sessionSpaceResolver
     }
 
     private struct Args: Decodable {
@@ -358,9 +385,14 @@ public struct SchedulerDeleteTool: Tool, Sendable {
     public let permissionLevel = PermissionLevel.requiresApproval
 
     private let manager: any SchedulerJobManaging
+    private let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
 
-    public init(manager: any SchedulerJobManaging) {
+    public init(
+        manager: any SchedulerJobManaging,
+        sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil
+    ) {
         self.manager = manager
+        self.sessionSpaceResolver = sessionSpaceResolver
     }
 
     private struct Args: Decodable {

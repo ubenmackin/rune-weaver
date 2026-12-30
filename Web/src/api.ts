@@ -9,6 +9,7 @@ export * from "./api/memory";
 export * from "./api/runs";
 export * from "./api/scheduler";
 export * from "./api/goals";
+export * from "./api/spaces";
 export * from "./api/settings-sandbox";
 export * from "./api/indexing-types";
 export * from "./api/settings";

@@ -166,6 +166,8 @@ public final class ServerContext: Sendable {
     public let browserConfig: BrowserConfig
     /// Durable goal registry backing steady advancement and the goal routes.
     public let goals: GoalStore
+    /// Durable project Space registry backing `/spaces` and Space context footing.
+    public let spaces: SpaceStore
     /// Pursuit engine composing advancement prompts and bumping due dates.
     /// Shares the serving provider so planning observes the same model
     /// posture as chat turns instead of minting a second backend.
@@ -332,6 +334,7 @@ public final class ServerContext: Sendable {
         desktopControlBridge: any DesktopControlling? = nil,
         desktopConfig: DesktopConfig = DesktopConfig(),
         goals: GoalStore? = nil,
+        spaces: SpaceStore? = nil,
         goalEngine: GoalEngine? = nil,
         goalsConfig: GoalsConfig = GoalsConfig(),
         ideas: IdeasStore? = nil,
@@ -404,6 +407,7 @@ public final class ServerContext: Sendable {
             reporter: planReporter
         )
         self.goals = resolvedGoals
+        self.spaces = spaces ?? SpaceStore(dbPath: resolvedGoals.dbPath)
         self.goalEngine = resolvedEngine
         self.ideas = resolvedIdeas
         self.ideasEngine = resolvedIdeasEngine

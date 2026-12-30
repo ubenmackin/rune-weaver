@@ -19,7 +19,15 @@ import {
   updateSessionTitle,
   type PermissionRequest,
   type SessionSummary,
+  type SpaceSummary,
 } from "../api";
+import SidebarSpacesShelf, { SessionSpaceBadge } from "./chat/SidebarSpacesShelf";
+import {
+  groupSessionsByDate,
+  isFanOutWorkerSession,
+  isGoalSession,
+  isScheduledSession,
+} from "./chat/sidebarSpaceHelpers";
 import {
   getSavedEnum,
   isSameSession,
@@ -57,6 +65,7 @@ interface SessionSidebarProps {
   currentSessionID: string;
   onSelectSession: (id: string) => void;
   onNewSession: () => void;
+  onNewSessionInSpace?: (spaceId: string) => void;
   isOpen: boolean;
   onToggleOpen: () => void;
   refreshTrigger?: number;
@@ -75,79 +84,12 @@ interface SessionSidebarProps {
   historyButtonRef?: RefObject<HTMLButtonElement | null>;
 }
 
-interface GroupedSessions {
-  today: SessionSummary[];
-  yesterday: SessionSummary[];
-  lastWeek: SessionSummary[];
-  older: SessionSummary[];
-}
-
-function groupSessionsByDate(sessions: SessionSummary[] = []): GroupedSessions {
-  // Compare calendar days via date components so grouping stays correct across DST transitions,
-  // where a day is 23 or 25 hours instead of a fixed millisecond offset. Constructing midnight per
-  // calendar day keeps Today/Yesterday/Previous-7-Days boundaries on local midnights.
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-  const lastWeekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7).getTime();
-
-  const grouped: GroupedSessions = {
-    today: [],
-    yesterday: [],
-    lastWeek: [],
-    older: [],
-  };
-
-  if (!Array.isArray(sessions)) return grouped;
-
-  for (const session of sessions) {
-    const time = new Date(session.updatedAt).getTime();
-    if (time >= todayStart) {
-      grouped.today.push(session);
-    } else if (time >= yesterdayStart) {
-      grouped.yesterday.push(session);
-    } else if (time >= lastWeekStart) {
-      grouped.lastWeek.push(session);
-    } else {
-      grouped.older.push(session);
-    }
-  }
-
-  return grouped;
-}
-
 function getSavedSessionFilter(): SessionFilter {
   return getSavedEnum<SessionFilter>(
     "rw_session_filter",
     ["all", "chat", "scheduler"],
     "chat",
   );
-}
-
-// Classifies one session for the Chats/Scheduled tabs. Normalizes the stored
-// source so drifted casing or surrounding whitespace never strands a scheduled
-// run under Chats; unattributed rows stay chats to match the history default.
-function isScheduledSession(session: SessionSummary | null | undefined): boolean {
-  const raw = session?.source;
-  return typeof raw === "string" && raw.trim().toLowerCase() === "scheduler";
-}
-
-// Classifies a session spawned as a fan-out worker. Workers normally nest via
-// `parentSessionID`, but the source stays the classifier so an orphaned worker
-// (parent deleted) still reads as a swarm branch instead of a plain chat.
-function isFanOutWorkerSession(session: SessionSummary | null | undefined): boolean {
-  const raw = session?.source;
-  return typeof raw === "string" && raw.trim().toLowerCase() === "fanout_worker";
-}
-
-// Classifies a session executing or linked to a goal. Goals carry an explicit
-// source ("goal") or a non-empty goalId, distinguishing autonomous goal runs
-// from interactive chats, scheduled jobs, and fan-out workers.
-function isGoalSession(session: SessionSummary | null | undefined): boolean {
-  const raw = session?.source;
-  const isGoalSource = typeof raw === "string" && raw.trim().toLowerCase() === "goal";
-  const hasGoalId = typeof session?.goalId === "string" && session.goalId.trim().length > 0;
-  return isGoalSource || hasGoalId;
 }
 
 // Resolved props for the presentational view.
@@ -163,6 +105,7 @@ function SessionSidebarView({
   currentSessionID,
   onSelectSession,
   onNewSession,
+  onNewSessionInSpace,
   isOpen,
   onToggleOpen,
   refreshTrigger,
@@ -178,6 +121,10 @@ function SessionSidebarView({
   // Drawer container for initial focus when the mobile drawer opens.
   const sidebarRef = useRef<HTMLElement | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [spacesById, setSpacesById] = useState<Map<string, SpaceSummary>>(() => new Map());
+  const handleSpacesLoaded = useCallback((loaded: SpaceSummary[]) => {
+    setSpacesById(new Map(loaded.map((s) => [s.id, s])));
+  }, []);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<SessionFilter>(getSavedSessionFilter);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -820,9 +767,14 @@ function SessionSidebarView({
             </form>
           ) : (
             <>
-              <span className="session-title" title={session.title}>
-                {session.title}
-              </span>
+              <div className="session-title-stack">
+                <span className="session-title" title={session.title}>
+                  {session.title}
+                </span>
+                {session.spaceId && spacesById.has(session.spaceId) ? (
+                  <SessionSpaceBadge space={spacesById.get(session.spaceId)!} />
+                ) : null}
+              </div>
               {hasChildren ? (
                 <span
                   className="session-fanout-count"
@@ -962,6 +914,14 @@ function SessionSidebarView({
         </div>
 
         <div className="sidebar-session-list">
+          <SidebarSpacesShelf
+            sessions={candidateSessions}
+            currentSessionID={currentSessionID}
+            onSelectSession={handleSelectAndMaybeClose}
+            onNewSessionInSpace={onNewSessionInSpace}
+            onSpacesLoaded={handleSpacesLoaded}
+            refreshTrigger={refreshTrigger}
+          />
           {loading && sessions.length === 0 ? (
             <p className="sidebar-muted">Loading history…</p>
           ) : null}

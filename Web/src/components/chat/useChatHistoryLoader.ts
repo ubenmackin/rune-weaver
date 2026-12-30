@@ -254,6 +254,7 @@ interface UseChatHistoryLoaderOptions {
   setContextTokens: (tokens: number) => void;
   setLastTurnTokens: (tokens: number | null) => void;
   setSessionGoalId: (goalId: string | null) => void;
+  setSessionSpaceId?: (spaceId: string | null) => void;
   armTurnTimeout: () => void;
   clearTurnTimeout: () => void;
   markBackgroundRunning: (normalized: string, running: boolean) => void;
@@ -293,6 +294,7 @@ export function useChatHistoryLoader({
   setContextTokens,
   setLastTurnTokens,
   setSessionGoalId,
+  setSessionSpaceId,
   armTurnTimeout,
   clearTurnTimeout,
   markBackgroundRunning,
@@ -572,6 +574,11 @@ export function useChatHistoryLoader({
               ? res.goalId
               : null,
           );
+          setSessionSpaceId?.(
+            typeof res.spaceId === "string" && res.spaceId.trim().length > 0
+              ? res.spaceId
+              : null,
+          );
           if (
             normalizeSessionID(sessionIDRef.current) !==
             normalizeSessionID(activeID)
@@ -620,7 +627,7 @@ export function useChatHistoryLoader({
     return () => {
       cancelled = true;
     };
-  }, [sessionID, setSessionTokens, sessionBaseRef, setContextTokens, setLastTurnTokens, setSessionGoalId, inputHistoryRef, historyIndexRef, draftRef, knownDraftIDRef, setMessages, pendingRef, turnSessionIDRef, messagesRef, inFlightTurnRef, setInFlightTurn, sessionIDRef, didRecoverSessionRef, setSessionID]);
+  }, [sessionID, setSessionTokens, sessionBaseRef, setContextTokens, setLastTurnTokens, setSessionGoalId, setSessionSpaceId, inputHistoryRef, historyIndexRef, draftRef, knownDraftIDRef, setMessages, pendingRef, turnSessionIDRef, messagesRef, inFlightTurnRef, setInFlightTurn, sessionIDRef, didRecoverSessionRef, setSessionID]);
 
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;

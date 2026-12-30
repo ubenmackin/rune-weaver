@@ -57,4 +57,53 @@ struct ConversationManagerTests {
         #expect(history.first?.content.contains("Result A") == true)
         #expect(history.map(\.role) == [.system, .user, .assistant])
     }
+
+    @Test
+    func `session space link round-trips on disk`() async {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rw-session-space-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let dbPath = base.appendingPathComponent("episodes.db").path
+
+        let spaceID = UUID()
+        let manager = ConversationManager(episodesDBPath: dbPath)
+        let session = await manager.createSession(spaceID: spaceID)
+
+        // A fresh manager over the same database proves the link rides the persisted row.
+        let reloaded = ConversationManager(episodesDBPath: dbPath)
+        let fromDisk = await reloaded.session(id: session.id)
+        #expect(fromDisk?.spaceID == spaceID)
+    }
+
+    @Test
+    func `unlink clears persisted session link`() async {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rw-session-space-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let dbPath = base.appendingPathComponent("episodes.db").path
+
+        let spaceID = UUID()
+        let manager = ConversationManager(episodesDBPath: dbPath)
+        let session = await manager.createSession(spaceID: spaceID)
+        #expect(await manager.session(id: session.id)?.spaceID == spaceID)
+
+        await manager.unlinkSpace(spaceID)
+
+        // Reload through the disk read path so the persisted row, not just memory, is proven clear.
+        let reloaded = ConversationManager(episodesDBPath: dbPath)
+        let fromDisk = await reloaded.session(id: session.id)
+        #expect(fromDisk != nil)
+        #expect(fromDisk?.spaceID == nil)
+
+        // linkSession(toSpace:) then unlink clears the persisted link the same way.
+        let reattached = UUID()
+        await manager.linkSession(session.id, toSpace: reattached)
+        #expect(await manager.session(id: session.id)?.spaceID == reattached)
+
+        await manager.unlinkSpace(reattached)
+        let final = await ConversationManager(episodesDBPath: dbPath).session(id: session.id)
+        #expect(final?.spaceID == nil)
+    }
 }

@@ -22,13 +22,14 @@ const ApprovalsInbox = lazy(() => import("./components/ApprovalsInbox"));
 const ChatView = lazy(() => import("./components/ChatView"));
 const DashboardView = lazy(() => import("./components/DashboardView"));
 const GoalsManager = lazy(() => import("./components/GoalsManager"));
+const SpacesManager = lazy(() => import("./components/SpacesManager"));
 const MemoryBrowser = lazy(() => import("./components/MemoryBrowser"));
 const RunLogViewer = lazy(() => import("./components/RunLogViewer"));
 const SchedulerManager = lazy(() => import("./components/SchedulerManager"));
 const SettingsManager = lazy(() => import("./components/SettingsManager"));
 const StagedChangesDrawer = lazy(() => import("./components/StagedChangesDrawer"));
 
-const VALID_TABS: Tab[] = ["dashboard", "chat", "approvals", "goals", "memory", "indexing", "runs", "schedules", "settings"];
+const VALID_TABS: Tab[] = ["dashboard", "chat", "approvals", "spaces", "goals", "memory", "indexing", "runs", "schedules", "settings"];
 
 export function isStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
@@ -199,6 +200,8 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
   const [stagedFilesCount, setStagedFilesCount] = useState(0);
   const [pendingChatPrompt, setPendingChatPrompt] = useState<string | null>(null);
   const [targetChatSessionId, setTargetChatSessionId] = useState<string | null>(null);
+  const [targetSpaceId, setTargetSpaceId] = useState<string | null>(null);
+  const [pendingChatSpaceId, setPendingChatSpaceId] = useState<string | null>(null);
   const [dashboardPrefill, setDashboardPrefill] = useState<string | null>(null);
   const [dashboardPrefillAttention, setDashboardPrefillAttention] = useState(false);
   const [indexingHighlightRun, setIndexingHighlightRun] = useState(false);
@@ -213,6 +216,16 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
     if (typeof window !== "undefined") {
       window.location.hash = `chat/${sessionId}`;
     }
+    handleSelectTab("chat");
+  }
+
+  function handleOpenSpace(spaceId: string) {
+    setTargetSpaceId(spaceId);
+    handleSelectTab("spaces");
+  }
+
+  function handleStartChatInSpace(spaceId: string) {
+    setPendingChatSpaceId(spaceId);
     handleSelectTab("chat");
   }
 
@@ -389,6 +402,8 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
                 onClearInitialPrompt={() => setPendingChatPrompt(null)}
                 targetSessionId={targetChatSessionId}
                 onClearTargetSessionId={() => setTargetChatSessionId(null)}
+                initialSpaceId={pendingChatSpaceId}
+                onClearInitialSpaceId={() => setPendingChatSpaceId(null)}
               />
             </Suspense>
           </div>
@@ -402,6 +417,8 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
                 onSelectTab={handleSelectTab}
                 onOpenChatWithPrompt={handleOpenChatWithPrompt}
                 onOpenSession={handleOpenSession}
+                onOpenSpace={handleOpenSpace}
+                onStartChatInSpace={handleStartChatInSpace}
                 onboardingStatus={onboarding.status}
                 onOnboardingRefresh={onboarding.refresh}
                 onOnboardingComplete={onboarding.complete}
@@ -423,6 +440,18 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
           {tab === "approvals" ? (
             <Suspense fallback={<SectionProgress />}>
               <ApprovalsInbox />
+            </Suspense>
+          ) : null}
+          {tab === "spaces" ? (
+            <Suspense fallback={<SectionProgress />}>
+              <SpacesManager
+                initialSpaceId={targetSpaceId}
+                onClearInitialSpaceId={() => setTargetSpaceId(null)}
+                onOpenSession={handleOpenSession}
+                onStartChatInSpace={handleStartChatInSpace}
+                onOpenGoals={() => handleSelectTab("goals")}
+                onOpenSchedules={() => handleSelectTab("schedules")}
+              />
             </Suspense>
           ) : null}
           {tab === "goals" ? (

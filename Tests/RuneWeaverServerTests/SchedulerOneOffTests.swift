@@ -288,6 +288,69 @@ struct SchedulerOneOffTests {
     }
 
     @Test
+    func `Run session inherits job space from the first turn`() async throws {
+        let dbPath = makeTempDBPath()
+        let store = await SchedulerStore.load(dbPath: dbPath)
+        let spaceID = UUID()
+        let worker = makeWorker(store: store, dbPath: dbPath)
+
+        let job = try await store.create(NewSchedulerJob(
+            name: "Spaced check-in",
+            schedule: "",
+            prompt: "Remind Ben inside the Space.",
+            runAt: Date().addingTimeInterval(120),
+            createdBy: .agent,
+            spaceID: spaceID
+        ))
+        #expect(job.spaceID == spaceID)
+
+        let results = await worker.tick(now: Date().addingTimeInterval(7200))
+        let fired = try #require(results.first)
+        #expect(fired.fired == true)
+        #expect(fired.fireReason == .oneOff)
+
+        // The per-run session carries the job's Space link from creation so
+        // Space footing and filters stay joinable from turn one.
+        let session = await worker.conversations.session(id: fired.sessionID)
+        #expect(session?.spaceID == spaceID)
+    }
+
+    @Test
+    func `Scheduler store unlink clears job link on reload`() async throws {
+        let dbPath = makeTempDBPath()
+        let store = await SchedulerStore.load(dbPath: dbPath)
+        let spaceID = UUID()
+
+        let linked = try await store.create(NewSchedulerJob(
+            name: "Linked check-in",
+            schedule: "",
+            prompt: "Keeps its Space until unlink.",
+            runAt: Date().addingTimeInterval(3600),
+            spaceID: spaceID
+        ))
+        let unrelated = try await store.create(NewSchedulerJob(
+            name: "Unlinked check-in",
+            schedule: "0 8 * * *",
+            prompt: "Never pointed at the deleted Space."
+        ))
+
+        await store.unlinkSpace(spaceID)
+
+        let inMemoryLinked = await store.job(id: linked.id)
+        #expect(inMemoryLinked?.spaceID == nil)
+        let inMemoryUnrelated = await store.job(id: unrelated.id)
+        #expect(inMemoryUnrelated?.spaceID == nil)
+
+        // The unlink persists: a fresh store over the same database stays unlinked too.
+        let reloaded = await SchedulerStore.load(dbPath: dbPath)
+        let reloadedLinked = await reloaded.job(id: linked.id)
+        #expect(reloadedLinked?.spaceID == nil)
+        #expect(reloadedLinked != nil)
+        let reloadedUnrelated = await reloaded.job(id: unrelated.id)
+        #expect(reloadedUnrelated?.spaceID == nil)
+    }
+
+    @Test
     func `Strict one-off past grace skips firing and marks fired`() async throws {
         let dbPath = makeTempDBPath()
         let store = await SchedulerStore.load(dbPath: dbPath)

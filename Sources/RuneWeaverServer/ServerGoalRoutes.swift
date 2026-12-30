@@ -22,8 +22,16 @@ func registerGoalRoutes(_ app: Application) {
 private func registerGoalListRoute(on goals: RoutesBuilder) {
     goals.get { req async throws -> GoalsListResponse in
         let filter = try parseGoalStatusFilter(req.query[String.self, at: "status"])
+        let rawSpaceFilter = req.query[String.self, at: "spaceId"]?.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = req.application.runeWeaver
-        let stored = try await context.goals.list(status: filter)
+        var stored = try await context.goals.list(status: filter)
+        if let rawSpaceFilter, !rawSpaceFilter.isEmpty {
+            if let spaceID = UUID(uuidString: rawSpaceFilter) {
+                stored = stored.filter { $0.spaceID == spaceID }
+            } else {
+                throw Abort(.badRequest, reason: "spaceId must be a UUID")
+            }
+        }
         var dtos: [GoalDTO] = []
         dtos.reserveCapacity(stored.count)
         for goal in stored {
@@ -56,12 +64,18 @@ private func registerGoalCreateRoute(on goals: RoutesBuilder) {
         let cadence = try validatedGoalCadence(body.stepIntervalMinutes)
         let triggerDrafts = try goalTriggerDrafts(body.triggers)
         let context = req.application.runeWeaver
+        if let spaceID = body.spaceId {
+            guard try await context.spaces.get(id: spaceID) != nil else {
+                throw Abort(.notFound, reason: "Unknown space \(spaceID)")
+            }
+        }
         let goal: Goal
         do {
             goal = try await context.goalEngine.create(
                 title: title,
                 statement: statement,
                 cadence: cadence,
+                spaceID: body.spaceId,
                 triggers: triggerDrafts
             )
         } catch let error as GoalEngineError {
@@ -185,9 +199,9 @@ private func registerGoalDetailRoute(on goals: RoutesBuilder) {
     }
 }
 
-/// Edits a goal's fields and lifecycle state with all-or-nothing validation. Every present field
-/// validates before any column writes so a bad patch never half-applies title before failing on
-/// interval.
+/// Edits a goal's fields and lifecycle state with all-or-nothing validation. Every present field —
+/// title, statement, interval, status, triggers, and the Space link — validates before any column
+/// write, so a refused patch persists nothing.
 private func registerGoalPatchRoute(on goals: RoutesBuilder) {
     goals.patch(PathComponent.parameter("id")) { req async throws -> GoalDetailResponse in
         guard let raw = req.parameters.get("id"), let id = UUID(uuidString: raw) else {
@@ -198,99 +212,136 @@ private func registerGoalPatchRoute(on goals: RoutesBuilder) {
         guard try await context.goals.goal(id: id) != nil else {
             throw Abort(.notFound, reason: "Unknown goal \(raw)")
         }
-        // Validate every present field before writing any column so a bad patch
-        // never half-applies title before failing on interval.
-        var newTitle: String?
-        if let rawTitle = body.title {
-            newTitle = try validatedGoalTitle(rawTitle)
-        }
-        var newStatement: String?
-        if let rawStatement = body.statement {
-            newStatement = try validatedGoalStatement(rawStatement)
-        }
-        var newInterval: Int?
-        if let rawInterval = body.stepIntervalMinutes {
-            newInterval = try validatedGoalCadence(rawInterval)
-        }
-        var newStatus: GoalStatus?
-        if let rawStatus = body.status {
-            newStatus = try parseGoalStatus(rawStatus)
-        }
-        // Trigger edits validate before any write so a blank kind never lands a
-        // half-applied goal patch; present means replace, absent leaves the
-        // armed set untouched.
-        let triggerInputs = body.triggers
-        if let triggerInputs {
-            for input in triggerInputs where input.trimmedEventKind.isEmpty {
-                throw Abort(.badRequest, reason: "trigger eventKind must not be empty")
+        // Validate every present field — title, statement, interval, status, triggers, and the
+        // Space link — before any column write so a refused patch persists nothing. `clearSpace`
+        // wins over `spaceId`, so an ignored `spaceId` must not validate here.
+        let validated = try validatedGoalPatchFields(body)
+        if body.clearSpace != true, let targetSpaceID = body.spaceId {
+            guard try await context.spaces.get(id: targetSpaceID) != nil else {
+                throw Abort(.notFound, reason: "Unknown space \(targetSpaceID)")
             }
         }
-        if newTitle != nil || newStatement != nil || newInterval != nil {
+        if validated.title != nil || validated.statement != nil || validated.interval != nil {
             do {
                 _ = try await context.goals.updateDetails(
                     goalID: id,
-                    title: newTitle,
-                    statement: newStatement,
-                    stepIntervalMinutes: newInterval
+                    title: validated.title,
+                    statement: validated.statement,
+                    stepIntervalMinutes: validated.interval
                 )
             } catch let error as GoalStoreError {
                 throw mapGoalStoreError(error, raw: raw)
             }
         }
-        if let newStatus {
+        if let newStatus = validated.status {
             do {
                 try await context.goals.setStatus(goalID: id, status: newStatus)
             } catch let error as GoalStoreError {
                 throw mapGoalStoreError(error, raw: raw)
             }
         }
-        if let triggerInputs {
+        if body.clearSpace == true {
+            try await context.goals.setSpace(goalID: id, spaceID: nil)
+            await context.hub.broadcastSpacesChanged()
+        } else if let targetSpaceID = body.spaceId {
+            try await context.goals.setSpace(goalID: id, spaceID: targetSpaceID)
+            await context.hub.broadcastSpacesChanged(spaceID: targetSpaceID)
+        }
+        if let triggerInputs = body.triggers {
             // The absolute bound is the store's last-resort guard; the configured
             // per-goal budget is what create already honors, so an edit cannot
             // arm more triggers than creation would.
             let triggerBudget = await context.goalEngine.maxTriggersPerGoal
             try await replaceGoalTriggers(triggerInputs, goalID: id, store: context.goals, budget: triggerBudget)
         }
-        guard let updated = try await context.goals.goal(id: id) else {
-            throw Abort(.notFound, reason: "Unknown goal \(raw)")
-        }
-        let steps: [GoalStep]
-        do {
-            steps = try await context.goals.steps(goalID: id)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            req.logger.warning("ServerGoalRoutes: failed to load steps for goal \(id): \(error.localizedDescription)")
-            steps = []
-        }
-        let triggers: [GoalTriggerDTO]
-        do {
-            triggers = try await context.goals.triggers(for: id).map(GoalTriggerDTO.init)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            req.logger.warning("ServerGoalRoutes: failed to load triggers for goal \(id): \(error.localizedDescription)")
-            triggers = []
-        }
-        let events: [GoalEvent]
-        do {
-            events = try await context.goals.events(goalID: id, limit: 50)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            req.logger.warning("ServerGoalRoutes: failed to load events for goal \(id): \(error.localizedDescription)")
-            events = []
-        }
-        let isPlanning = await context.goalEngine.isPlanning(goalID: id)
-        let dto = GoalDTO(goal: updated, steps: steps, isPlanning: isPlanning)
-        await context.hub.broadcastGoal(dto)
-        return GoalDetailResponse(
-            goal: dto,
-            steps: steps.map(GoalStepDTO.init),
-            triggers: triggers,
-            events: events.map(GoalEventDTO.init)
-        )
+        return try await patchedGoalDetail(goalID: id, raw: raw, context: context, req: req)
     }
+}
+
+/// Validated patch fields; nil leaves the column untouched.
+private struct ValidatedGoalPatchFields {
+    let title: String?
+    let statement: String?
+    let interval: Int?
+    let status: GoalStatus?
+}
+
+/// Validates every present patch field before any write, in the request's all-or-nothing order:
+/// title, statement, cadence, status, then trigger kind checks.
+private func validatedGoalPatchFields(_ body: GoalPatchRequest) throws -> ValidatedGoalPatchFields {
+    var newTitle: String?
+    if let rawTitle = body.title {
+        newTitle = try validatedGoalTitle(rawTitle)
+    }
+    var newStatement: String?
+    if let rawStatement = body.statement {
+        newStatement = try validatedGoalStatement(rawStatement)
+    }
+    var newInterval: Int?
+    if let rawInterval = body.stepIntervalMinutes {
+        newInterval = try validatedGoalCadence(rawInterval)
+    }
+    var newStatus: GoalStatus?
+    if let rawStatus = body.status {
+        newStatus = try parseGoalStatus(rawStatus)
+    }
+    // Trigger edits validate before any write so a blank kind never lands a
+    // half-applied goal patch; present means replace, absent leaves the
+    // armed set untouched.
+    if let triggerInputs = body.triggers {
+        for input in triggerInputs where input.trimmedEventKind.isEmpty {
+            throw Abort(.badRequest, reason: "trigger eventKind must not be empty")
+        }
+    }
+    return ValidatedGoalPatchFields(title: newTitle, statement: newStatement, interval: newInterval, status: newStatus)
+}
+
+/// Reloads the patched goal with its bounded plan, triggers, and audit history for the response.
+private func patchedGoalDetail(
+    goalID: UUID,
+    raw: String,
+    context: ServerContext,
+    req: Request
+) async throws -> GoalDetailResponse {
+    guard let updated = try await context.goals.goal(id: goalID) else {
+        throw Abort(.notFound, reason: "Unknown goal \(raw)")
+    }
+    let steps: [GoalStep]
+    do {
+        steps = try await context.goals.steps(goalID: goalID)
+    } catch is CancellationError {
+        throw CancellationError()
+    } catch {
+        req.logger.warning("ServerGoalRoutes: failed to load steps for goal \(goalID): \(error.localizedDescription)")
+        steps = []
+    }
+    let triggers: [GoalTriggerDTO]
+    do {
+        triggers = try await context.goals.triggers(for: goalID).map(GoalTriggerDTO.init)
+    } catch is CancellationError {
+        throw CancellationError()
+    } catch {
+        req.logger.warning("ServerGoalRoutes: failed to load triggers for goal \(goalID): \(error.localizedDescription)")
+        triggers = []
+    }
+    let events: [GoalEvent]
+    do {
+        events = try await context.goals.events(goalID: goalID, limit: 50)
+    } catch is CancellationError {
+        throw CancellationError()
+    } catch {
+        req.logger.warning("ServerGoalRoutes: failed to load events for goal \(goalID): \(error.localizedDescription)")
+        events = []
+    }
+    let isPlanning = await context.goalEngine.isPlanning(goalID: goalID)
+    let dto = GoalDTO(goal: updated, steps: steps, isPlanning: isPlanning)
+    await context.hub.broadcastGoal(dto)
+    return GoalDetailResponse(
+        goal: dto,
+        steps: steps.map(GoalStepDTO.init),
+        triggers: triggers,
+        events: events.map(GoalEventDTO.init)
+    )
 }
 
 /// Tombstones or hard-deletes a goal.
