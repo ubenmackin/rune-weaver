@@ -168,6 +168,10 @@ public final class ServerContext: Sendable {
     public let goals: GoalStore
     /// Durable project Space registry backing `/spaces` and Space context footing.
     public let spaces: SpaceStore
+    /// Owner-managed inbound webhooks store backing `/webhooks` and `POST /hooks/:slug`.
+    public let webhooks: WebhookStore
+    /// Sliding-window per-webhook rate limiter for inbound trigger calls.
+    public let webhookRateLimiter: WebhookRateLimiter
     /// Durable stateful monitor comparison state and heartbeat history store.
     public let monitorStates: MonitorStateStore
     /// Turn-scoped inbox receiving `monitor.report` calls strictly during monitor/heartbeat turns.
@@ -339,6 +343,8 @@ public final class ServerContext: Sendable {
         desktopConfig: DesktopConfig = DesktopConfig(),
         goals: GoalStore? = nil,
         spaces: SpaceStore? = nil,
+        webhooks: WebhookStore? = nil,
+        webhookRateLimiter: WebhookRateLimiter? = nil,
         monitorStates: MonitorStateStore? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
         goalEngine: GoalEngine? = nil,
@@ -405,6 +411,8 @@ public final class ServerContext: Sendable {
         )
         self.goals = resolvedGoals
         self.spaces = spaces ?? SpaceStore(dbPath: resolvedGoals.dbPath)
+        self.webhooks = webhooks ?? WebhookStore(dbPath: resolvedGoals.dbPath)
+        self.webhookRateLimiter = webhookRateLimiter ?? WebhookRateLimiter()
         self.monitorStates = monitorStates ?? MonitorStateStore(dbPath: resolvedGoals.dbPath)
         self.monitorReportInbox = monitorReportInbox ?? MonitorReportInbox()
         self.goalEngine = goalIdeas.goalEngine

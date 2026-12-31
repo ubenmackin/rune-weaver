@@ -1001,6 +1001,17 @@ public enum ServerAuthRequest {
         path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() == "\(ServerPaths.auth)/\(ServerPaths.session)"
     }
 
+    /// Whether a path is an exact 2-segment inbound webhook trigger (`/hooks/<slug>`).
+    /// Never matches `/webhooks` management routes or nested paths.
+    public static func isInboundWebhookPath(_ path: String) -> Bool {
+        let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let segments = trimmed.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count == 2 else { return false }
+        return segments[0].lowercased() == ServerPaths.hooks
+            && !segments[1].isEmpty
+            && !segments[1].contains("..")
+    }
+
     /// Removes the `token` query parameter from a request. Called after an upgrade credential is
     /// validated so downstream handlers and logs can never capture it; the rest of the query string
     /// is preserved.
@@ -1134,6 +1145,12 @@ public struct ServerAuthMiddleware: AsyncMiddleware {
         // handle candidate credentials directly and fail closed with their own failure-bucket
         // throttling, so they must be reachable without an existing session.
         if ServerAuthRequest.isAuthSessionPath(path) {
+            return try await next.respond(to: request)
+        }
+
+        // Inbound webhook trigger (`POST /hooks/:slug`) verifies its own header secret
+        // (with the same failure-bucket throttling) when no owner bearer token was supplied.
+        if request.method == .POST, ServerAuthRequest.isInboundWebhookPath(path) {
             return try await next.respond(to: request)
         }
 

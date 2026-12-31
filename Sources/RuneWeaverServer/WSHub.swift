@@ -267,6 +267,21 @@ public actor WSHub {
         await fanOut(text)
     }
 
+    /// Broadcasts that inbound webhooks changed or fired.
+    public func broadcastWebhooksChanged(webhookID: UUID? = nil) async {
+        let text: String
+        do {
+            let frame = WSWebhooksChangedFrame(webhookId: webhookID)
+            let data = try JSONEncoder().encode(frame)
+            guard let encodedText = String(data: data, encoding: .utf8) else { return }
+            text = encodedText
+        } catch {
+            RuneWeaverLog.server.error("WSHub: failed to encode webhooks_changed frame: \(error.localizedDescription)")
+            return
+        }
+        await fanOut(text)
+    }
+
     /// Broadcasts one proactive nudge to every connected socket. Best-effort like every other push:
     /// encoding failures log and drop instead of failing the turn that volunteered the card.
     public func broadcastProactiveMessage(_ frame: WSProactiveMessageFrame) async {

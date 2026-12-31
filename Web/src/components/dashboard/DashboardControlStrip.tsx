@@ -5,6 +5,7 @@ import {
   isActiveRunStatus,
   listJobs,
   listScheduledSends,
+  listWebhooks,
   type HealthResponse,
 } from "../../api";
 import { getSharedRecentRuns } from "./sharedRuns";
@@ -26,6 +27,7 @@ interface StripCounts {
   cronJobs: number;
   watchers: number;
   monitors: number;
+  webhooks: number;
 }
 
 const INITIAL_COUNTS: StripCounts = {
@@ -36,6 +38,7 @@ const INITIAL_COUNTS: StripCounts = {
   cronJobs: 0,
   watchers: 0,
   monitors: 0,
+  webhooks: 0,
 };
 
 function resolvePulseLabel(health: HealthResponse | null): {
@@ -76,10 +79,11 @@ export default function DashboardControlStrip({
   const [counts, setCounts] = useState<StripCounts>(INITIAL_COUNTS);
 
   const refreshCounts = useCallback(async (forceRefresh = false) => {
-    const [runsRes, jobsRes, sendsRes] = await Promise.all([
+    const [runsRes, jobsRes, sendsRes, hooksRes] = await Promise.all([
       getSharedRecentRuns(30, { forceRefresh }).catch(() => []),
       listJobs().catch(() => null),
       listScheduledSends().catch(() => null),
+      listWebhooks().catch(() => null),
     ]);
 
     const active = (runsRes || []).filter((r) => isActiveRunStatus(r.status));
@@ -107,7 +111,8 @@ export default function DashboardControlStrip({
       (send) => send.status === "queued" || send.status === "sending",
     ).length;
 
-    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers, monitors });
+    const webhooks = (hooksRes?.webhooks ?? []).filter((hook) => hook.enabled).length;
+    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers, monitors, webhooks });
   }, []);
 
   useEffect(() => {
@@ -122,6 +127,7 @@ export default function DashboardControlStrip({
         type === "run_completed" ||
         type === "scheduler_jobs_changed" ||
         type === "scheduled_sends_changed" ||
+        type === "webhooks_changed" ||
         type === "health_updated" ||
         type === "settings_changed"
       ) {
@@ -187,6 +193,9 @@ export default function DashboardControlStrip({
         }
         if (counts.watchers > 0) {
           armedParts.push(`${counts.watchers} watcher${counts.watchers === 1 ? "" : "s"}`);
+        }
+        if (counts.webhooks > 0) {
+          armedParts.push(`${counts.webhooks} webhook${counts.webhooks === 1 ? "" : "s"}`);
         }
         if (health?.heartbeat?.enabled) {
           armedParts.push(

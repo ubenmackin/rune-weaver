@@ -15,7 +15,7 @@ public struct RunLogEntry: Sendable, Codable, Equatable, Identifiable {
     /// Nil for untagged runs; persisted in the `run_logs.goal_id` column so
     /// goal history stays queryable without joining against sessions.
     public let goalID: UUID?
-    /// Run kind (`"chat"`, `"scheduler"`, `"goal"`, `"index"`, or `"tool"`).
+    /// Run kind (`"chat"`, `"scheduler"`, `"goal"`, `"index"`, `"tool"`, or `"webhook"`).
     public let kind: String
     /// Outcome (`"ok"`, `"error"`, `"skipped"`, `"running"`, `"interrupted"`,
     /// `"cancelled"`, `"awaiting_approval"`, or `"denied"`).

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   listJobs,
   listScheduledSends,
+  listWebhooks,
   runJobNow,
   type ScheduledSend,
   type SchedulerJob,
@@ -23,18 +24,23 @@ export default function UpcomingSchedules({
 }: UpcomingSchedulesProps) {
   const [jobs, setJobs] = useState<SchedulerJob[]>([]);
   const [sends, setSends] = useState<ScheduledSend[]>([]);
+  const [armedWebhookCount, setArmedWebhookCount] = useState(0);
   const [runningJobId, setRunningJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const fetchUpcoming = useCallback(async () => {
     try {
       setError(null);
-      const [jobsRes, sendsRes] = await Promise.all([
+      const [jobsRes, sendsRes, hooksRes] = await Promise.all([
         listJobs(),
         listScheduledSends().catch(() => null),
+        listWebhooks().catch(() => null),
       ]);
       setJobs(jobsRes?.jobs ?? []);
       setSends(sendsRes?.sends ?? []);
+      setArmedWebhookCount(
+        (hooksRes?.webhooks ?? []).filter((hook) => hook.enabled).length,
+      );
     } catch (err) {
       console.warn("Failed to fetch scheduled items:", err);
     }
@@ -51,7 +57,8 @@ export default function UpcomingSchedules({
         frameType === "run_started" ||
         frameType === "run_completed" ||
         frameType === "scheduler_jobs_changed" ||
-        frameType === "scheduled_sends_changed"
+        frameType === "scheduled_sends_changed" ||
+        frameType === "webhooks_changed"
       ) {
         void fetchUpcoming();
       }
@@ -177,6 +184,21 @@ export default function UpcomingSchedules({
           })}
         </div>
       )}
+
+      {armedWebhookCount > 0 ? (
+        <div className="coming-up-footer" data-testid="coming-up-webhooks-footer">
+          <span className="text-xs muted">
+            {armedWebhookCount} armed webhook{armedWebhookCount === 1 ? "" : "s"}
+          </span>
+          <button
+            type="button"
+            className="btn-link text-xs"
+            onClick={() => onOpenSchedules?.()}
+          >
+            Manage →
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

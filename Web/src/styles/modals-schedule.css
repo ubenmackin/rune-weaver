@@ -356,6 +356,94 @@ button.preset-card {
   gap: 6px;
 }
 
+.webhook-section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.webhook-new-btn,
+.webhook-copy-btn,
+.webhook-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.webhook-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.webhook-slug-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.webhook-slug-input-row input {
+  flex: 1;
+}
+
+.webhook-secret-modal {
+  max-width: 640px;
+}
+
+.webhook-snippet-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.webhook-snippet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.webhook-code-box {
+  display: block;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.webhook-shortcuts-guide {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.webhook-shortcuts-steps {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coming-up-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color);
+}
+
 .status-toggle-btn {
   font-size: 12px;
   padding: 4px 10px;
