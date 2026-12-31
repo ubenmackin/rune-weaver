@@ -25,6 +25,7 @@ interface StripCounts {
   queuedSends: number;
   cronJobs: number;
   watchers: number;
+  monitors: number;
 }
 
 const INITIAL_COUNTS: StripCounts = {
@@ -34,6 +35,7 @@ const INITIAL_COUNTS: StripCounts = {
   queuedSends: 0,
   cronJobs: 0,
   watchers: 0,
+  monitors: 0,
 };
 
 function resolvePulseLabel(health: HealthResponse | null): {
@@ -87,10 +89,13 @@ export default function DashboardControlStrip({
     let oneOffs = 0;
     let cronJobs = 0;
     let watchers = 0;
+    let monitors = 0;
     for (const job of jobsRes?.jobs ?? []) {
       if (!job.enabled) continue;
       if (job.runAt) {
         if (!job.firedAt) oneOffs += 1;
+      } else if (job.isMonitor) {
+        monitors += 1;
       } else if (job.watcherSource || job.pollAccount) {
         watchers += 1;
       } else {
@@ -102,7 +107,7 @@ export default function DashboardControlStrip({
       (send) => send.status === "queued" || send.status === "sending",
     ).length;
 
-    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers });
+    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers, monitors });
   }, []);
 
   useEffect(() => {
@@ -116,7 +121,9 @@ export default function DashboardControlStrip({
         type === "run_started" ||
         type === "run_completed" ||
         type === "scheduler_jobs_changed" ||
-        type === "scheduled_sends_changed"
+        type === "scheduled_sends_changed" ||
+        type === "health_updated" ||
+        type === "settings_changed"
       ) {
         void refreshCounts(true);
       }
@@ -173,19 +180,33 @@ export default function DashboardControlStrip({
         <span className="control-strip-value">{formatPlannedSummary(counts)}</span>
       </button>
 
-      {counts.watchers > 0 ? (
-        <button
-          type="button"
-          className="control-strip-pill"
-          onClick={() => onOpenSchedules?.()}
-        >
-          <SearchIcon size={13} className="control-strip-icon sky" />
-          <span className="control-strip-label">Armed:</span>
-          <span className="control-strip-value">
-            {counts.watchers} watcher{counts.watchers === 1 ? "" : "s"}
-          </span>
-        </button>
-      ) : null}
+      {(() => {
+        const armedParts: string[] = [];
+        if (counts.monitors > 0) {
+          armedParts.push(`${counts.monitors} monitor${counts.monitors === 1 ? "" : "s"}`);
+        }
+        if (counts.watchers > 0) {
+          armedParts.push(`${counts.watchers} watcher${counts.watchers === 1 ? "" : "s"}`);
+        }
+        if (health?.heartbeat?.enabled) {
+          armedParts.push(
+            health.heartbeat.inQuietHours
+              ? "Heartbeat: Quiet"
+              : `Heartbeat ${health.heartbeat.intervalMinutes}m`,
+          );
+        }
+        return armedParts.length > 0 ? (
+          <button
+            type="button"
+            className="control-strip-pill"
+            onClick={() => onOpenSchedules?.()}
+          >
+            <SearchIcon size={13} className="control-strip-icon sky" />
+            <span className="control-strip-label">Armed:</span>
+            <span className="control-strip-value">{armedParts.join(" · ")}</span>
+          </button>
+        ) : null;
+      })()}
     </div>
   );
 }

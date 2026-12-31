@@ -9,6 +9,7 @@ import {
   type HealthResponse,
 } from "../../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../../hooks/useSharedWebSocket";
+import { formatRelativeAgo } from "../../relativeTime";
 import { FileDiffIcon, SettingsIcon } from "../icons";
 
 interface SystemPulseCardProps {
@@ -313,6 +314,19 @@ export default function SystemPulseCard({
             </div>
           </div>
         )}
+
+        <div className="pulse-metric-row">
+          <div className="pulse-metric-label">Heartbeat</div>
+          <div className="pulse-metric-value text-xs" data-testid="pulse-heartbeat-status">
+            {effectiveHealth?.heartbeat?.enabled
+              ? effectiveHealth.heartbeat.inQuietHours
+                ? `Quiet until ${effectiveHealth.heartbeat.quietHoursEnd}`
+                : effectiveHealth.heartbeat.lastBeatAt
+                  ? `Active · ${effectiveHealth.heartbeat.intervalMinutes}m (last ${formatRelativeAgo(Date.now() - new Date(effectiveHealth.heartbeat.lastBeatAt).getTime())})`
+                  : `Active · every ${effectiveHealth.heartbeat.intervalMinutes}m`
+              : "Off"}
+          </div>
+        </div>
 
         <div className="pulse-metric-row staged-changes-row">
           <div className="pulse-metric-label" title="Files staged by the agent (.rune_*) awaiting review before applying">

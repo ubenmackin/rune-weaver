@@ -80,10 +80,11 @@ import {
   DEFAULT_VOICE_TTS_SPEED,
   DEFAULT_VOICE_TTS_VOICE,
 } from "./settingsAdvancedCounts";
-
+import { useHeartbeatSettingsState } from "./useHeartbeatSettingsState";
 export function useSettingsFormState() {
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
-
+  const heartbeat = useHeartbeatSettingsState();
+  const { populateHeartbeatSettings } = heartbeat;
   // Engine state
   const [engineName, setEngineName] = useState("");
   const [logLevel, setLogLevel] = useState("info");
@@ -577,6 +578,7 @@ export function useSettingsFormState() {
       populateIdeasSettings(data.ideas);
       populateProactiveSettings(data.proactive);
       populateNotificationsSettings(data.notifications);
+      populateHeartbeatSettings(data.heartbeat);
       populatePersonaSettings(data.persona);
       publishPersonaFromSettings(data.persona);
       populateFanoutSettings(data.fanout);
@@ -623,16 +625,10 @@ export function useSettingsFormState() {
       setServerRestartRequired(Boolean(data.requiresRestart));
     },
     [
-      populateMediaSettings,
-      populateDesktopSettings,
-      populateGoalsSettings,
-      populateIdeasSettings,
-      populateProactiveSettings,
-      populateNotificationsSettings,
-      populatePersonaSettings,
-      populateFanoutSettings,
-      populateWorkspaceSettings,
-      populateContainersSettings,
+      populateMediaSettings, populateDesktopSettings, populateGoalsSettings,
+      populateIdeasSettings, populateProactiveSettings, populateNotificationsSettings,
+      populateHeartbeatSettings, populatePersonaSettings, populateFanoutSettings,
+      populateWorkspaceSettings, populateContainersSettings,
     ]
   );
 
@@ -993,5 +989,6 @@ export function useSettingsFormState() {
     handleAddEmailAccount,
     handleRemoveEmailAccount,
     handleEmailFieldChange,
+    ...heartbeat,
   };
 }

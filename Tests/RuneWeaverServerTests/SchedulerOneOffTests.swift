@@ -206,6 +206,17 @@ struct SchedulerOneOffTests {
                 expiresAt: future.addingTimeInterval(3600)
             ))
         }
+        await #expect(throws: SchedulerStoreError.invalidField(
+            "isMonitor is only valid for recurring or watcher jobs, not one-off runAt jobs"
+        )) {
+            try await store.create(NewSchedulerJob(
+                name: "Monitor check-in",
+                schedule: "",
+                prompt: "Watch price",
+                runAt: future,
+                isMonitor: true
+            ))
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@
 
 export * from "./api/types";
 export * from "./api/settings-types";
+export * from "./api/settings-heartbeat";
 export * from "./api/http";
 export * from "./api/chat";
 export * from "./api/approvals";

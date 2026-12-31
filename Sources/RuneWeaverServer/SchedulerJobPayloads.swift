@@ -60,6 +60,8 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
     public var originSessionID: UUID?
     /// Linked Space identifier, when scoped to a project Space.
     public var spaceID: UUID?
+    /// Whether this recurring/watcher job acts as a stateful diffing monitor.
+    public var isMonitor: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case name
@@ -97,6 +99,8 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         case originSessionIDSnake = "origin_session_id"
         case spaceID
         case spaceIDSnake = "space_id"
+        case isMonitor
+        case isMonitorSnake = "is_monitor"
     }
 
     /// Creates a new-job payload.
@@ -127,7 +131,8 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         expiresAt: Date? = nil,
         createdBy: SchedulerJobCreator? = nil,
         originSessionID: UUID? = nil,
-        spaceID: UUID? = nil
+        spaceID: UUID? = nil,
+        isMonitor: Bool? = nil
     ) {
         self.name = name
         self.schedule = schedule
@@ -156,6 +161,7 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         self.createdBy = createdBy
         self.originSessionID = originSessionID
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
     }
 
     /// Decodes the payload accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -201,6 +207,8 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
             ?? container.decodeIfPresent(UUID.self, forKey: .originSessionIDSnake)
         spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
             ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
+        isMonitor = try container.decodeIfPresent(Bool.self, forKey: .isMonitor)
+            ?? container.decodeIfPresent(Bool.self, forKey: .isMonitorSnake)
     }
 
     /// Encodes the payload mirroring `pollQuery` into `pollContains` for older readers.
@@ -233,6 +241,7 @@ public struct NewSchedulerJob: Sendable, Codable, Equatable {
         try container.encodeIfPresent(createdBy, forKey: .createdBy)
         try container.encodeIfPresent(originSessionID, forKey: .originSessionID)
         try container.encodeIfPresent(spaceID, forKey: .spaceID)
+        try container.encodeIfPresent(isMonitor, forKey: .isMonitor)
     }
 
     fileprivate static func decodeFlexibleDate<K: CodingKey>(
@@ -334,6 +343,8 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
     public var clearExpiresAt: Bool?
     /// Updated Space linkage identifier.
     public var spaceID: UUID?
+    /// Updated stateful monitor flag for recurring/watcher jobs.
+    public var isMonitor: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case name
@@ -375,6 +386,8 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         case clearExpiresAtSnake = "clear_expires_at"
         case spaceID
         case spaceIDSnake = "space_id"
+        case isMonitor
+        case isMonitorSnake = "is_monitor"
     }
 
     /// Creates an update payload.
@@ -409,7 +422,8 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         clearRunAt: Bool? = nil,
         expiresAt: Date? = nil,
         clearExpiresAt: Bool? = nil,
-        spaceID: UUID? = nil
+        spaceID: UUID? = nil,
+        isMonitor: Bool? = nil
     ) {
         self.name = name
         self.schedule = schedule
@@ -442,6 +456,7 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         self.expiresAt = expiresAt
         self.clearExpiresAt = clearExpiresAt
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
     }
 
     /// Decodes the payload accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -491,6 +506,8 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
             ?? container.decodeIfPresent(Bool.self, forKey: .clearExpiresAtSnake)
         spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
             ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
+        isMonitor = try container.decodeIfPresent(Bool.self, forKey: .isMonitor)
+            ?? container.decodeIfPresent(Bool.self, forKey: .isMonitorSnake)
     }
 
     /// Encodes the payload mirroring `pollQuery` into `pollContains` for older readers.
@@ -528,5 +545,6 @@ public struct UpdateSchedulerJob: Sendable, Codable, Equatable {
         try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
         try container.encodeIfPresent(clearExpiresAt, forKey: .clearExpiresAt)
         try container.encodeIfPresent(spaceID, forKey: .spaceID)
+        try container.encodeIfPresent(isMonitor, forKey: .isMonitor)
     }
 }

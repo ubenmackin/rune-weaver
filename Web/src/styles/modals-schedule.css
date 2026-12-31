@@ -332,6 +332,18 @@ button.preset-card {
   border: 1px solid var(--border-color);
 }
 
+.trigger-badge.monitor {
+  background: var(--bg-subtle);
+  color: var(--accent-teal);
+  border: 1px solid var(--accent-blue-border);
+}
+
+.trigger-badge.monitor.error {
+  background: var(--status-red-bg);
+  color: var(--status-red);
+  border: 1px solid var(--status-red-border);
+}
+
 .oneoff-input-row {
   display: flex;
   align-items: center;

@@ -453,6 +453,7 @@ extension ServeCommand {
             goalsConfig: assembly.loaded.config.goals,
             ideasConfig: assembly.loaded.config.ideas,
             proactiveConfig: assembly.loaded.config.proactive,
+            heartbeatConfig: assembly.loaded.config.heartbeat,
             auth: assembly.auth,
             mediaSecrets: sharedSecrets,
             secrets: sharedSecrets,

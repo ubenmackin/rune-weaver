@@ -24,6 +24,7 @@ import {
   DEFAULT_MEDIA_TIMEOUT_SECONDS,
   DEFAULT_PROACTIVE_JUDGE_TIMEOUT_SECONDS,
   DEFAULT_PROACTIVE_MODE,
+  resolveHeartbeatConfig,
   DEFAULT_SEARCH_MAX_RESULTS,
   DEFAULT_SEARCH_SEARXNG_URL,
   DEFAULT_SEARCH_TIMEOUT_SECONDS,
@@ -483,6 +484,13 @@ export function isSettingsFormDirty(form: SettingsForm): boolean {
   if (form.notificationsChatFailed !== storedNotifications.chatFailed) return true;
   if ((form.notificationsPushContact ?? "").trim() !== (storedNotifications.pushContact ?? "").trim())
     return true;
+
+  const storedHeartbeat = resolveHeartbeatConfig(settings.heartbeat ?? undefined);
+  if (form.heartbeatEnabled !== storedHeartbeat.enabled) return true;
+  if (Number(form.heartbeatIntervalMinutes) !== storedHeartbeat.intervalMinutes) return true;
+  if ((form.heartbeatQuietHoursStart ?? "").trim() !== storedHeartbeat.quietHoursStart) return true;
+  if ((form.heartbeatQuietHoursEnd ?? "").trim() !== storedHeartbeat.quietHoursEnd) return true;
+  if ((form.heartbeatChecklist ?? "") !== storedHeartbeat.checklist) return true;
 
   const personaLoaded = form.personaLoadedRef.current ?? {};
   if (trimmed(form.personaAssistantNameDraft) !== (personaAssistantName(personaLoaded) ?? ""))

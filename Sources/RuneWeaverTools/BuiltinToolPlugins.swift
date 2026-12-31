@@ -47,6 +47,7 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        monitorReportInbox: MonitorReportInbox? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -118,6 +119,7 @@ public enum BuiltinToolPlugins {
             goalsConfig: goalsConfig,
             goalUpdatedNotifier: goalUpdatedNotifier,
             schedulerManager: schedulerManager,
+            monitorReportInbox: monitorReportInbox,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier
@@ -176,6 +178,7 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        monitorReportInbox: MonitorReportInbox? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -215,6 +218,7 @@ public enum BuiltinToolPlugins {
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
+            monitorReportInbox: monitorReportInbox,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier,
@@ -266,6 +270,7 @@ public enum BuiltinToolPlugins {
         recipientAliasStore: any MessageAliasStoring? = nil,
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        monitorReportInbox: MonitorReportInbox? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -314,6 +319,7 @@ public enum BuiltinToolPlugins {
             recipientAliasStore: recipientAliasStore,
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
+            monitorReportInbox: monitorReportInbox,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier,
@@ -601,6 +607,7 @@ extension BuiltinToolPlugins {
         goalsConfig: GoalsConfig = GoalsConfig(),
         goalUpdatedNotifier: (@Sendable (Goal, [GoalStep]) async -> Void)? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
+        monitorReportInbox: MonitorReportInbox? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil
@@ -633,6 +640,9 @@ extension BuiltinToolPlugins {
         }
         if let schedulerManager {
             tools += SchedulerTools.makeTools(manager: schedulerManager, sessionSpaceResolver: sessionSpaceResolver)
+        }
+        if let monitorReportInbox {
+            tools += MonitorTools.makeTools(inbox: monitorReportInbox)
         }
         if let spaceStore {
             tools += SpaceTools.makeTools(

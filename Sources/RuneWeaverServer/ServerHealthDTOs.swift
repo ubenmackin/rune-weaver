@@ -67,6 +67,8 @@ public struct HealthResponse: Content, Equatable {
     public let infoNotes: [String]?
     /// Mapped recovery action for a red pulse.
     public let remediation: PulseRemediation
+    /// Live opt-in proactive heartbeat status snapshot.
+    public let heartbeat: HeartbeatStatusSnapshot?
 
     /// Creates a health response.
     public init(
@@ -91,7 +93,8 @@ public struct HealthResponse: Content, Equatable {
         probeVerdict: String? = nil,
         degradedReasons: [String]? = nil,
         infoNotes: [String]? = nil,
-        remediation: PulseRemediation = .none
+        remediation: PulseRemediation = .none,
+        heartbeat: HeartbeatStatusSnapshot? = nil
     ) {
         self.status = Self.normalizedStatus(status)
         self.engine = engine
@@ -137,6 +140,7 @@ public struct HealthResponse: Content, Equatable {
         let notes = HealthSnapshotValue.normalizedInfoNotes(infoNotes)
         self.infoNotes = notes.isEmpty ? nil : notes
         self.remediation = remediation
+        self.heartbeat = heartbeat
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -145,6 +149,7 @@ public struct HealthResponse: Content, Equatable {
         case serverHostname, serverPort, serverAllowedHosts
         case ledgerTip, ledgerVerifiedAt, policyHash, policyVerified, probeVerdict, degradedReasons, infoNotes
         case remediation
+        case heartbeat
     }
 
     /// Decodes tolerantly so payloads from engines that predate staged Start progress still parse
@@ -199,6 +204,7 @@ public struct HealthResponse: Content, Equatable {
         infoNotes = rawNotes.isEmpty ? nil : rawNotes
         let rawRemediation = try container.decodeIfPresent(String.self, forKey: .remediation)
         remediation = PulseRemediation(rawValue: rawRemediation ?? "") ?? .none
+        heartbeat = try container.decodeIfPresent(HeartbeatStatusSnapshot.self, forKey: .heartbeat)
     }
 
     /// Normalizes a pulse status against its closed vocabulary.
@@ -251,5 +257,6 @@ public struct HealthResponse: Content, Equatable {
         try container.encodeIfPresent(degradedReasons, forKey: .degradedReasons)
         try container.encodeIfPresent(infoNotes, forKey: .infoNotes)
         try container.encode(remediation, forKey: .remediation)
+        try container.encodeIfPresent(heartbeat, forKey: .heartbeat)
     }
 }

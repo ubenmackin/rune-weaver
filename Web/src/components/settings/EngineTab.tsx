@@ -15,6 +15,7 @@ import {
   TOOL_ROUNDS_MIN,
 } from "../../api";
 import { AdvancedDisclosure } from "./AdvancedDisclosure";
+import { HeartbeatSettingsCard } from "./HeartbeatSettingsCard";
 import {
   DEFAULT_ENGINE_COMPACTION_THRESHOLD,
 } from "./settingsAdvancedCounts";
@@ -48,6 +49,16 @@ export interface EngineTabProps {
   setProactiveMode: (val: string) => void;
   proactiveJudgeTimeoutSeconds: number | string;
   setProactiveJudgeTimeoutSeconds: (val: number | string) => void;
+  heartbeatEnabled?: boolean;
+  setHeartbeatEnabled?: (val: boolean) => void;
+  heartbeatIntervalMinutes?: number | string;
+  setHeartbeatIntervalMinutes?: (val: number | string) => void;
+  heartbeatQuietHoursStart?: string;
+  setHeartbeatQuietHoursStart?: (val: string) => void;
+  heartbeatQuietHoursEnd?: string;
+  setHeartbeatQuietHoursEnd?: (val: string) => void;
+  heartbeatChecklist?: string;
+  setHeartbeatChecklist?: (val: string) => void;
   settings: SettingsResponse | null;
   validationError?: string | null;
 }
@@ -65,6 +76,16 @@ export function EngineTab({
   setProactiveMode,
   proactiveJudgeTimeoutSeconds,
   setProactiveJudgeTimeoutSeconds,
+  heartbeatEnabled = false,
+  setHeartbeatEnabled,
+  heartbeatIntervalMinutes = 30,
+  setHeartbeatIntervalMinutes,
+  heartbeatQuietHoursStart = "22:00",
+  setHeartbeatQuietHoursStart,
+  heartbeatQuietHoursEnd = "07:00",
+  setHeartbeatQuietHoursEnd,
+  heartbeatChecklist = "",
+  setHeartbeatChecklist,
   settings,
   validationError = null,
 }: EngineTabProps) {
@@ -176,6 +197,24 @@ export function EngineTab({
           </div>
         </div>
       </div>
+      {setHeartbeatEnabled &&
+      setHeartbeatIntervalMinutes &&
+      setHeartbeatQuietHoursStart &&
+      setHeartbeatQuietHoursEnd &&
+      setHeartbeatChecklist ? (
+        <HeartbeatSettingsCard
+          enabled={heartbeatEnabled}
+          setEnabled={setHeartbeatEnabled}
+          intervalMinutes={heartbeatIntervalMinutes}
+          setIntervalMinutes={setHeartbeatIntervalMinutes}
+          quietHoursStart={heartbeatQuietHoursStart}
+          setQuietHoursStart={setHeartbeatQuietHoursStart}
+          quietHoursEnd={heartbeatQuietHoursEnd}
+          setQuietHoursEnd={setHeartbeatQuietHoursEnd}
+          checklist={heartbeatChecklist}
+          setChecklist={setHeartbeatChecklist}
+        />
+      ) : null}
       <AdvancedDisclosure
         tabName="Engine"
         open={advancedOpen}

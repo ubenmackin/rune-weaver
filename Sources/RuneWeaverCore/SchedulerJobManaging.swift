@@ -90,6 +90,7 @@ public struct SchedulerJobSummary: Sendable, Codable, Equatable, Identifiable {
     public let createdBy: SchedulerJobCreator
     public let originSessionID: UUID?
     public let spaceID: UUID?
+    public let isMonitor: Bool
     public let nextFireAt: Date?
     public let lastSuccessfulRunEndedAt: Date?
     public let createdAt: Date
@@ -108,6 +109,7 @@ public struct SchedulerJobSummary: Sendable, Codable, Equatable, Identifiable {
         createdBy: SchedulerJobCreator = .owner,
         originSessionID: UUID? = nil,
         spaceID: UUID? = nil,
+        isMonitor: Bool = false,
         nextFireAt: Date? = nil,
         lastSuccessfulRunEndedAt: Date? = nil,
         createdAt: Date,
@@ -125,6 +127,7 @@ public struct SchedulerJobSummary: Sendable, Codable, Equatable, Identifiable {
         self.createdBy = createdBy
         self.originSessionID = originSessionID
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
         self.nextFireAt = nextFireAt
         self.lastSuccessfulRunEndedAt = lastSuccessfulRunEndedAt
         self.createdAt = createdAt
@@ -142,6 +145,7 @@ public struct SchedulerJobCreateDraft: Sendable, Equatable {
     public let misfirePolicy: SchedulerMisfirePolicy?
     public let originSessionID: UUID?
     public let spaceID: UUID?
+    public let isMonitor: Bool
     public let createdBy: SchedulerJobCreator
 
     public init(
@@ -153,6 +157,7 @@ public struct SchedulerJobCreateDraft: Sendable, Equatable {
         misfirePolicy: SchedulerMisfirePolicy? = nil,
         originSessionID: UUID? = nil,
         spaceID: UUID? = nil,
+        isMonitor: Bool = false,
         createdBy: SchedulerJobCreator = .agent
     ) {
         self.name = name
@@ -163,6 +168,7 @@ public struct SchedulerJobCreateDraft: Sendable, Equatable {
         self.misfirePolicy = misfirePolicy
         self.originSessionID = originSessionID
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
         self.createdBy = createdBy
     }
 }
@@ -179,6 +185,7 @@ public struct SchedulerJobUpdateDraft: Sendable, Equatable {
     public let enabled: Bool?
     public let misfirePolicy: SchedulerMisfirePolicy?
     public let spaceID: UUID?
+    public let isMonitor: Bool?
 
     public init(
         name: String? = nil,
@@ -190,7 +197,8 @@ public struct SchedulerJobUpdateDraft: Sendable, Equatable {
         clearExpiresAt: Bool = false,
         enabled: Bool? = nil,
         misfirePolicy: SchedulerMisfirePolicy? = nil,
-        spaceID: UUID? = nil
+        spaceID: UUID? = nil,
+        isMonitor: Bool? = nil
     ) {
         self.name = name
         self.prompt = prompt
@@ -202,6 +210,7 @@ public struct SchedulerJobUpdateDraft: Sendable, Equatable {
         self.enabled = enabled
         self.misfirePolicy = misfirePolicy
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
     }
 }
 

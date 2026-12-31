@@ -4,6 +4,8 @@ import type React from "react";
 import { useState } from "react";
 import type {
   EmailAccountData,
+  HeartbeatConfigData,
+  HeartbeatSettingsUpdate,
   NotificationsSettingsUpdate,
   ProviderConfigData,
 } from "../../api";
@@ -19,6 +21,7 @@ import {
   listRuns,
   normalizeServerAllowedHost,
   parseServerAllowedHostsText,
+  resolveHeartbeatConfig,
   RUN_LOG_POLL_LIMIT,
   TOOL_ROUNDS_MAX,
   TOOL_ROUNDS_MIN,
@@ -75,6 +78,42 @@ export function buildNotificationsPayload(
     chatFailed,
     ...(pushContact !== undefined ? { pushContact: pushContact.trim() } : {}),
   };
+}
+
+// Assembles the heartbeat patch from changed fields only: an absent stored
+// section resolves to defaults, and the server's partial-apply merge makes an
+// empty patch a safe no-op.
+export function buildHeartbeatPayload(
+  storedRaw: Partial<HeartbeatConfigData> | null | undefined,
+  draft: {
+    enabled: boolean;
+    intervalMinutes: number | string;
+    quietHoursStart: string;
+    quietHoursEnd: string;
+    checklist: string;
+  },
+): HeartbeatSettingsUpdate {
+  const stored = resolveHeartbeatConfig(storedRaw ?? undefined);
+  const patch: HeartbeatSettingsUpdate = {};
+  if (draft.enabled !== stored.enabled) {
+    patch.enabled = draft.enabled;
+  }
+  const nextInterval = Number(draft.intervalMinutes);
+  if (nextInterval !== stored.intervalMinutes) {
+    patch.intervalMinutes = nextInterval;
+  }
+  const nextQuietStart = draft.quietHoursStart.trim();
+  if (nextQuietStart !== stored.quietHoursStart) {
+    patch.quietHoursStart = nextQuietStart;
+  }
+  const nextQuietEnd = draft.quietHoursEnd.trim();
+  if (nextQuietEnd !== stored.quietHoursEnd) {
+    patch.quietHoursEnd = nextQuietEnd;
+  }
+  if (draft.checklist !== stored.checklist) {
+    patch.checklist = draft.checklist;
+  }
+  return patch;
 }
 
 export interface UseSettingsSaveProps {
@@ -772,6 +811,13 @@ export function useSettingsSave({
           form.notificationsChatFailed,
           form.notificationsPushContact
         ),
+        heartbeat: buildHeartbeatPayload(form.settings?.heartbeat, {
+          enabled: form.heartbeatEnabled,
+          intervalMinutes: form.heartbeatIntervalMinutes,
+          quietHoursStart: form.heartbeatQuietHoursStart,
+          quietHoursEnd: form.heartbeatQuietHoursEnd,
+          checklist: form.heartbeatChecklist,
+        }),
         ideas: buildIdeasPayload(
           form.ideasEnabled,
           form.ideasMaxPerCycle,

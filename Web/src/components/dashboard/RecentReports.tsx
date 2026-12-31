@@ -26,6 +26,10 @@ import {
 export type ReportRunKind =
   | "goal"
   | "schedule"
+  | "monitor"
+  | "monitor_unchanged"
+  | "heartbeat"
+  | "heartbeat_ok"
   | "index"
   | "fanout"
   | "fanout_worker"
@@ -40,6 +44,18 @@ export interface ReportRunKindInfo {
 export function getReportRunKind(run: RunLogEntry): ReportRunKindInfo {
   if (run.goalId || run.kind === "goal") {
     return { kind: "goal", label: "Goal", className: "kind-goal" };
+  }
+  if (run.kind === "monitor_unchanged") {
+    return { kind: "monitor_unchanged", label: "Monitor · Quiet", className: "kind-index" };
+  }
+  if (run.kind === "monitor") {
+    return { kind: "monitor", label: "Monitor", className: "kind-schedule" };
+  }
+  if (run.kind === "heartbeat_ok") {
+    return { kind: "heartbeat_ok", label: "Heartbeat · Clear", className: "kind-index" };
+  }
+  if (run.kind === "heartbeat") {
+    return { kind: "heartbeat", label: "Heartbeat", className: "kind-goal" };
   }
   if (run.jobID || run.kind === "scheduler") {
     return { kind: "schedule", label: "Scheduled", className: "kind-schedule" };
@@ -61,6 +77,10 @@ function renderReportKindIcon(kind: ReportRunKind) {
     case "goal":
       return <TargetIcon size={11} />;
     case "schedule":
+    case "monitor":
+    case "monitor_unchanged":
+    case "heartbeat":
+    case "heartbeat_ok":
       return <ClockIcon size={11} />;
     case "index":
       return <SearchIcon size={11} />;
@@ -208,7 +228,9 @@ export default function RecentReports({
     return getSharedRunTitle(run);
   }
 
-  const nonIndexReports = reports.filter((r) => r.kind !== "index");
+  const isRoutineQuietRun = (r: RunLogEntry) =>
+    r.kind === "index" || r.kind === "monitor_unchanged" || r.kind === "heartbeat_ok";
+  const nonIndexReports = reports.filter((r) => !isRoutineQuietRun(r));
   const visiblePool =
     reportFilter === "all" || nonIndexReports.length === 0
       ? reports

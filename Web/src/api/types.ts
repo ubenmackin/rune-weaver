@@ -1,5 +1,6 @@
 // Rune Weaver Dashboard — Shared core types, models, and helpers.
 import { isRecord } from "../typeGuards";
+import type { HeartbeatStatusSnapshot } from "./scheduler";
 
 export type TrustDuration =
   | "thisTime"
@@ -66,6 +67,8 @@ export interface HealthResponse {
   // engines predate the advertisement and because getHealth injects it from the response
   // header when the JSON body carries none; absent degrades to MAX_CONCURRENT_CHAT_TURNS.
   maxConcurrentChatTurns?: number | null;
+  // Live opt-in proactive heartbeat status snapshot. Optional for older engines.
+  heartbeat?: HeartbeatStatusSnapshot | null;
 }
 
 export type ToolErrorKind =

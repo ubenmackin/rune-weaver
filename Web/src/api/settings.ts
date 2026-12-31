@@ -9,6 +9,7 @@ import type {
   FanoutSettingsUpdate,
 } from "./settings-sandbox";
 import { parseLinesToList, formatListToText } from "./settings-sandbox";
+import type { HeartbeatConfigData, HeartbeatSettingsUpdate } from "./settings-heartbeat";
 import type {
   ProviderConfigData,
   EmailAccountData,
@@ -206,6 +207,8 @@ export interface SettingsResponse {
   // Per-type interruption preferences under [notifications]; optional for
   // back-compat with older engines that predate the section.
   notifications?: NotificationsConfigData;
+  // Opt-in proactive heartbeat policy under [heartbeat]; optional for older engines.
+  heartbeat?: HeartbeatConfigData;
   // Proactive Wayfinder suggestion policy under [ideas]; optional for back-compat
   // with older engines that predate the section.
   ideas?: IdeasConfigData;
@@ -293,6 +296,8 @@ export interface UpdateSettingsInput {
   // Partial notifications patch; an omitted patch preserves the stored
   // [notifications] section. Carried on the shared save with live apply.
   notifications?: NotificationsSettingsUpdate;
+  // Partial heartbeat patch; applied live without restarting the engine.
+  heartbeat?: HeartbeatSettingsUpdate;
   // Partial ideas patch; an omitted patch preserves the stored [ideas] section.
   ideas?: IdeasSettingsUpdate;
   // Partial fan-out patch; an omitted patch preserves the stored [fanout] section.

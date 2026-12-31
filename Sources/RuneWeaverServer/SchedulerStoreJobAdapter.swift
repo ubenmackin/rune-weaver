@@ -7,10 +7,12 @@ import RuneWeaverCore
 public struct SchedulerStoreJobAdapter: SchedulerJobManaging, Sendable {
     private let store: SchedulerStore
     private let hub: WSHub
+    private let monitorStates: MonitorStateStore?
 
-    public init(store: SchedulerStore, hub: WSHub) {
+    public init(store: SchedulerStore, hub: WSHub, monitorStates: MonitorStateStore? = nil) {
         self.store = store
         self.hub = hub
+        self.monitorStates = monitorStates
     }
 
     public func listJobs(includeDisabled: Bool, spaceID: UUID?) async -> [SchedulerJobSummary] {
@@ -34,7 +36,8 @@ public struct SchedulerStoreJobAdapter: SchedulerJobManaging, Sendable {
             expiresAt: draft.expiresAt,
             createdBy: draft.createdBy,
             originSessionID: draft.originSessionID,
-            spaceID: draft.spaceID
+            spaceID: draft.spaceID,
+            isMonitor: draft.isMonitor
         )
         do {
             let created = try await store.create(payload)
@@ -56,7 +59,8 @@ public struct SchedulerStoreJobAdapter: SchedulerJobManaging, Sendable {
             clearRunAt: draft.clearRunAt ? true : nil,
             expiresAt: draft.expiresAt,
             clearExpiresAt: draft.clearExpiresAt ? true : nil,
-            spaceID: draft.spaceID
+            spaceID: draft.spaceID,
+            isMonitor: draft.isMonitor
         )
         do {
             let updated = try await store.update(id: id, payload)
@@ -70,6 +74,7 @@ public struct SchedulerStoreJobAdapter: SchedulerJobManaging, Sendable {
     public func deleteJob(id: UUID) async throws -> Bool {
         let removed = await store.delete(id: id)
         if removed {
+            await monitorStates?.deleteState(for: id)
             await hub.broadcastSchedulerJobsChanged()
         }
         return removed
@@ -98,6 +103,7 @@ public struct SchedulerStoreJobAdapter: SchedulerJobManaging, Sendable {
             createdBy: job.createdBy,
             originSessionID: job.originSessionID,
             spaceID: job.spaceID,
+            isMonitor: job.isMonitor,
             nextFireAt: nextFire,
             lastSuccessfulRunEndedAt: job.lastSuccessfulRunEndedAt,
             createdAt: job.createdAt,

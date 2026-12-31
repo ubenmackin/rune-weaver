@@ -49,6 +49,11 @@ extension SchedulerJobConfig {
         "ALTER TABLE scheduler_jobs ADD COLUMN space_id TEXT;"
     ]
 
+    /// Additive column marking recurring/watcher jobs as stateful diffing monitors.
+    public static let monitorColumnMigrationStatements: [String] = [
+        "ALTER TABLE scheduler_jobs ADD COLUMN is_monitor INTEGER NOT NULL DEFAULT 0;"
+    ]
+
     /// Applies the additive cron misfire migrations through a caller-supplied executor.
     public static func applyCronTrackingColumnMigrations(_ exec: (String) -> Void) {
         for statement in cronTrackingColumnMigrationStatements {
@@ -59,6 +64,13 @@ extension SchedulerJobConfig {
     /// Applies the additive one-off, expiry, provenance, and Space migrations.
     public static func applyOneOffColumnMigrations(_ exec: (String) -> Void) {
         for statement in oneOffColumnMigrationStatements {
+            exec(statement)
+        }
+    }
+
+    /// Applies the additive stateful monitor column migration.
+    public static func applyMonitorColumnMigrations(_ exec: (String) -> Void) {
+        for statement in monitorColumnMigrationStatements {
             exec(statement)
         }
     }

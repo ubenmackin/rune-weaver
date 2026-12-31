@@ -73,6 +73,10 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
     public var originSessionID: UUID?
     /// Linked Space identifier, when scoped to a project Space.
     public var spaceID: UUID?
+    /// Whether this recurring/watcher job acts as a stateful diffing monitor.
+    public var isMonitor: Bool
+    /// Transient wire summary populated by `GET /scheduler/jobs` from `MonitorStateStore` (not stored in `scheduler_jobs`).
+    public var monitorState: MonitorStateSummary?
 
     private enum CodingKeys: String, CodingKey {
         case id, name, schedule, prompt, enabled
@@ -99,6 +103,9 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         case originSessionIDSnake = "origin_session_id"
         case spaceID
         case spaceIDSnake = "space_id"
+        case isMonitor
+        case isMonitorSnake = "is_monitor"
+        case monitorState
     }
 
     /// Creates a scheduler job.
@@ -136,7 +143,9 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         firedAt: Date? = nil,
         createdBy: SchedulerJobCreator = .owner,
         originSessionID: UUID? = nil,
-        spaceID: UUID? = nil
+        spaceID: UUID? = nil,
+        isMonitor: Bool = false,
+        monitorState: MonitorStateSummary? = nil
     ) {
         self.id = id
         self.name = name
@@ -173,6 +182,8 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         self.createdBy = createdBy
         self.originSessionID = originSessionID
         self.spaceID = spaceID
+        self.isMonitor = isMonitor
+        self.monitorState = monitorState
     }
 
     /// Decodes a job accepting `pollContains`/`poll_contains` as aliases for `pollQuery`.
@@ -225,6 +236,10 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
             ?? container.decodeIfPresent(UUID.self, forKey: .originSessionIDSnake)
         spaceID = try container.decodeIfPresent(UUID.self, forKey: .spaceID)
             ?? container.decodeIfPresent(UUID.self, forKey: .spaceIDSnake)
+        isMonitor = try container.decodeIfPresent(Bool.self, forKey: .isMonitor)
+            ?? container.decodeIfPresent(Bool.self, forKey: .isMonitorSnake)
+            ?? false
+        monitorState = try container.decodeIfPresent(MonitorStateSummary.self, forKey: .monitorState)
     }
 
     /// Encodes a job mirroring `pollQuery` into `pollContains` for older readers.
@@ -264,6 +279,8 @@ public struct SchedulerJob: Sendable, Codable, Equatable, Identifiable {
         try container.encode(createdBy, forKey: .createdBy)
         try container.encodeIfPresent(originSessionID, forKey: .originSessionID)
         try container.encodeIfPresent(spaceID, forKey: .spaceID)
+        try container.encode(isMonitor, forKey: .isMonitor)
+        try container.encodeIfPresent(monitorState, forKey: .monitorState)
     }
 
     /// Whether the job has a one-off check-in trigger.
@@ -376,6 +393,7 @@ public actor SchedulerStore {
             oneOff: OneOffValidationFields(
                 runAt: input.runAt,
                 expiresAt: input.expiresAt,
+                isMonitor: input.isMonitor ?? false,
                 validateRunAtBounds: input.runAt != nil,
                 validateExpiresAtBounds: input.expiresAt != nil
             )
@@ -416,7 +434,8 @@ public actor SchedulerStore {
             expiresAt: input.expiresAt,
             createdBy: input.createdBy ?? .owner,
             originSessionID: input.originSessionID,
-            spaceID: input.spaceID
+            spaceID: input.spaceID,
+            isMonitor: input.isMonitor ?? false
         )
         jobs[job.id] = job
         if let dbPath {
@@ -489,6 +508,7 @@ public actor SchedulerStore {
             oneOff: OneOffValidationFields(
                 runAt: existing.runAt,
                 expiresAt: existing.expiresAt,
+                isMonitor: existing.isMonitor,
                 validateRunAtBounds: input.runAt != nil,
                 validateExpiresAtBounds: input.expiresAt != nil
             )
@@ -516,145 +536,6 @@ public actor SchedulerStore {
             #endif
         }
         return updatedJob
-    }
-
-    private static func applyUpdates(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        applyCoreFields(to: &existing, from: input)
-        applyOneOffFields(to: &existing, from: input)
-        applyPollFields(to: &existing, from: input)
-        applyBudgetFields(to: &existing, from: input)
-        applyWatcherFields(to: &existing, from: input)
-    }
-
-    /// One-off fire instant, expiry, and Space linkage updates.
-    private static func applyOneOffFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if input.clearRunAt == true {
-            existing.runAt = nil
-            existing.firedAt = nil
-        }
-        if let runAt = input.runAt {
-            existing.runAt = runAt
-            // Rescheduling to a new fire instant clears any prior fired stamp.
-            existing.firedAt = nil
-        }
-        if input.clearExpiresAt == true {
-            existing.expiresAt = nil
-        }
-        if let expiresAt = input.expiresAt {
-            existing.expiresAt = expiresAt
-        }
-        if let spaceID = input.spaceID {
-            existing.spaceID = spaceID
-        }
-    }
-
-    /// Schedule plus prompt plus enabled state.
-    private static func applyCoreFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if let schedule = input.schedule {
-            existing.schedule = schedule.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if let prompt = input.prompt {
-            existing.prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if let enabled = input.enabled {
-            existing.enabled = enabled
-        }
-        if let emailReportJob = input.emailReportJob {
-            existing.emailReportJob = emailReportJob
-        }
-    }
-
-    /// Poll trigger fields plus the clear-poll reset.
-    private static func applyPollFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if input.clearPoll == true {
-            existing.pollAccount = nil
-            existing.pollQuery = nil
-            existing.pollContains = nil
-            existing.pollMailbox = nil
-            existing.pollIntervalSeconds = nil
-            existing.pollLimit = nil
-            existing.pollFrom = nil
-            existing.pollSubject = nil
-            existing.pollUnreadOnly = false
-            existing.pollSinceDays = nil
-        }
-        if let pollAccount = input.pollAccount {
-            existing.pollAccount = normalizedOptional(pollAccount)
-        }
-        // `pollContains` aliases `pollQuery` so dashboard saves stay filtering
-        // on the same text even when only one spelling arrives.
-        if let pollQuery = input.pollQuery ?? input.pollContains {
-            let normalized = normalizedOptional(pollQuery)
-            existing.pollQuery = normalized
-            existing.pollContains = normalized
-        } else if input.pollQuery != nil || input.pollContains != nil {
-            existing.pollQuery = nil
-            existing.pollContains = nil
-        }
-        if let pollMailbox = input.pollMailbox {
-            existing.pollMailbox = normalizedOptional(pollMailbox)
-        }
-        if let interval = input.pollIntervalSeconds {
-            existing.pollIntervalSeconds = interval
-        }
-        if let limit = input.pollLimit {
-            existing.pollLimit = EmailPollRule.clampedLimit(limit)
-        }
-        applyPollTextFields(to: &existing, from: input)
-    }
-
-    /// Sender plus subject plus flags for poll filters.
-    private static func applyPollTextFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if let pollFrom = input.pollFrom {
-            existing.pollFrom = normalizedOptional(pollFrom)
-        }
-        if let pollSubject = input.pollSubject {
-            existing.pollSubject = normalizedOptional(pollSubject)
-        }
-        if let pollUnreadOnly = input.pollUnreadOnly {
-            existing.pollUnreadOnly = pollUnreadOnly
-        }
-        if let pollSinceDays = input.pollSinceDays {
-            existing.pollSinceDays = pollSinceDays
-        }
-    }
-
-    /// Tool budget fields plus the clear-budget reset.
-    private static func applyBudgetFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if input.clearToolBudget == true {
-            existing.maxToolIterations = nil
-            existing.onToolLimit = nil
-        }
-        if let maxToolIterations = input.maxToolIterations {
-            existing.maxToolIterations = maxToolIterations
-        }
-        if let onToolLimit = input.onToolLimit {
-            existing.onToolLimit = normalizedOptional(onToolLimit)
-        }
-    }
-
-    /// Watcher source plus rules plus calendar details.
-    private static func applyWatcherFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
-        if input.clearWatcher == true {
-            existing.watcherSource = nil
-            existing.calendarLeadTimeMinutes = nil
-            existing.calendarNames = nil
-        }
-        if input.clearRules == true {
-            existing.rules = nil
-        }
-        if let watcherSource = input.watcherSource {
-            existing.watcherSource = watcherSource
-        }
-        if let rules = input.rules {
-            existing.rules = rules
-        }
-        if let calendarLeadTime = input.calendarLeadTimeMinutes {
-            existing.calendarLeadTimeMinutes = calendarLeadTime
-        }
-        if let calendarNames = input.calendarNames {
-            existing.calendarNames = calendarNames
-        }
     }
 
     /// Deletes one job. Unknown identifiers are a no-op.
@@ -714,6 +595,150 @@ public actor SchedulerStore {
     public init(from config: SchedulerConfig = .empty, dbPath: String? = nil) {
         self.dbPath = dbPath
         self.jobs = Self.seedInMemory(from: config)
+    }
+}
+
+extension SchedulerStore {
+    fileprivate static func applyUpdates(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        applyCoreFields(to: &existing, from: input)
+        applyOneOffFields(to: &existing, from: input)
+        applyPollFields(to: &existing, from: input)
+        applyBudgetFields(to: &existing, from: input)
+        applyWatcherFields(to: &existing, from: input)
+    }
+
+    /// One-off fire instant, expiry, and Space linkage updates.
+    fileprivate static func applyOneOffFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if input.clearRunAt == true {
+            existing.runAt = nil
+            existing.firedAt = nil
+        }
+        if let runAt = input.runAt {
+            existing.runAt = runAt
+            // Rescheduling to a new fire instant clears any prior fired stamp.
+            existing.firedAt = nil
+        }
+        if input.clearExpiresAt == true {
+            existing.expiresAt = nil
+        }
+        if let expiresAt = input.expiresAt {
+            existing.expiresAt = expiresAt
+        }
+        if let spaceID = input.spaceID {
+            existing.spaceID = spaceID
+        }
+        if let isMonitor = input.isMonitor {
+            existing.isMonitor = isMonitor
+        }
+    }
+
+    /// Schedule plus prompt plus enabled state.
+    fileprivate static func applyCoreFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if let schedule = input.schedule {
+            existing.schedule = schedule.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let prompt = input.prompt {
+            existing.prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let enabled = input.enabled {
+            existing.enabled = enabled
+        }
+        if let emailReportJob = input.emailReportJob {
+            existing.emailReportJob = emailReportJob
+        }
+    }
+
+    /// Poll trigger fields plus the clear-poll reset.
+    fileprivate static func applyPollFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if input.clearPoll == true {
+            existing.pollAccount = nil
+            existing.pollQuery = nil
+            existing.pollContains = nil
+            existing.pollMailbox = nil
+            existing.pollIntervalSeconds = nil
+            existing.pollLimit = nil
+            existing.pollFrom = nil
+            existing.pollSubject = nil
+            existing.pollUnreadOnly = false
+            existing.pollSinceDays = nil
+        }
+        if let pollAccount = input.pollAccount {
+            existing.pollAccount = normalizedOptional(pollAccount)
+        }
+        // `pollContains` aliases `pollQuery` so dashboard saves stay filtering
+        // on the same text even when only one spelling arrives.
+        if let pollQuery = input.pollQuery ?? input.pollContains {
+            let normalized = normalizedOptional(pollQuery)
+            existing.pollQuery = normalized
+            existing.pollContains = normalized
+        } else if input.pollQuery != nil || input.pollContains != nil {
+            existing.pollQuery = nil
+            existing.pollContains = nil
+        }
+        if let pollMailbox = input.pollMailbox {
+            existing.pollMailbox = normalizedOptional(pollMailbox)
+        }
+        if let interval = input.pollIntervalSeconds {
+            existing.pollIntervalSeconds = interval
+        }
+        if let limit = input.pollLimit {
+            existing.pollLimit = EmailPollRule.clampedLimit(limit)
+        }
+        applyPollTextFields(to: &existing, from: input)
+    }
+
+    /// Sender plus subject plus flags for poll filters.
+    fileprivate static func applyPollTextFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if let pollFrom = input.pollFrom {
+            existing.pollFrom = normalizedOptional(pollFrom)
+        }
+        if let pollSubject = input.pollSubject {
+            existing.pollSubject = normalizedOptional(pollSubject)
+        }
+        if let pollUnreadOnly = input.pollUnreadOnly {
+            existing.pollUnreadOnly = pollUnreadOnly
+        }
+        if let pollSinceDays = input.pollSinceDays {
+            existing.pollSinceDays = pollSinceDays
+        }
+    }
+
+    /// Tool budget fields plus the clear-budget reset.
+    fileprivate static func applyBudgetFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if input.clearToolBudget == true {
+            existing.maxToolIterations = nil
+            existing.onToolLimit = nil
+        }
+        if let maxToolIterations = input.maxToolIterations {
+            existing.maxToolIterations = maxToolIterations
+        }
+        if let onToolLimit = input.onToolLimit {
+            existing.onToolLimit = normalizedOptional(onToolLimit)
+        }
+    }
+
+    /// Watcher source plus rules plus calendar details.
+    fileprivate static func applyWatcherFields(to existing: inout SchedulerJob, from input: UpdateSchedulerJob) {
+        if input.clearWatcher == true {
+            existing.watcherSource = nil
+            existing.calendarLeadTimeMinutes = nil
+            existing.calendarNames = nil
+        }
+        if input.clearRules == true {
+            existing.rules = nil
+        }
+        if let watcherSource = input.watcherSource {
+            existing.watcherSource = watcherSource
+        }
+        if let rules = input.rules {
+            existing.rules = rules
+        }
+        if let calendarLeadTime = input.calendarLeadTimeMinutes {
+            existing.calendarLeadTimeMinutes = calendarLeadTime
+        }
+        if let calendarNames = input.calendarNames {
+            existing.calendarNames = calendarNames
+        }
     }
 }
 

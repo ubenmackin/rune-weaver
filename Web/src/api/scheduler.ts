@@ -560,6 +560,26 @@ export function validateEventRules(
 export type SchedulerMisfirePolicy = "strict" | "catch_up";
 export type SchedulerJobCreator = "owner" | "agent";
 
+export interface MonitorStateSummary {
+  lastCheckedAt?: string | null;
+  lastChangedAt?: string | null;
+  lastSummary?: string | null;
+  consecutiveUnchanged: number;
+  consecutiveErrors: number;
+}
+
+export interface HeartbeatStatusSnapshot {
+  enabled: boolean;
+  intervalMinutes: number;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  inQuietHours: boolean;
+  lastBeatAt?: string | null;
+  nextBeatAt?: string | null;
+  lastOutcome?: string | null;
+  lastSummary?: string | null;
+}
+
 export interface SchedulerJob {
   id: string;
   name: string;
@@ -591,6 +611,8 @@ export interface SchedulerJob {
   rules?: EventRule[] | null;
   calendarLeadTimeMinutes?: number | null;
   calendarNames?: string[] | null;
+  isMonitor?: boolean;
+  monitorState?: MonitorStateSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -647,6 +669,7 @@ export interface NewSchedulerJobInput {
   createdBy?: SchedulerJobCreator | null;
   originSessionID?: string | null;
   spaceID?: string | null;
+  isMonitor?: boolean;
   pollAccount?: string | null;
   pollQuery?: string | null;
   pollContains?: string | null;
@@ -706,6 +729,7 @@ export interface UpdateSchedulerJobInput {
   expiresAt?: string | null;
   clearExpiresAt?: boolean;
   spaceID?: string | null;
+  isMonitor?: boolean;
 }
 
 
@@ -777,6 +801,21 @@ export function bookScheduledSend(
 export function cancelScheduledSend(id: string): Promise<ScheduledSend> {
   return fetchJson<ScheduledSend>(`/scheduler/sends/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Proactive heartbeat status & manual trigger
+// ---------------------------------------------------------------------------
+
+export function getHeartbeatStatus(): Promise<HeartbeatStatusSnapshot> {
+  return fetchJson<HeartbeatStatusSnapshot>("/scheduler/heartbeat");
+}
+
+export function runHeartbeatNow(): Promise<HeartbeatStatusSnapshot> {
+  return fetchJson<HeartbeatStatusSnapshot>("/scheduler/heartbeat/run", {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
 
