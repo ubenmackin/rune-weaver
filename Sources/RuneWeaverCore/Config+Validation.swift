@@ -36,6 +36,7 @@ extension RuneWeaverConfig {
         try validateWorkspaceSection()
         try validatePersonaSection()
         try validateNotificationsSection()
+        try heartbeat.validate()
     }
 
     private func validateEngineSection() throws {

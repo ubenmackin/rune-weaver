@@ -129,6 +129,16 @@ export function SettingsFormPanels({
           setProactiveMode={form.setProactiveMode}
           proactiveJudgeTimeoutSeconds={form.proactiveJudgeTimeoutSeconds}
           setProactiveJudgeTimeoutSeconds={form.setProactiveJudgeTimeoutSeconds}
+          heartbeatEnabled={form.heartbeatEnabled}
+          setHeartbeatEnabled={form.setHeartbeatEnabled}
+          heartbeatIntervalMinutes={form.heartbeatIntervalMinutes}
+          setHeartbeatIntervalMinutes={form.setHeartbeatIntervalMinutes}
+          heartbeatQuietHoursStart={form.heartbeatQuietHoursStart}
+          setHeartbeatQuietHoursStart={form.setHeartbeatQuietHoursStart}
+          heartbeatQuietHoursEnd={form.heartbeatQuietHoursEnd}
+          setHeartbeatQuietHoursEnd={form.setHeartbeatQuietHoursEnd}
+          heartbeatChecklist={form.heartbeatChecklist}
+          setHeartbeatChecklist={form.setHeartbeatChecklist}
           settings={form.settings}
           validationError={save.error}
         />

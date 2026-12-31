@@ -61,6 +61,7 @@ extension RuneWeaverConfig {
         lines += renderWorkspaceTOML()
         lines += renderPersonaTOML()
         lines += renderNotificationsTOML()
+        lines += renderHeartbeatTOML()
         return lines.joined(separator: "\n")
     }
 

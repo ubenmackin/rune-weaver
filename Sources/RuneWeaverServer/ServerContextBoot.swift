@@ -14,6 +14,8 @@ extension ServerContext {
         let bus: ToolBus
         let goalStore: GoalStore
         let spaceStore: SpaceStore
+        let monitorStateStore: MonitorStateStore
+        let monitorReportInbox: MonitorReportInbox
         let goalEngine: GoalEngine
         let ideasStore: IdeasStore
         let ideasEngine: IdeasEngine?
@@ -73,11 +75,15 @@ extension ServerContext {
         let indexCoordinator: IndexCoordinator?
         let goalStore: GoalStore
         let spaceStore: SpaceStore
+        let monitorStateStore: MonitorStateStore
+        let monitorReportInbox: MonitorReportInbox
         let goalEngine: GoalEngine
         /// Proactive suggestion engine, or nil when `[ideas]` is disabled.
         let ideasEngine: IdeasEngine?
         /// Interruption policy from `[proactive]` so the worker gate matches file config.
         let proactiveConfig: ProactiveConfig
+        /// Opt-in proactive heartbeat policy from `[heartbeat]`.
+        let heartbeatConfig: HeartbeatConfig
         let fanOutConfig: FanOutConfig
         let activeTurns: ActiveTurnTracker
         let persona: PersonaConfig
@@ -114,6 +120,8 @@ extension ServerContext {
         let resolvedGoalDBPath = config.episodesDBPath ?? MemoryConfig.defaultEpisodesDBPath
         let goalStore = GoalStore(dbPath: resolvedGoalDBPath)
         let spaceStore = SpaceStore(dbPath: goalStore.dbPath)
+        let monitorStateStore = MonitorStateStore(dbPath: goalStore.dbPath)
+        let monitorReportInbox = MonitorReportInbox()
         // Ideas share the goals database and the serving provider; the engine
         // stays nil while `[ideas]` is disabled so a stock install never spends
         // a background review call.
@@ -148,6 +156,8 @@ extension ServerContext {
             bus: bus,
             goalStore: goalStore,
             spaceStore: spaceStore,
+            monitorStateStore: monitorStateStore,
+            monitorReportInbox: monitorReportInbox,
             goalEngine: goalEngine,
             ideasStore: ideasStore,
             ideasEngine: ideasEngine,
@@ -185,6 +195,8 @@ extension ServerContext {
         let scheduledSendBooking: any ScheduledSendBooking?
         /// Seam letting `scheduler.*` tools manage jobs and one-off check-ins.
         let schedulerManager: any SchedulerJobManaging?
+        /// Turn-scoped inbox receiving `monitor.report` calls strictly during monitor/heartbeat turns.
+        let monitorReportInbox: MonitorReportInbox
         /// Resolves the active session's Space for auto-inheritance on `scheduler.create`.
         let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
         /// Durable project Space store backing `space.*` tools.
@@ -229,6 +241,7 @@ extension ServerContext {
             goalUpdatedNotifier: args.goalUpdatedNotifier,
             scheduledSendBooking: args.scheduledSendBooking,
             schedulerManager: args.schedulerManager,
+            monitorReportInbox: args.monitorReportInbox,
             sessionSpaceResolver: args.sessionSpaceResolver,
             spaceStore: args.spaceStore,
             spaceMutatedNotifier: args.spaceMutatedNotifier,
@@ -292,7 +305,10 @@ extension ServerContext {
             ideasEngine: args.ideasEngine,
             activeTurns: args.activeTurns,
             proactiveConfig: args.proactiveConfig,
-            judgeLLM: args.llm
+            judgeLLM: args.llm,
+            monitorStateStore: args.monitorStateStore,
+            monitorReportInbox: args.monitorReportInbox,
+            heartbeatConfig: args.heartbeatConfig
         )
         // Fan-out resolves over the shared orchestrator and run-log store so workers observe the
         // same model posture as chat, with the serving provider as the background reviewer.
@@ -471,7 +487,12 @@ extension ServerContext {
             },
             fanOutEngine: args.fanOutEngine,
             scheduledSendBooking: SchedulerStoreBookingAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
-            schedulerManager: SchedulerStoreJobAdapter(store: args.services.durable.scheduler, hub: args.services.durable.hub),
+            schedulerManager: SchedulerStoreJobAdapter(
+                store: args.services.durable.scheduler,
+                hub: args.services.durable.hub,
+                monitorStates: args.services.monitorStateStore
+            ),
+            monitorReportInbox: args.services.monitorReportInbox,
             sessionSpaceResolver: { [conversations = args.goals.conversations] sessionID in
                 await conversations.session(id: sessionID)?.spaceID
             },
@@ -683,6 +704,7 @@ extension ServerContext {
         goalsConfig: GoalsConfig = GoalsConfig(),
         ideasConfig: IdeasConfig = IdeasConfig(),
         proactiveConfig: ProactiveConfig = ProactiveConfig(),
+        heartbeatConfig: HeartbeatConfig = HeartbeatConfig(),
         auth: ServerAuth? = nil,
         fanOutConfig: FanOutConfig = FanOutConfig(),
         browserGateway: any BrowserPlaywrightGateway? = nil,
@@ -767,8 +789,10 @@ extension ServerContext {
             approvals: services.approvals, permissionGate: permissionGate, embedder: embedder,
             securityConfig: securityConfig, recallBudgets: recallBudgets.clamped(), durable: services.durable,
             notifier: webPush.combinedNotifier, indexCoordinator: indexCoordinator,
-            goalStore: services.goalStore, spaceStore: services.spaceStore, goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
-            proactiveConfig: proactiveConfig, fanOutConfig: fanOutConfig,
+            goalStore: services.goalStore, spaceStore: services.spaceStore,
+            monitorStateStore: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
+            goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
+            proactiveConfig: proactiveConfig, heartbeatConfig: heartbeatConfig, fanOutConfig: fanOutConfig,
             activeTurns: activeTurns, persona: persona, mediaStore: resolvedMediaStore
         ))
         let egressSupervisor = try await registerAllTools(ToolRegistrationArgs(
@@ -796,9 +820,11 @@ extension ServerContext {
             mediaTransport: mediaTransport, searchEnsurer: searchEnsurer, mediaSecrets: mediaSecrets,
             secrets: secrets, desktopCaptureBridge: desktopCaptureBridge,
             desktopControlBridge: desktopControlBridge, desktopConfig: desktopConfig,
-            goals: services.goalStore, spaces: services.spaceStore, goalEngine: services.goalEngine, goalsConfig: goalsConfig,
+            goals: services.goalStore, spaces: services.spaceStore,
+            monitorStates: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
+            goalEngine: services.goalEngine, goalsConfig: goalsConfig,
             ideas: services.ideasStore, ideasEngine: services.ideasEngine, ideasConfig: ideasConfig,
-            proactiveConfig: proactiveConfig, stagedFiles: stagedFilesStore, fanOut: engines.fanOutEngine,
+            proactiveConfig: proactiveConfig, heartbeatConfig: heartbeatConfig, stagedFiles: stagedFilesStore, fanOut: engines.fanOutEngine,
             policyStore: resolvedPolicyStore, egressSupervisor: egressSupervisor,
             mediaConfig: toolConfigs.media, emailConfig: toolConfigs.email,
             llmServerURLs: toolConfigs.llmServerURLs, workspaceConfig: workspaceConfig,

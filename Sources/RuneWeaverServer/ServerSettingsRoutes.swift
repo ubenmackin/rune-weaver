@@ -115,21 +115,7 @@ private func handlePutSettings(req: Request) async throws -> Response {
         // diverge.
         let prebuiltIndexComponents = try await preflightLiveIndexPolicy(savedConfig: config, context: liveContext, patchPresent: body.index != nil)
         if bashChanged {
-            // Prove the rendered bytes reparse to the merged bash before touching
-            // the durable file, so a serialization gap never leaves the file
-            // holding a policy the live tools refuse to adopt.
-            let proofURL = FileManager.default.temporaryDirectory.appendingPathComponent("runeweaver-bash-proof-\(UUID().uuidString).toml")
-            defer { try? FileManager.default.removeItem(at: proofURL) }
-            let reparsed: RuneWeaverConfig
-            do {
-                try config.save(to: proofURL)
-                reparsed = try RuneWeaverConfig.load(from: proofURL)
-            } catch {
-                throw Abort(.internalServerError, reason: "Saved bash policy did not round-trip; refusing to update live tools: \(error)")
-            }
-            guard reparsed.bash == config.bash else {
-                throw Abort(.internalServerError, reason: "Saved bash policy did not round-trip; refusing to update live tools.")
-            }
+            try verifyBashRoundTrip(config: config)
         }
         // Fail-closed pre-save probe: resolve the LLM swap before the file persists so a rejected
         // provider set leaves both the durable file and the live engines on the stored generation.
@@ -149,6 +135,7 @@ private func handlePutSettings(req: Request) async throws -> Response {
         await reloadLiveBashFilesTools(body: body, config: config, context: liveContext, bashChanged: bashChanged, containersChanged: containersChanged)
         await reloadLiveFanOut(body: body, config: config, context: liveContext)
         await reloadLiveNotifications(body: body, config: config, context: liveContext)
+        await reloadLiveHeartbeat(body: body, config: config, context: liveContext)
         await liveContext.voiceService.updateConfig(config.voice)
         try await reloadLiveIndexPolicy(body: body, config: config, context: liveContext, prebuilt: prebuiltIndexComponents)
         // Configured services seed the allowlist through the shared derivation
@@ -616,6 +603,29 @@ private func reloadLiveNotifications(body: UpdateSettingsRequest, config: RuneWe
         }
         await coordinator.setReporter(reporter)
     }
+}
+
+/// Proves the rendered bash policy reparses identically before touching the durable config file.
+private func verifyBashRoundTrip(config: RuneWeaverConfig) throws {
+    let proofURL = FileManager.default.temporaryDirectory.appendingPathComponent("runeweaver-bash-proof-\(UUID().uuidString).toml")
+    defer { try? FileManager.default.removeItem(at: proofURL) }
+    let reparsed: RuneWeaverConfig
+    do {
+        try config.save(to: proofURL)
+        reparsed = try RuneWeaverConfig.load(from: proofURL)
+    } catch {
+        throw Abort(.internalServerError, reason: "Saved bash policy did not round-trip; refusing to update live tools: \(error)")
+    }
+    guard reparsed.bash == config.bash else {
+        throw Abort(.internalServerError, reason: "Saved bash policy did not round-trip; refusing to update live tools.")
+    }
+}
+
+/// Pushes saved `[heartbeat]` settings live onto the scheduler worker and refreshes dashboards.
+private func reloadLiveHeartbeat(body: UpdateSettingsRequest, config: RuneWeaverConfig, context: ServerContext) async {
+    guard body.carriesHeartbeatPatch else { return }
+    await context.schedulerWorker.updateHeartbeat(config.heartbeat)
+    await context.hub.broadcast(text: #"{"type":"health_updated"}"#)
 }
 
 /// Applies the saved `[index]` policy to the live engine so the next run uses new values without a

@@ -233,6 +233,9 @@ private func handleResumeFailure(
         response: "Resume failed for approval \(id.uuidString): \(detail)"
     ) ?? stranded
     await context.hub.broadcastRun(updated)
+    if stranded.kind == "monitor" || stranded.kind == "monitor_unchanged" {
+        _ = await context.monitorReportInbox.finishTurn(sessionID: failedSessionID)
+    }
 }
 
 /// Records or updates the run log entry after a parked approval finishes.
@@ -270,6 +273,24 @@ private func recordResumedRun(
     }
     let finalStatus = resolvedResumeStatus(approved: approved, resumed: resumed)
     if let awaiting = await awaitingParkedRun(for: resumed, decidedCallID: decidedCallID, context: context) {
+        let isMonitorKind = awaiting.kind == "monitor" || awaiting.kind == "monitor_unchanged"
+        if finalStatus == "ok", !resumed.isBudgetExceeded, isMonitorKind, let jobID = awaiting.jobID,
+           let job = await context.scheduler.job(id: jobID)
+        {
+            if resumed.shouldAdvanceSchedulerCursor {
+                await context.scheduler.recordSuccessfulRun(id: jobID)
+            }
+            _ = await context.schedulerWorker.settleMonitorSuccess(
+                job: job,
+                sessionID: resumed.sessionID,
+                runID: awaiting.id,
+                response: resumed,
+                timing: (startedAt: awaiting.timestamp, finishedAt: Date()),
+                reason: .cron
+            )
+            await context.hub.broadcastSchedulerJobsChanged()
+            return
+        }
         let updated = await context.runs.update(
             id: awaiting.id,
             status: finalStatus,
@@ -308,6 +329,9 @@ private func recordResumedRun(
             }
             await context.schedulerWorker.broadcastGoalSnapshot(goalID: goalID, store: context.goals)
         }
+        if awaiting.kind == "monitor" || awaiting.kind == "monitor_unchanged" {
+            _ = await context.monitorReportInbox.finishTurn(sessionID: resumed.sessionID)
+        }
         return
     }
     let startLabel = approved ? "Approved" : "Denied"
@@ -344,11 +368,19 @@ func makeSchedulerRunSession(job: SchedulerJob, startTime: Date, conversations: 
 func registerSchedulerCRUDRoutes(_ app: Application) {
     let jobs = app.grouped(PathComponent.constant(ServerPaths.scheduler), PathComponent.constant(ServerPaths.jobs))
     jobs.get { req async throws -> SchedulerJobsResponse in
-        let all = await req.application.runeWeaver.scheduler.list()
-        if let limit = try parseQueryLimit(req, min: 1, max: SchedulerStore.maxJobs) {
-            return SchedulerJobsResponse(jobs: Array(all.prefix(limit)))
+        let context = req.application.runeWeaver
+        let all = await context.scheduler.list()
+        let monitorMap = await context.monitorStates.allStates()
+        let enriched = all.map { job -> SchedulerJob in
+            guard job.isMonitor, let state = monitorMap[job.id] else { return job }
+            var copy = job
+            copy.monitorState = state.summary
+            return copy
         }
-        return SchedulerJobsResponse(jobs: all)
+        if let limit = try parseQueryLimit(req, min: 1, max: SchedulerStore.maxJobs) {
+            return SchedulerJobsResponse(jobs: Array(enriched.prefix(limit)))
+        }
+        return SchedulerJobsResponse(jobs: enriched)
     }
     jobs.post { req async throws -> SchedulerJob in
         let body = try req.content.decode(NewSchedulerJob.self)
@@ -404,6 +436,7 @@ func registerSchedulerCRUDRoutes(_ app: Application) {
         guard removed else {
             throw Abort(.notFound, reason: "Unknown job \(raw)")
         }
+        await req.application.runeWeaver.monitorStates.deleteState(for: id)
         // Deletion changes what the Schedules panel lists, so open dashboards
         // refetch instead of showing a phantom row.
         await req.application.runeWeaver.hub.broadcastSchedulerJobsChanged()
@@ -463,7 +496,7 @@ private func handleSchedulerRun(req: Request) async throws -> OrchestratorRespon
     let sessionID = await makeSchedulerRunSession(job: job, startTime: startTime, conversations: context.conversations)
 
     let initialEntry = await context.runs.append(
-        kind: "scheduler",
+        kind: job.isMonitor ? "monitor" : "scheduler",
         status: "running",
         message: job.prompt,
         jobID: id,
@@ -501,7 +534,13 @@ private func executeManualJobRun(
         // Manual runs carry the same framework cursor as automatic ticks; because the initial job
         // predates the single-flight lock, the prompt is re-read from the freshest stored cursor
         // under the lock, keeping both paths identical.
-        let effectivePrompt = await context.schedulerWorker.freshSchedulerRunPrompt(for: job)
+        let effectivePrompt = await context.schedulerWorker.monitorRunPrompt(
+            basePrompt: context.schedulerWorker.freshSchedulerRunPrompt(for: job),
+            for: job
+        )
+        if job.isMonitor {
+            await context.monitorReportInbox.beginTurn(sessionID: sessionID)
+        }
         let response = try await context.orchestrator.process(
             input: UserInput(
                 text: effectivePrompt,
@@ -521,6 +560,15 @@ private func executeManualJobRun(
         // the same inbox resume path in their session. Budget exceeded turns finish with
         // forced diagnostic synthesis and budget_exceeded status.
         await broadcastParkedApprovals(for: response, context: context)
+        if await settleManualMonitorSuccess(
+            job: job, sessionID: sessionID, initialEntry: initialEntry,
+            timing: (startedAt: startTime, finishedAt: finishedAt), response: response, context: context
+        ) {
+            return response
+        }
+        if job.isMonitor, response.isBudgetExceeded {
+            _ = await context.monitorReportInbox.finishTurn(sessionID: sessionID)
+        }
         let runStatus = if response.isParked {
             "awaiting_approval"
         } else if response.isBudgetExceeded {
@@ -579,6 +627,33 @@ private func executeManualJobRun(
     }
 }
 
+/// Settles a successful manual monitor run through monitor settlement, releasing the run lock.
+private func settleManualMonitorSuccess(
+    job: SchedulerJob,
+    sessionID: UUID,
+    initialEntry: RunLogEntry,
+    timing: (startedAt: Date, finishedAt: Date),
+    response: OrchestratorResponse,
+    context: ServerContext
+) async -> Bool {
+    guard job.isMonitor, !response.isParked, !response.isBudgetExceeded else {
+        return false
+    }
+    if response.shouldAdvanceSchedulerCursor {
+        await context.scheduler.recordSuccessfulRun(id: job.id, endedAt: timing.finishedAt)
+    }
+    _ = await context.schedulerWorker.settleMonitorSuccess(
+        job: job,
+        sessionID: sessionID,
+        runID: initialEntry.id,
+        response: response,
+        timing: timing,
+        reason: .cron
+    )
+    await context.runLock.release(id: job.id, name: job.name)
+    return true
+}
+
 /// Finalizes a manual scheduler run by updating the run entry, broadcasting it, and releasing the single-flight lock.
 private func finalizeSchedulerRun(
     initialEntry: RunLogEntry,
@@ -587,6 +662,9 @@ private func finalizeSchedulerRun(
     job: SchedulerJob,
     context: ServerContext
 ) async {
+    if job.isMonitor, let sessionID = initialEntry.sessionID {
+        _ = await context.monitorReportInbox.finishTurn(sessionID: sessionID)
+    }
     let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
     let entry = await context.runs.update(
         id: initialEntry.id,

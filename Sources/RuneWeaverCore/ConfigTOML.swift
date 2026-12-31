@@ -482,6 +482,7 @@ extension RuneWeaverConfig {
         try Self.decodeWorkspace(root, into: &config)
         try Self.decodePersona(root, into: &config)
         try Self.decodeNotifications(root, into: &config)
+        try Self.decodeHeartbeat(root, into: &config)
         self = config
     }
 

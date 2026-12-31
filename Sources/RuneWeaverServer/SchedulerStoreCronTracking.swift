@@ -74,7 +74,7 @@ extension SchedulerStore {
 #if canImport(SQLite3)
     /// Internal SQLite helper for durable scheduler job persistence.
     enum SQLiteSchedulerJobStore {
-        private struct SchedulerDBError: Error {
+        struct SchedulerDBError: Error {
             let message: String
         }
 
@@ -94,7 +94,7 @@ extension SchedulerStore {
             "ALTER TABLE scheduler_jobs ADD COLUMN poll_since_days INTEGER;"
         ]
 
-        private static func open(dbPath: String) throws -> OpaquePointer? {
+        static func open(dbPath: String) throws -> OpaquePointer? {
             // Shared busy_timeout/WAL policy lives in `SQLiteHelpers.openHandle`.
             let handle = try SQLiteHelpers.openHandle(dbPath: dbPath, unavailable: { SchedulerDBError(message: $0) })
             try SQLiteHelpers.exec(
@@ -129,7 +129,8 @@ extension SchedulerStore {
                     fired_at REAL,
                     created_by TEXT NOT NULL DEFAULT 'owner',
                     origin_session_id TEXT,
-                    space_id TEXT
+                    space_id TEXT,
+                    is_monitor INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_scheduler_jobs_name ON scheduler_jobs(name);
                 """,
@@ -154,6 +155,9 @@ extension SchedulerStore {
             SchedulerJobConfig.applyOneOffColumnMigrations { statement in
                 _ = try? SQLiteHelpers.exec(handle: handle, sql: statement, failure: { SchedulerDBError(message: $0) })
             }
+            SchedulerJobConfig.applyMonitorColumnMigrations { statement in
+                _ = try? SQLiteHelpers.exec(handle: handle, sql: statement, failure: { SchedulerDBError(message: $0) })
+            }
         }
 
         static func read(dbPath: String) -> [SchedulerJob] {
@@ -174,7 +178,7 @@ extension SchedulerStore {
                    watcher_source, rules, calendar_lead_time_minutes, calendar_names,
                    poll_from, poll_subject, poll_unread_only, poll_since_days,
                    misfire_policy, last_scheduled_slot_at, schedule_anchor_at,
-                   run_at, expires_at, fired_at, created_by, origin_session_id, space_id
+                   run_at, expires_at, fired_at, created_by, origin_session_id, space_id, is_monitor
             FROM scheduler_jobs
             ORDER BY created_at ASC;
             """
@@ -226,6 +230,7 @@ extension SchedulerStore {
                 .flatMap { SchedulerJobCreator.parseStrict($0) } ?? .owner
             let originSessionID = SQLiteHelpers.columnText(statement, index: 31).flatMap { UUID(uuidString: $0) }
             let spaceID = SQLiteHelpers.columnText(statement, index: 32).flatMap { UUID(uuidString: $0) }
+            let isMonitor = (SQLiteHelpers.columnInt64(statement, index: 33) ?? 0) != 0
 
             return SchedulerJob(
                 id: id,
@@ -260,7 +265,8 @@ extension SchedulerStore {
                 firedAt: firedAt,
                 createdBy: createdBy,
                 originSessionID: originSessionID,
-                spaceID: spaceID
+                spaceID: spaceID,
+                isMonitor: isMonitor
             )
         }
 
@@ -282,9 +288,9 @@ extension SchedulerStore {
                 last_successful_run_ended_at, email_report_job, watcher_source, rules, calendar_lead_time_minutes, calendar_names,
                 poll_from, poll_subject, poll_unread_only, poll_since_days,
                 misfire_policy, last_scheduled_slot_at, schedule_anchor_at,
-                run_at, expires_at, fired_at, created_by, origin_session_id, space_id
+                run_at, expires_at, fired_at, created_by, origin_session_id, space_id, is_monitor
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 schedule = excluded.schedule,
@@ -316,7 +322,8 @@ extension SchedulerStore {
                 fired_at = excluded.fired_at,
                 created_by = excluded.created_by,
                 origin_session_id = excluded.origin_session_id,
-                space_id = excluded.space_id;
+                space_id = excluded.space_id,
+                is_monitor = excluded.is_monitor;
             """
             var statement: OpaquePointer?
             guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -368,8 +375,11 @@ extension SchedulerStore {
             SQLiteHelpers.bindText(statement, index: 31, value: job.createdBy.rawValue)
             SQLiteHelpers.bindText(statement, index: 32, value: job.originSessionID?.uuidString)
             SQLiteHelpers.bindText(statement, index: 33, value: job.spaceID?.uuidString)
+            SQLiteHelpers.bindInt64(statement, index: 34, value: job.isMonitor ? 1 : 0)
         }
+    }
 
+    extension SQLiteSchedulerJobStore {
         static func delete(id: UUID, dbPath: String) {
             guard let handle = SQLiteOpenHelper.openLogged(
                 dbPath: dbPath,
@@ -415,13 +425,13 @@ extension SchedulerStore {
             }
         }
 
-        private static func decodeOptionalDate(_ statement: OpaquePointer?, index: Int32) -> Date? {
+        static func decodeOptionalDate(_ statement: OpaquePointer?, index: Int32) -> Date? {
             guard sqlite3_column_type(statement, index) != SQLITE_NULL else { return nil }
             let value = SQLiteHelpers.columnDouble(statement, index: index)
             return value == 0 ? nil : Date(timeIntervalSince1970: value)
         }
 
-        private static func bindOptionalDate(_ statement: OpaquePointer?, index: Int32, value: Date?) {
+        static func bindOptionalDate(_ statement: OpaquePointer?, index: Int32, value: Date?) {
             if let value {
                 SQLiteHelpers.bindDouble(statement, index: index, value: value.timeIntervalSince1970)
             } else {
@@ -429,7 +439,7 @@ extension SchedulerStore {
             }
         }
 
-        private static func decodeJSONColumn<T: Decodable>(_ statement: OpaquePointer?, index: Int32) -> T? {
+        static func decodeJSONColumn<T: Decodable>(_ statement: OpaquePointer?, index: Int32) -> T? {
             guard let raw = SQLiteHelpers.columnText(statement, index: index),
                   let data = raw.data(using: .utf8)
             else {
@@ -438,12 +448,12 @@ extension SchedulerStore {
             return try? JSONDecoder().decode(T.self, from: data)
         }
 
-        private static func encodeJSONColumn(_ value: some Encodable?) -> String? {
+        static func encodeJSONColumn(_ value: some Encodable?) -> String? {
             guard let value, let data = try? JSONEncoder().encode(value) else { return nil }
             return String(data: data, encoding: .utf8)
         }
 
-        private static func normalizedNonEmpty(_ raw: String?) -> String? {
+        static func normalizedNonEmpty(_ raw: String?) -> String? {
             guard let raw else { return nil }
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed

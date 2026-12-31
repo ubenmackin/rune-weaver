@@ -157,6 +157,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerApprovalRoutes(app)
     registerSchedulerCRUDRoutes(app)
     registerSchedulerRunRoute(app)
+    registerSchedulerHeartbeatRoutes(app)
     registerScheduledSendRoutes(app)
     registerSovereignReattestRoute(app)
     registerSovereignRebaselineRoute(app)
@@ -701,7 +702,7 @@ private func registerHealthRoute(_ app: Application) {
         // Tips ride the authenticated projection only, mirroring the bind
         // keys: an unauthenticated probe learns the verdict plus the reasons
         // but never the digests.
-        let health = HealthResponse(
+        let health = await HealthResponse(
             status: pulseValue.status.rawValue,
             engine: req.application.runeWeaver.memoryEngineDescription,
             model: modelInfo.name,
@@ -722,7 +723,8 @@ private func registerHealthRoute(_ app: Application) {
             probeVerdict: pulseValue.probeVerdict?.rawValue,
             degradedReasons: pulseValue.degradedReasons.isEmpty ? nil : pulseValue.degradedReasons,
             infoNotes: pulseValue.infoNotes.isEmpty ? nil : pulseValue.infoNotes,
-            remediation: PulseRemediation(pulseValue.remediation)
+            remediation: PulseRemediation(pulseValue.remediation),
+            heartbeat: req.application.runeWeaver.schedulerWorker.heartbeatStatus()
         )
         // Advertise the authoritative turn cap alongside the JSON body so the dashboard prefers the
         // server value over its fallback constant; a header keeps the JSON contract stable while

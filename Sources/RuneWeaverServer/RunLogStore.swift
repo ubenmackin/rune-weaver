@@ -299,6 +299,7 @@ public actor RunLogStore {
     public func update(
         id: UUID,
         status: String,
+        kind: String? = nil,
         response: String? = nil,
         toolActions: [ToolAction]? = nil,
         totalTokens: Int? = nil,
@@ -317,7 +318,7 @@ public actor RunLogStore {
             jobID: existing.jobID,
             sessionID: existing.sessionID,
             goalID: existing.goalID,
-            kind: existing.kind,
+            kind: kind ?? existing.kind,
             status: status,
             message: existing.message,
             timestamp: timestamp ?? existing.timestamp,

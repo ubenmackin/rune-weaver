@@ -41,6 +41,7 @@ import {
 import EventRuleBuilder from "./EventRuleBuilder";
 import InfoTip from "./InfoTip";
 import OneOffScheduleFields from "./OneOffScheduleFields";
+import MonitorOptionField from "./MonitorOptionField";
 import ScheduleWizardReviewStep from "./ScheduleWizardReviewStep";
 import { CalendarIcon, ChatIcon, ClockIcon, CloseIcon, MailIcon } from "./icons";
 import {
@@ -94,6 +95,7 @@ export default function ScheduleWizardModal({
   const [expiresAtLocal, setExpiresAtLocal] = useState<string>(() =>
     jobToEdit?.expiresAt ? formatISOToLocalDateTimeInput(jobToEdit.expiresAt) : "",
   );
+  const [isMonitor, setIsMonitor] = useState<boolean>(Boolean(jobToEdit?.isMonitor));
 
   const [name, setName] = useState(jobToEdit?.name ?? "");
   const [enabled, setEnabled] = useState(jobToEdit?.enabled ?? true);
@@ -642,6 +644,7 @@ export default function ScheduleWizardModal({
           prompt: prompt.trim(),
           enabled,
           misfirePolicy,
+          isMonitor,
           clearRunAt: true,
           ...(expiresAtISO ? { expiresAt: expiresAtISO } : { clearExpiresAt: true }),
           clearPoll: true,
@@ -692,6 +695,7 @@ export default function ScheduleWizardModal({
           pollQuery: predicatePayload.pollQuery,
           pollIntervalSeconds,
           pollLimit,
+          isMonitor,
           maxToolIterations,
           onToolLimit: onToolLimitValue,
           ...(shouldClearToolBudget ? { clearToolBudget: true } : {}),
@@ -706,6 +710,7 @@ export default function ScheduleWizardModal({
           prompt: prompt.trim(),
           enabled,
           watcherSource: "messages",
+          isMonitor,
           rules: canonicalRules.length > 0 ? canonicalRules : null,
           pollIntervalSeconds,
           clearPoll: true,
@@ -723,6 +728,7 @@ export default function ScheduleWizardModal({
           prompt: prompt.trim(),
           enabled,
           watcherSource: "calendar",
+          isMonitor,
           rules: canonicalRules.length > 0 ? canonicalRules : null,
           calendarLeadTimeMinutes,
           calendarNames: selectedCalendars.length > 0 ? selectedCalendars : null,
@@ -1442,6 +1448,10 @@ export default function ScheduleWizardModal({
                   autoFocus
                 />
               </div>
+
+              {triggerType !== "oneoff" ? (
+                <MonitorOptionField checked={isMonitor} onChange={setIsMonitor} />
+              ) : null}
 
               <details className="mt-3">
                 <summary>Advanced: tool budget</summary>

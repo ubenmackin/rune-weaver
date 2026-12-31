@@ -156,6 +156,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
             + "Pass schedule (5-field cron) with optional expiresAt for recurring jobs. "
             + "Do NOT use reminders.create for agent-driven reminders or check-ins — reminders.create only adds a passive item to Apple Reminders. "
             + "One-off check-ins auto-disable after firing and default misfirePolicy to catch_up so sleep never drops a check-in. "
+            + "Set isMonitor: true on recurring schedules to make a stateful monitor that stays silent when unchanged and notifies only on change. "
             + "If spaceId is omitted while chatting inside a Space, the job automatically inherits that Space."
     public let inputSchema = JSONSchema(
         rawValue: #"{"type":"object","properties":{"#
@@ -165,6 +166,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
             + #""schedule":{"type":"string","description":"5-field cron expression for recurring runs (mutually exclusive with runAt)"},"#
             + #""expiresAt":{"type":"string","description":"Optional ISO-8601 end date for recurring jobs"},"#
             + #""misfirePolicy":{"type":"string","enum":["catch_up","strict"],"description":"Behavior if Mac slept past fire time"},"#
+            + #""isMonitor":{"type":"boolean","description":"Make recurring schedule a stateful monitor (silent when unchanged, notifies on change)"},"#
             + #""spaceId":{"type":"string","description":"Optional Space UUID to associate with this check-in"}},"#
             + #""required":["name","prompt"],"additionalProperties":false}"#
     )
@@ -188,6 +190,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
         let schedule: String?
         let expiresAt: String?
         let misfirePolicy: String?
+        let isMonitor: Bool?
         let spaceId: String?
     }
 
@@ -232,6 +235,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
         let scheduleTrimmed = args.schedule?.trimmingCharacters(in: .whitespacesAndNewlines)
         let schedule = (scheduleTrimmed?.isEmpty == false) ? scheduleTrimmed : nil
         let policy = try SchedulerToolEncoding.parseOptionalPolicy(args.misfirePolicy)
+        let isMonitor = args.isMonitor ?? false
         let spaceID = try SchedulerToolEncoding.parseOptionalUUID(args.spaceId, field: "spaceId") ?? inheritedSpaceID
 
         guard (runAt != nil) != (schedule != nil) else {
@@ -240,6 +244,9 @@ public struct SchedulerCreateTool: Tool, Sendable {
         if let runAt {
             guard expiresAt == nil else {
                 throw SchedulerJobManagementError.invalidField("expiresAt is only valid for recurring cron schedules.")
+            }
+            guard !isMonitor else {
+                throw SchedulerJobManagementError.invalidField("isMonitor is only valid for recurring schedules.")
             }
             try OneOffScheduleTimeValidation.validateRunAt(runAt)
         } else if let schedule {
@@ -257,6 +264,7 @@ public struct SchedulerCreateTool: Tool, Sendable {
             misfirePolicy: policy ?? (runAt != nil ? .catchUp : .strict),
             originSessionID: originSessionID,
             spaceID: spaceID,
+            isMonitor: isMonitor,
             createdBy: .agent
         )
     }
@@ -294,6 +302,7 @@ public struct SchedulerUpdateTool: Tool, Sendable {
             + #""schedule":{"type":"string","description":"New 5-field cron expression"},"#
             + #""expiresAt":{"type":"string","description":"New ISO-8601 end date for recurring jobs"},"#
             + #""enabled":{"type":"boolean","description":"Enable or disable the job"},"#
+            + #""isMonitor":{"type":"boolean","description":"Toggle stateful monitor mode on recurring schedules"},"#
             + #""misfirePolicy":{"type":"string","enum":["catch_up","strict"],"description":"Behavior if Mac slept past fire time"}},"#
             + #""required":["jobId"],"additionalProperties":false}"#
     )
@@ -318,6 +327,7 @@ public struct SchedulerUpdateTool: Tool, Sendable {
         let schedule: String?
         let expiresAt: String?
         let enabled: Bool?
+        let isMonitor: Bool?
         let misfirePolicy: String?
     }
 
@@ -345,6 +355,9 @@ public struct SchedulerUpdateTool: Tool, Sendable {
             if let schedule {
                 _ = try CronSchedule.parse(schedule)
             }
+            if args.isMonitor == true, runAt != nil {
+                throw SchedulerJobManagementError.invalidField("isMonitor is only valid for recurring schedules.")
+            }
             let policy = try SchedulerToolEncoding.parseOptionalPolicy(args.misfirePolicy)
             draft = SchedulerJobUpdateDraft(
                 name: args.name?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -353,7 +366,8 @@ public struct SchedulerUpdateTool: Tool, Sendable {
                 runAt: runAt,
                 expiresAt: expiresAt,
                 enabled: args.enabled,
-                misfirePolicy: policy
+                misfirePolicy: policy,
+                isMonitor: args.isMonitor
             )
         } catch {
             return .failure(error.localizedDescription, callID: input.callID)

@@ -8,6 +8,10 @@ public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatab
     case schedulerOk
     /// A user-requested one-off check-in finished without parking or throwing.
     case oneOffCheckIn = "one_off_check_in"
+    /// A stateful monitor reported a meaningful change since its last check.
+    case monitorChanged = "monitor_changed"
+    /// A proactive heartbeat run surfaced an actionable alert.
+    case heartbeatAlert = "heartbeat_alert"
     /// A scheduler or goal turn threw.
     case schedulerError
     /// A goal advancement finished one routine step.
@@ -30,7 +34,7 @@ public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatab
     /// and parked turns.
     var isMilestone: Bool {
         switch self {
-        case .oneOffCheckIn, .schedulerError, .goalAchieved, .goalNeedsInput, .goalBlocked, .runParked, .runBudgetExceeded:
+        case .oneOffCheckIn, .monitorChanged, .heartbeatAlert, .schedulerError, .goalAchieved, .goalNeedsInput, .goalBlocked, .runParked, .runBudgetExceeded:
             true
         case .schedulerOk, .goalStepDone, .ideaProposed:
             false

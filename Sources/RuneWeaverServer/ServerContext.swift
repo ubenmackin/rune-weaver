@@ -168,6 +168,10 @@ public final class ServerContext: Sendable {
     public let goals: GoalStore
     /// Durable project Space registry backing `/spaces` and Space context footing.
     public let spaces: SpaceStore
+    /// Durable stateful monitor comparison state and heartbeat history store.
+    public let monitorStates: MonitorStateStore
+    /// Turn-scoped inbox receiving `monitor.report` calls strictly during monitor/heartbeat turns.
+    public let monitorReportInbox: MonitorReportInbox
     /// Pursuit engine composing advancement prompts and bumping due dates.
     /// Shares the serving provider so planning observes the same model
     /// posture as chat turns instead of minting a second backend.
@@ -335,12 +339,15 @@ public final class ServerContext: Sendable {
         desktopConfig: DesktopConfig = DesktopConfig(),
         goals: GoalStore? = nil,
         spaces: SpaceStore? = nil,
+        monitorStates: MonitorStateStore? = nil,
+        monitorReportInbox: MonitorReportInbox? = nil,
         goalEngine: GoalEngine? = nil,
         goalsConfig: GoalsConfig = GoalsConfig(),
         ideas: IdeasStore? = nil,
         ideasEngine: IdeasEngine? = nil,
         ideasConfig: IdeasConfig = IdeasConfig(),
         proactiveConfig: ProactiveConfig = ProactiveConfig(),
+        heartbeatConfig: HeartbeatConfig = HeartbeatConfig(),
         stagedFiles: StagedFilesStore? = nil,
         fanOut: FanOutEngine? = nil,
         fanOutConfig: FanOutConfig = FanOutConfig(),
@@ -389,38 +396,30 @@ public final class ServerContext: Sendable {
         self.pushSubscriptions = resolvedPushSubscriptions
         // Nil stays unconfigured; push routes fail closed rather than serving an ephemeral key.
         self.webPushSender = webPushSender
-        // Ideas default over the same `episodes.db` as goals so one database carries both; an
-        // explicit store wins untouched.
-        let resolvedIdeas = ideas ?? IdeasStore(dbPath: resolvedGoals.dbPath)
-        let resolvedIdeasEngine = ideasEngine ?? (ideasConfig.enabled ? IdeasEngine(
-            store: resolvedIdeas,
-            llm: servingLLM ?? DefaultGoalLLM(),
-            config: ideasConfig,
-            memoryFacts: { await memoryEngine.getUserProfile().facts.map(\.content) }
-        ) : nil)
-        let planReporter = ServerGoalPlanReporter(runs: runs, hub: hub)
-        let resolvedEngine = goalEngine ?? GoalEngine(
-            store: resolvedGoals,
-            llm: servingLLM ?? DefaultGoalLLM(),
-            config: goalsConfig,
-            ideasEngine: resolvedIdeasEngine,
-            reporter: planReporter
+        let goalIdeas = Self.resolveGoalAndIdeas(
+            GoalIdeasDeps(
+                goalStore: resolvedGoals, ideas: ideas, ideasEngine: ideasEngine,
+                ideasConfig: ideasConfig, goalEngine: goalEngine, goalsConfig: goalsConfig,
+                servingLLM: servingLLM, memoryEngine: memoryEngine, runs: runs, hub: hub
+            )
         )
         self.goals = resolvedGoals
         self.spaces = spaces ?? SpaceStore(dbPath: resolvedGoals.dbPath)
-        self.goalEngine = resolvedEngine
-        self.ideas = resolvedIdeas
-        self.ideasEngine = resolvedIdeasEngine
-        // Fan-out shares the orchestrator and run log so workers match chat posture.
+        self.monitorStates = monitorStates ?? MonitorStateStore(dbPath: resolvedGoals.dbPath)
+        self.monitorReportInbox = monitorReportInbox ?? MonitorReportInbox()
+        self.goalEngine = goalIdeas.goalEngine
+        self.ideas = goalIdeas.ideas
+        self.ideasEngine = goalIdeas.ideasEngine
         self.fanOut = Self.resolveFanOut(fanOut, orchestrator, runs, hub, fanOutConfig, servingLLM)
-        // The gate rides the stored policy with the serving provider as judge.
         self.schedulerWorker = Self.resolveSchedulerWorker(
             schedulerWorker,
             SchedulerWorkerDeps(
                 scheduler: scheduler, runs: runs, hub: hub, runLock: runLock, orchestrator: orchestrator,
                 conversations: conversations, toolBus: toolBus, indexCoordinator: indexCoordinator,
-                goalStore: resolvedGoals, goalEngine: resolvedEngine, ideasEngine: resolvedIdeasEngine,
-                activeTurns: activeTurns, proactiveConfig: proactiveConfig, servingLLM: servingLLM
+                goalStore: resolvedGoals, goalEngine: goalIdeas.goalEngine, ideasEngine: goalIdeas.ideasEngine,
+                activeTurns: activeTurns, proactiveConfig: proactiveConfig, servingLLM: servingLLM,
+                monitorStates: self.monitorStates, monitorReportInbox: self.monitorReportInbox,
+                heartbeatConfig: heartbeatConfig
             )
         )
         let pStore = pluginStore ?? ToolRegistryStore(dbPath: defaultDBPath)
@@ -473,7 +472,7 @@ public final class ServerContext: Sendable {
         self.sovereignLedger = Self.resolveLedger(sovereignLedger, dbPath: defaultDBPath, secrets: secrets)
         self.onboarding = onboarding ?? OnboardingStore(dbPath: defaultDBPath)
         self.voiceStreams = VoiceStreamRegistry()
-        wireVerifiedPulse(goalEngine: resolvedEngine)
+        wireVerifiedPulse(goalEngine: goalIdeas.goalEngine)
     }
 }
 
@@ -523,6 +522,47 @@ extension ServerContext {
         )
     }
 
+    /// Goal and ideas collaborators bundled so `init` stays within the function-length budget.
+    private struct GoalIdeasDeps: Sendable {
+        let goalStore: GoalStore
+        let ideas: IdeasStore?
+        let ideasEngine: IdeasEngine?
+        let ideasConfig: IdeasConfig
+        let goalEngine: GoalEngine?
+        let goalsConfig: GoalsConfig
+        let servingLLM: any LLMProvider?
+        let memoryEngine: MemoryEngine
+        let runs: RunLogStore
+        let hub: WSHub
+    }
+
+    /// Resolved ideas store/engine and goal engine bundle.
+    private struct GoalIdeasResult: Sendable {
+        let ideas: IdeasStore
+        let ideasEngine: IdeasEngine?
+        let goalEngine: GoalEngine
+    }
+
+    /// Resolves the shared ideas store/engine and goal engine over one database path.
+    private static func resolveGoalAndIdeas(_ deps: GoalIdeasDeps) -> GoalIdeasResult {
+        let resolvedIdeas = deps.ideas ?? IdeasStore(dbPath: deps.goalStore.dbPath)
+        let resolvedIdeasEngine = deps.ideasEngine ?? (deps.ideasConfig.enabled ? IdeasEngine(
+            store: resolvedIdeas,
+            llm: deps.servingLLM ?? DefaultGoalLLM(),
+            config: deps.ideasConfig,
+            memoryFacts: { await deps.memoryEngine.getUserProfile().facts.map(\.content) }
+        ) : nil)
+        let planReporter = ServerGoalPlanReporter(runs: deps.runs, hub: deps.hub)
+        let resolvedEngine = deps.goalEngine ?? GoalEngine(
+            store: deps.goalStore,
+            llm: deps.servingLLM ?? DefaultGoalLLM(),
+            config: deps.goalsConfig,
+            ideasEngine: resolvedIdeasEngine,
+            reporter: planReporter
+        )
+        return GoalIdeasResult(ideas: resolvedIdeas, ideasEngine: resolvedIdeasEngine, goalEngine: resolvedEngine)
+    }
+
     /// Resolves the fan-out engine sharing the orchestrator and run log.
     private static func resolveFanOut(
         _ fanOut: FanOutEngine?,
@@ -556,6 +596,9 @@ extension ServerContext {
         let activeTurns: ActiveTurnTracker
         let proactiveConfig: ProactiveConfig
         let servingLLM: any LLMProvider?
+        let monitorStates: MonitorStateStore
+        let monitorReportInbox: MonitorReportInbox
+        let heartbeatConfig: HeartbeatConfig
     }
 
     /// Resolves the scheduler worker sharing the goal stack and turn tracker.
@@ -577,7 +620,10 @@ extension ServerContext {
             ideasEngine: deps.ideasEngine,
             activeTurns: deps.activeTurns,
             proactiveConfig: deps.proactiveConfig,
-            judgeLLM: deps.servingLLM
+            judgeLLM: deps.servingLLM,
+            monitorStateStore: deps.monitorStates,
+            monitorReportInbox: deps.monitorReportInbox,
+            heartbeatConfig: deps.heartbeatConfig
         )
     }
 

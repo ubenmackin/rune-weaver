@@ -1,6 +1,7 @@
 // Rune Weaver Dashboard — Compact trigger and provenance badges for SchedulerManager rows.
 
 import type { SchedulerJob } from "../api";
+import { formatRelativeAgo } from "../relativeTime";
 import { CalendarIcon, ChatIcon, ClockIcon, MailIcon } from "./icons";
 
 interface SchedulerJobBadgesProps {
@@ -95,6 +96,22 @@ export default function SchedulerJobBadges({
       {job.createdBy === "agent" ? (
         <span className="trigger-badge agent" title="Created by the agent">
           Agent
+        </span>
+      ) : null}
+
+      {job.isMonitor ? (
+        <span
+          className={`trigger-badge monitor${(job.monitorState?.consecutiveErrors ?? 0) >= 2 ? " error" : ""}`}
+          title={job.monitorState?.lastSummary || "Stateful monitor: quiet when unchanged, notifies on change"}
+          data-testid="monitor-status-badge"
+        >
+          <span>
+            {job.monitorState?.consecutiveErrors
+              ? `Monitor · Error ×${job.monitorState.consecutiveErrors}`
+              : job.monitorState?.lastCheckedAt
+                ? `Monitor · Checked ${formatRelativeAgo(Date.now() - new Date(job.monitorState.lastCheckedAt).getTime())}${job.monitorState.consecutiveUnchanged > 0 ? ` · Unchanged ×${job.monitorState.consecutiveUnchanged}` : ""}`
+                : "Monitor"}
+          </span>
         </span>
       ) : null}
 

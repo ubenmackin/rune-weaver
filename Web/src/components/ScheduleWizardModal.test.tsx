@@ -873,3 +873,55 @@ describe("ScheduleWizardModal one-off check-in", () => {
     );
   });
 });
+
+describe("ScheduleWizardModal stateful monitor option", () => {
+  it("shows the Monitor field on a cron job and submits isMonitor true", async () => {
+    stubFetch({ accounts: ["icloud"] });
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => {});
+    render(
+      <ScheduleWizardModal
+        sectionDefault={25}
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    await advanceCronToPrompt(user);
+    expect(screen.getByTestId("monitor-option-field")).toBeTruthy();
+    await user.click(
+      screen.getByRole("checkbox", { name: /Stateful Monitor/i }),
+    );
+    await fillPromptAndContinue(user, "Watch for changes");
+    await user.click(screen.getByRole("button", { name: "Save Schedule" }));
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ isMonitor: true }),
+      undefined,
+    );
+  });
+
+  it("hides the Monitor field on a one-off check-in", async () => {
+    stubFetch({ accounts: ["icloud"] });
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => {});
+    render(
+      <ScheduleWizardModal
+        sectionDefault={25}
+        onSave={onSave}
+        onClose={() => {}}
+      />,
+    );
+    await user.type(screen.getByLabelText("Job Name"), "One-off reminder");
+    await user.click(screen.getByText("One-Time Check-In"));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Choose Check-In Date & Time");
+    fireEvent.change(screen.getByLabelText("Run Once At"), {
+      target: { value: "2030-01-15T09:30" },
+    });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByLabelText("Agent Task Instructions");
+    expect(screen.queryByTestId("monitor-option-field")).toBeNull();
+  });
+});

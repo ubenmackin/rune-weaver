@@ -13,17 +13,20 @@ struct OneOffValidationFields: Sendable, Equatable {
 
     let runAt: Date?
     let expiresAt: Date?
+    let isMonitor: Bool
     let validateRunAtBounds: Bool
     let validateExpiresAtBounds: Bool
 
     init(
         runAt: Date? = nil,
         expiresAt: Date? = nil,
+        isMonitor: Bool = false,
         validateRunAtBounds: Bool = false,
         validateExpiresAtBounds: Bool = false
     ) {
         self.runAt = runAt
         self.expiresAt = expiresAt
+        self.isMonitor = isMonitor
         self.validateRunAtBounds = validateRunAtBounds
         self.validateExpiresAtBounds = validateExpiresAtBounds
     }
@@ -112,6 +115,9 @@ extension SchedulerStore {
             }
             if request.oneOff.expiresAt != nil {
                 throw SchedulerStoreError.invalidField("expiresAt is only valid for recurring or watcher jobs, not one-off runAt jobs")
+            }
+            if request.oneOff.isMonitor {
+                throw SchedulerStoreError.invalidField("isMonitor is only valid for recurring or watcher jobs, not one-off runAt jobs")
             }
             if request.oneOff.validateRunAtBounds {
                 do {

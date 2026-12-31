@@ -80,6 +80,8 @@ public struct SettingsResponse: Content, Equatable {
     public let proactive: ProactiveConfig
     /// Per-type interruption preferences from `[notifications]`.
     public let notifications: NotificationsConfig
+    /// Opt-in proactive heartbeat policy from `[heartbeat]`.
+    public let heartbeat: HeartbeatConfig
     /// Proactive Wayfinder suggestion policy.
     public let ideas: IdeasConfig
     /// Parallel worker fan-out policy backing `fanout.run`.
@@ -154,6 +156,7 @@ public struct SettingsResponse: Content, Equatable {
         self.goals = config.goals
         self.proactive = config.proactive
         self.notifications = config.notifications
+        self.heartbeat = config.heartbeat
         self.ideas = config.ideas
         self.fanout = config.fanOut
         self.persona = config.persona
@@ -218,6 +221,7 @@ public struct SettingsResponse: Content, Equatable {
         case goals
         case proactive
         case notifications
+        case heartbeat
         case ideas
         case fanout
         case persona
@@ -298,6 +302,7 @@ public struct SettingsResponse: Content, Equatable {
         // Absent notifications keep every interruption surfacing so payloads
         // written before the `[notifications]` surface existed still decode.
         notifications = try container.decodeIfPresent(NotificationsConfig.self, forKey: .notifications) ?? NotificationsConfig()
+        heartbeat = try container.decodeIfPresent(HeartbeatConfig.self, forKey: .heartbeat) ?? HeartbeatConfig()
         ideas = try container.decodeIfPresent(IdeasConfig.self, forKey: .ideas) ?? IdeasConfig()
         fanout = try container.decodeIfPresent(FanOutConfig.self, forKey: .fanout) ?? FanOutConfig()
         // Absent persona keeps the stock identity so payloads written before
@@ -368,6 +373,7 @@ public struct SettingsResponse: Content, Equatable {
         try container.encode(goals, forKey: .goals)
         try container.encode(proactive, forKey: .proactive)
         try container.encode(notifications, forKey: .notifications)
+        try container.encode(heartbeat, forKey: .heartbeat)
         try container.encode(ideas, forKey: .ideas)
         try container.encode(fanout, forKey: .fanout)
         try container.encode(persona, forKey: .persona)
@@ -454,6 +460,8 @@ public struct UpdateSettingsRequest: Content, Equatable {
     public let proactive: ProactiveUpdate?
     /// Partial notifications patch; a nil patch preserves the stored `[notifications]` section.
     public let notifications: NotificationsSettingsUpdate?
+    /// Partial heartbeat patch; a nil patch preserves the stored `[heartbeat]` section.
+    public let heartbeat: HeartbeatSettingsUpdate?
     /// Partial ideas patch; a nil patch preserves the stored `[ideas]` section.
     public let ideas: IdeasUpdate?
     /// Partial fan-out patch; a nil patch preserves the stored `[fanout]` section.
@@ -520,6 +528,7 @@ public struct UpdateSettingsRequest: Content, Equatable {
         goals: GoalsUpdate? = nil,
         proactive: ProactiveUpdate? = nil,
         notifications: NotificationsSettingsUpdate? = nil,
+        heartbeat: HeartbeatSettingsUpdate? = nil,
         ideas: IdeasUpdate? = nil,
         fanout: FanOutSettingsUpdate? = nil,
         persona: PersonaUpdate? = nil,
@@ -579,6 +588,7 @@ public struct UpdateSettingsRequest: Content, Equatable {
         self.goals = goals
         self.proactive = proactive
         self.notifications = notifications
+        self.heartbeat = heartbeat
         self.ideas = ideas
         self.fanout = fanout
         self.persona = persona
@@ -602,7 +612,7 @@ public struct UpdateSettingsRequest: Content, Equatable {
         case browserTimeoutSeconds, browserFetchTimeoutSeconds
         case searchSearxngURL, searchTimeoutSeconds, searchMaxResults
         case emailAccounts, pluginsDir, pluginsMarketplaceIndexURL, pluginsAutoRescan
-        case media, index, desktop, bash, workspace, goals, proactive, notifications, ideas, fanout, persona
+        case media, index, desktop, bash, workspace, goals, proactive, notifications, heartbeat, ideas, fanout, persona
         case serverHostname, serverPort, serverAllowedHosts
     }
 
@@ -665,6 +675,7 @@ public struct UpdateSettingsRequest: Content, Equatable {
         goals = try container.decodeIfPresent(GoalsUpdate.self, forKey: .goals)
         proactive = try container.decodeIfPresent(ProactiveUpdate.self, forKey: .proactive)
         notifications = try container.decodeIfPresent(NotificationsSettingsUpdate.self, forKey: .notifications)
+        heartbeat = try container.decodeIfPresent(HeartbeatSettingsUpdate.self, forKey: .heartbeat)
         ideas = try container.decodeIfPresent(IdeasUpdate.self, forKey: .ideas)
         fanout = try container.decodeIfPresent(FanOutSettingsUpdate.self, forKey: .fanout)
         persona = try container.decodeIfPresent(PersonaUpdate.self, forKey: .persona)

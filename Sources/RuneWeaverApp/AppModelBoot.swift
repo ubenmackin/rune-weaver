@@ -265,6 +265,8 @@ extension AppModel {
             recallBudgets: pipeline.config.memory.recallBudgets,
             goalsConfig: pipeline.config.goals,
             ideasConfig: pipeline.config.ideas,
+            proactiveConfig: pipeline.config.proactive,
+            heartbeatConfig: pipeline.config.heartbeat,
             auth: pipeline.auth,
             mediaSecrets: pipeline.secrets,
             secrets: pipeline.secrets,

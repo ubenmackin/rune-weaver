@@ -159,7 +159,11 @@ export function buildComingUpItems(
         subtitle: job.pollMailbox
           ? `Watches ${source} (${job.pollMailbox})`
           : `Watches ${source}`,
-        badgeLabel: "Watcher",
+        badgeLabel: job.isMonitor
+          ? job.createdBy === "agent"
+            ? "Monitor · Agent"
+            : "Monitor"
+          : "Watcher",
         sortTimeMs: Number.MAX_SAFE_INTEGER - 1000,
         createdByAgent: job.createdBy === "agent",
         job,
@@ -173,7 +177,11 @@ export function buildComingUpItems(
       kind: "cron",
       title: job.name,
       subtitle: nextFire ? formatComingUpTime(nextFire, now) : job.schedule || "Recurring",
-      badgeLabel: "Cron",
+      badgeLabel: job.isMonitor
+        ? job.createdBy === "agent"
+          ? "Monitor · Agent"
+          : "Monitor"
+        : "Cron",
       sortTimeMs: nextFire ? nextFire.getTime() : Number.MAX_SAFE_INTEGER - 500,
       createdByAgent: job.createdBy === "agent",
       job,

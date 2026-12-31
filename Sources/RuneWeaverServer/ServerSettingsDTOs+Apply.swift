@@ -27,6 +27,7 @@ extension UpdateSettingsRequest {
         applyGoals(to: &config.goals)
         try applyProactive(to: &config.proactive)
         applyNotifications(to: &config.notifications)
+        try applyHeartbeat(to: &config.heartbeat)
         applyIdeas(to: &config.ideas)
         applyFanOut(to: &config.fanOut)
         try applyPersona(to: &config.persona)
@@ -315,6 +316,11 @@ extension UpdateSettingsRequest {
     /// push the saved preferences into the live boxes without a restart.
     public var carriesNotificationsPatch: Bool {
         notifications != nil
+    }
+
+    /// Whether this request carries a `[heartbeat]` patch (applied live without restart).
+    public var carriesHeartbeatPatch: Bool {
+        heartbeat != nil
     }
 
     /// Whether a hostname binds loopback only. Non-loopback binds need a resolvable owner token and

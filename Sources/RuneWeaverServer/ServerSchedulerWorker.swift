@@ -60,6 +60,14 @@ public actor ServerSchedulerWorker {
     let goalsConfig: GoalsConfig
     /// Live per-type preferences shared with the combined notifier.
     let notificationsBox: NotificationsConfigBox
+    /// Durable state store for stateful monitors and heartbeat history.
+    let monitorStateStore: MonitorStateStore?
+    /// Turn-scoped inbox receiving `monitor.report` calls from active monitor/heartbeat runs.
+    let monitorReportInbox: MonitorReportInbox?
+    /// Live opt-in proactive heartbeat configuration box.
+    let heartbeatBox: HeartbeatConfigBox
+    /// Single-flight guard preventing overlapping heartbeat turns.
+    var isHeartbeatRunning = false
     let acquireSleepAssertion: SystemSleepAssertion.Acquire
 
     private let intervalSeconds: TimeInterval
@@ -84,6 +92,10 @@ public actor ServerSchedulerWorker {
                 proactiveConfig: ProactiveConfig = ProactiveConfig(), judgeLLM: any LLMProvider? = nil,
                 schedulerConfig: SchedulerConfig = .empty, goalsConfig: GoalsConfig = GoalsConfig(),
                 notificationsBox: NotificationsConfigBox? = nil,
+                monitorStateStore: MonitorStateStore? = nil,
+                monitorReportInbox: MonitorReportInbox? = nil,
+                heartbeatConfig: HeartbeatConfig = HeartbeatConfig(),
+                heartbeatBox: HeartbeatConfigBox? = nil,
                 acquireSleepAssertion: @escaping SystemSleepAssertion.Acquire = { SystemSleepAssertion.acquire(reason: $0) })
     {
         self.scheduler = scheduler
@@ -107,6 +119,9 @@ public actor ServerSchedulerWorker {
         self.ideasEngine = ideasEngine
         self.goalRunLock = goalRunLock ?? SchedulerRunLock()
         self.activeTurns = activeTurns
+        self.monitorStateStore = monitorStateStore
+        self.monitorReportInbox = monitorReportInbox
+        self.heartbeatBox = heartbeatBox ?? HeartbeatConfigBox(heartbeatConfig)
         self.acquireSleepAssertion = acquireSleepAssertion
         if let notificationsBox {
             self.notificationsBox = notificationsBox
@@ -344,6 +359,8 @@ public actor ServerSchedulerWorker {
         // goal reaches achieved; the cadence check keeps the refresh from
         // running on every tick.
         await refreshIdeasIfDue(now: now)
+        // Opt-in proactive heartbeat runs its deterministic 0-token pre-check last.
+        await evaluateHeartbeatIfDue(now: now)
 
         return results
     }
@@ -463,7 +480,7 @@ extension ServerSchedulerWorker {
             promptOverride ?? job.prompt
         }
         let initialEntry = await runs.append(
-            kind: "scheduler",
+            kind: job.isMonitor ? "monitor" : "scheduler",
             status: "running",
             message: initialMessage,
             jobID: job.id,
@@ -471,6 +488,9 @@ extension ServerSchedulerWorker {
             durationMs: 0
         )
         await hub.broadcastRun(initialEntry)
+        if job.isMonitor {
+            await monitorReportInbox?.beginTurn(sessionID: sessionID)
+        }
 
         // The single-flight lock is held for the whole turn and released with a
         // structured await before returning, so the next tick never observes a
@@ -485,11 +505,12 @@ extension ServerSchedulerWorker {
             let requestedIterations = job.maxToolIterations ?? schedulerConfig.defaultMaxToolIterations
             let maxIterations = min(max(requestedIterations, 1), 100)
             let policy: ToolLimitPolicy = job.onToolLimit == "park" ? .park : .forceSynthesis
-            let effectivePrompt = if let promptOverride {
+            let basePrompt = if let promptOverride {
                 promptOverride + "\n\n" + Self.schedulerCursorRuleLine
             } else {
                 await freshSchedulerRunPrompt(for: job)
             }
+            let effectivePrompt = await monitorRunPrompt(basePrompt: basePrompt, for: job)
             let runTask: Task<OrchestratorResponse, any Error> = Task {
                 try await orchestrator.process(
                     input: UserInput(
@@ -548,6 +569,24 @@ extension ServerSchedulerWorker {
         reason: SchedulerFireReason
     ) async -> SchedulerRunResult {
         let finishedAt = Date()
+        if job.isMonitor, !response.isParked, !response.isBudgetExceeded {
+            if response.shouldAdvanceSchedulerCursor {
+                await scheduler.recordSuccessfulRun(id: job.id, endedAt: finishedAt)
+            }
+            return await settleMonitorSuccess(
+                job: job,
+                sessionID: sessionID,
+                runID: runID,
+                response: response,
+                timing: (startedAt: startTime, finishedAt: finishedAt),
+                reason: reason
+            )
+        }
+        // Parked monitor turns are non-terminal suspensions, so their inbox turn stays open
+        // across the park and closes at resume outcome; budget-exceeded is terminal here.
+        if job.isMonitor, response.isBudgetExceeded {
+            _ = await monitorReportInbox?.finishTurn(sessionID: sessionID)
+        }
         let durationMs = Int(finishedAt.timeIntervalSince(startTime) * 1000)
         let runStatus = if response.isParked {
             "awaiting_approval"
@@ -645,6 +684,12 @@ extension ServerSchedulerWorker {
         error: any Error
     ) async -> SchedulerRunResult {
         let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
+        if job.isMonitor {
+            _ = await monitorReportInbox?.finishTurn(sessionID: sessionID)
+            if !(error is CancellationError) {
+                await monitorStateStore?.recordError(jobID: job.id, summary: error.localizedDescription, at: Date())
+            }
+        }
         // Cancelled and failed turns keep the prior cursor by returning without recording.
         if error is CancellationError {
             let entry = await runs.update(

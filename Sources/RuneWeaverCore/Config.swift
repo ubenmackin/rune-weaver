@@ -1191,6 +1191,8 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
     /// Per-type interruption preferences.
     /// An absent `[notifications]` table keeps every interruption surfacing.
     public var notifications = NotificationsConfig()
+    /// Opt-in proactive heartbeat policy. Off by default.
+    public var heartbeat = HeartbeatConfig()
 
     /// Creates a root config from section configs.
     public init(
@@ -1218,7 +1220,8 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
         fanOut: FanOutConfig = FanOutConfig(),
         workspace: WorkspaceConfig = WorkspaceConfig(),
         persona: PersonaConfig = PersonaConfig(),
-        notifications: NotificationsConfig = NotificationsConfig()
+        notifications: NotificationsConfig = NotificationsConfig(),
+        heartbeat: HeartbeatConfig = HeartbeatConfig()
     ) {
         self.engine = engine
         self.server = server
@@ -1245,6 +1248,7 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
         self.workspace = workspace
         self.persona = persona
         self.notifications = notifications
+        self.heartbeat = heartbeat
     }
 
     /// Config with sensible defaults matching `config.toml.example`.
@@ -1344,6 +1348,7 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
         case workspace
         case persona
         case notifications
+        case heartbeat
     }
 
     /// Decodes a persisted config, defaulting absent additive sections.
@@ -1377,6 +1382,8 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
         self.persona = try container.decodeIfPresent(PersonaConfig.self, forKey: .persona) ?? PersonaConfig()
         // Absent notifications keep every interruption surfacing.
         self.notifications = try container.decodeIfPresent(NotificationsConfig.self, forKey: .notifications) ?? NotificationsConfig()
+        // Absent heartbeat stays disabled (fail-closed default).
+        self.heartbeat = try container.decodeIfPresent(HeartbeatConfig.self, forKey: .heartbeat) ?? HeartbeatConfig()
     }
 
     /// Encodes every section, including the defense policy, goal pursuit, proactive surfacing, idea suggestions, workspace, persona, and notifications.
@@ -1408,6 +1415,7 @@ public struct RuneWeaverConfig: Sendable, Codable, Equatable {
         try container.encode(workspace, forKey: .workspace)
         try container.encode(persona, forKey: .persona)
         try container.encode(notifications, forKey: .notifications)
+        try container.encode(heartbeat, forKey: .heartbeat)
     }
 }
 
