@@ -6,6 +6,7 @@ import {
   transcribeVoiceAudio,
   type PermissionRequest,
 } from "../../api";
+import { normalizeSessionID } from "../../approvalsSession";
 import type { ChatSettings } from "../../chatSettings";
 import type {
   WSIncomingFrame,
@@ -37,6 +38,7 @@ export interface ChatVoiceController {
   isTranscribing: boolean;
   recordingSeconds: number;
   rmsLevel: number;
+  preparingMessageId: string | null;
   playingMessageId: string | null;
   autoSpeak: boolean;
   voiceModeOpen: boolean;
@@ -56,6 +58,8 @@ export interface ChatVoiceController {
   closeVoiceMode: () => void;
   toggleVoiceModeMute: () => void;
   interruptVoicePlayback: () => void;
+  unlockPlayback: () => void;
+  stopPlayback: () => void;
   handleVoiceWSFrame: (frame: WSIncomingFrame) => boolean;
 }
 
@@ -92,6 +96,7 @@ export function useChatVoice({
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [rmsLevel, setRmsLevel] = useState(0);
+  const [preparingMessageId, setPreparingMessageId] = useState<string | null>(null);
   const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [voiceModeState, setVoiceModeState] = useState<VoiceModeState>("idle");
@@ -107,11 +112,17 @@ export function useChatVoice({
   const vadRef = useRef<VADDetector | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioCacheRef = useRef<Map<string, Blob>>(new Map());
+  const preparingMessageIdRef = useRef<string | null>(null);
+  const playingMessageIdRef = useRef<string | null>(null);
+  const synthAbortRef = useRef<AbortController | null>(null);
+  const playbackRequestIdRef = useRef(0);
   const voiceModeOpenRef = useRef(false);
   const voiceModeMutedRef = useRef(false);
   const pendingRef = useRef(pending);
   const approvalsCountRef = useRef(sessionApprovals.length);
 
+  preparingMessageIdRef.current = preparingMessageId;
+  playingMessageIdRef.current = playingMessageId;
   voiceModeOpenRef.current = voiceModeOpen;
   voiceModeMutedRef.current = voiceModeMuted;
   pendingRef.current = pending;
@@ -154,6 +165,7 @@ export function useChatVoice({
     const queue = getPlayback();
     return queue.subscribe((state) => {
       if (!state.playing) {
+        playingMessageIdRef.current = null;
         setPlayingMessageId(null);
         vadRef.current?.setAssistantSpeaking(false);
         if (voiceModeOpenRef.current) {
@@ -166,6 +178,13 @@ export function useChatVoice({
           }
         }
       } else {
+        if (state.turnID?.startsWith("msg-")) {
+          const msgId = state.turnID.slice(4);
+          preparingMessageIdRef.current = null;
+          setPreparingMessageId(null);
+          playingMessageIdRef.current = msgId;
+          setPlayingMessageId(msgId);
+        }
         vadRef.current?.setAssistantSpeaking(true);
         if (voiceModeOpenRef.current) {
           setVoiceModeState("speaking");
@@ -177,10 +196,32 @@ export function useChatVoice({
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      synthAbortRef.current?.abort();
+      synthAbortRef.current = null;
       recorderRef.current?.cancel();
       playbackRef.current?.stop();
     };
   }, []);
+
+  const cancelMessageSynthesis = useCallback(() => {
+    playbackRequestIdRef.current += 1;
+    synthAbortRef.current?.abort();
+    synthAbortRef.current = null;
+    preparingMessageIdRef.current = null;
+    setPreparingMessageId(null);
+  }, []);
+
+  const unlockPlayback = useCallback(() => {
+    getPlayback().unlock();
+  }, [getPlayback]);
+
+  const stopPlayback = useCallback(() => {
+    cancelMessageSynthesis();
+    getPlayback().stop();
+    playingMessageIdRef.current = null;
+    setPlayingMessageId(null);
+    sendWSMessage({ type: "voice_stop", sessionID: sessionIDRef.current });
+  }, [cancelMessageSynthesis, getPlayback, sendWSMessage, sessionIDRef]);
 
   const stopRecordingTimer = useCallback(() => {
     if (timerRef.current) {
@@ -195,13 +236,14 @@ export function useChatVoice({
     const next = !chatSettings.autoSpeakReplies;
     updateChatSettings({ autoSpeakReplies: next });
     if (!next) {
-      getPlayback().stop();
-      sendWSMessage({ type: "voice_stop", sessionID: sessionIDRef.current });
+      stopPlayback();
     }
-  }, [chatSettings.autoSpeakReplies, getPlayback, sendWSMessage, sessionIDRef, updateChatSettings]);
+  }, [chatSettings.autoSpeakReplies, getPlayback, stopPlayback, updateChatSettings]);
 
   const interruptVoicePlayback = useCallback(() => {
+    cancelMessageSynthesis();
     getPlayback().stop();
+    playingMessageIdRef.current = null;
     setPlayingMessageId(null);
     vadRef.current?.setAssistantSpeaking(false);
     sendWSMessage({ type: "voice_stop", sessionID: sessionIDRef.current });
@@ -211,10 +253,11 @@ export function useChatVoice({
     if (voiceModeOpenRef.current) {
       setVoiceModeState("listening");
     }
-  }, [cancelTurn, getPlayback, sendWSMessage, sessionIDRef]);
+  }, [cancelMessageSynthesis, cancelTurn, getPlayback, sendWSMessage, sessionIDRef]);
 
   const startRecording = useCallback(async () => {
     getPlayback().unlock();
+    cancelMessageSynthesis();
     getPlayback().stop();
     setVoiceError(null);
     try {
@@ -231,7 +274,7 @@ export function useChatVoice({
     } catch (err) {
       setVoiceError(err instanceof Error ? err.message : "Could not start microphone.");
     }
-  }, [getPlayback, getRecorder]);
+  }, [cancelMessageSynthesis, getPlayback, getRecorder]);
 
   const cancelRecording = useCallback(() => {
     stopRecordingTimer();
@@ -287,29 +330,75 @@ export function useChatVoice({
     async (messageId: string, text: string) => {
       const queue = getPlayback();
       queue.unlock();
-      if (playingMessageId === messageId && queue.isPlaying) {
+      if (preparingMessageIdRef.current === messageId) {
+        cancelMessageSynthesis();
         queue.stop();
+        return;
+      }
+      if (playingMessageIdRef.current === messageId && queue.isPlaying) {
+        cancelMessageSynthesis();
+        queue.stop();
+        playingMessageIdRef.current = null;
         setPlayingMessageId(null);
         return;
       }
+      cancelMessageSynthesis();
       queue.stop();
+      playingMessageIdRef.current = null;
+      setPlayingMessageId(null);
       setVoiceError(null);
-      setPlayingMessageId(messageId);
+      sendWSMessage({ type: "voice_stop", sessionID: sessionIDRef.current });
+      const requestId = playbackRequestIdRef.current;
       try {
         let blob = audioCacheRef.current.get(messageId);
         if (!blob) {
-          const result = await synthesizeVoiceSpeech({ text, sanitizeMarkdown: true });
+          const controller = new AbortController();
+          synthAbortRef.current = controller;
+          preparingMessageIdRef.current = messageId;
+          setPreparingMessageId(messageId);
+          const result = await synthesizeVoiceSpeech(
+            { text, sanitizeMarkdown: true },
+            controller.signal,
+          );
+          if (controller.signal.aborted || playbackRequestIdRef.current !== requestId) {
+            return;
+          }
+          synthAbortRef.current = null;
           blob = result.blob;
           audioCacheRef.current.set(messageId, blob);
           setActiveTTSProvider(result.provider);
         }
+        if (playbackRequestIdRef.current !== requestId) {
+          return;
+        }
         await queue.playBlob(blob, `msg-${messageId}`);
+        if (playbackRequestIdRef.current !== requestId) {
+          return;
+        }
+        preparingMessageIdRef.current = null;
+        setPreparingMessageId(null);
+        if (queue.isPlaying) {
+          playingMessageIdRef.current = messageId;
+          setPlayingMessageId(messageId);
+        }
       } catch (err) {
+        const isAbort =
+          (typeof DOMException !== "undefined" &&
+            err instanceof DOMException &&
+            err.name === "AbortError") ||
+          (err instanceof Error && err.name === "AbortError");
+        if (isAbort || playbackRequestIdRef.current !== requestId) {
+          return;
+        }
+        synthAbortRef.current = null;
+        preparingMessageIdRef.current = null;
+        setPreparingMessageId(null);
+        playingMessageIdRef.current = null;
         setPlayingMessageId(null);
         setVoiceError(err instanceof Error ? err.message : "Could not synthesize speech.");
       }
     },
-    [getPlayback, playingMessageId],
+    [cancelMessageSynthesis, getPlayback, sendWSMessage, sessionIDRef],
   );
 
   const handleVoiceModeUtterance = useCallback(
@@ -344,6 +433,7 @@ export function useChatVoice({
 
   const openVoiceMode = useCallback(async () => {
     getPlayback().unlock();
+    cancelMessageSynthesis();
     getPlayback().stop();
     cancelRecording();
     setVoiceError(null);
@@ -379,6 +469,7 @@ export function useChatVoice({
       setVoiceError(err instanceof Error ? err.message : "Could not open Voice Mode.");
     }
   }, [
+    cancelMessageSynthesis,
     cancelRecording,
     getPlayback,
     getRecorder,
@@ -395,9 +486,10 @@ export function useChatVoice({
     vadRef.current?.reset();
     vadRef.current = null;
     recorderRef.current?.cancel();
+    cancelMessageSynthesis();
     getPlayback().stop();
     sendWSMessage({ type: "voice_stop", sessionID: sessionIDRef.current });
-  }, [getPlayback, sendWSMessage, sessionIDRef]);
+  }, [cancelMessageSynthesis, getPlayback, sendWSMessage, sessionIDRef]);
 
   const toggleVoiceModeMute = useCallback(() => {
     setVoiceModeMuted((prev) => {
@@ -412,12 +504,15 @@ export function useChatVoice({
     (frame: WSIncomingFrame): boolean => {
       if (frame.type !== "voice_audio_chunk") return false;
       const chunk = frame as WSVoiceAudioChunkFrame;
-      if (chunk.sessionID !== sessionIDRef.current) return true;
+      if (normalizeSessionID(chunk.sessionID) !== normalizeSessionID(sessionIDRef.current)) return true;
       if (chunk.provider && chunk.provider !== "unavailable") {
         setActiveTTSProvider(chunk.provider);
       }
       if (chunk.usedFallback && chunk.fallbackReason) {
         setFallbackNotice(chunk.fallbackReason);
+      }
+      if (chunk.provider === "unavailable" && !chunk.audioBase64 && chunk.fallbackReason) {
+        setVoiceError(chunk.fallbackReason);
       }
       if (chunk.textPreview && voiceModeOpenRef.current) {
         setLastAssistantTranscript((prev) =>
@@ -445,6 +540,7 @@ export function useChatVoice({
     isTranscribing,
     recordingSeconds,
     rmsLevel,
+    preparingMessageId,
     playingMessageId,
     autoSpeak: chatSettings.autoSpeakReplies,
     voiceModeOpen,
@@ -464,6 +560,8 @@ export function useChatVoice({
     closeVoiceMode,
     toggleVoiceModeMute,
     interruptVoicePlayback,
+    unlockPlayback,
+    stopPlayback,
     handleVoiceWSFrame,
   };
 }

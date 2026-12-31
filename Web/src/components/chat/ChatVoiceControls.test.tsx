@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CHAT_SETTINGS } from "../../chatSettings";
 import ChatHeader from "./ChatHeader";
 import ChatInputBar from "./ChatInputBar";
+import MessageBubbleFooter from "./MessageBubbleFooter";
+import type { MessageItem } from "./chatTypes";
 import type { ChatVoiceController } from "./useChatVoice";
 
 function makeVoiceStub(overrides: Partial<ChatVoiceController> = {}): ChatVoiceController {
@@ -15,6 +17,7 @@ function makeVoiceStub(overrides: Partial<ChatVoiceController> = {}): ChatVoiceC
     isTranscribing: false,
     recordingSeconds: 0,
     rmsLevel: 0,
+    preparingMessageId: null,
     playingMessageId: null,
     autoSpeak: false,
     voiceModeOpen: false,
@@ -34,6 +37,8 @@ function makeVoiceStub(overrides: Partial<ChatVoiceController> = {}): ChatVoiceC
     closeVoiceMode: vi.fn(),
     toggleVoiceModeMute: vi.fn(),
     interruptVoicePlayback: vi.fn(),
+    unlockPlayback: vi.fn(),
+    stopPlayback: vi.fn(),
     handleVoiceWSFrame: vi.fn(() => false),
     ...overrides,
   };
@@ -115,5 +120,57 @@ describe("Chat voice controls", () => {
     expect(voice.cancelRecording).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Stop recording and transcribe" }));
     expect(voice.stopRecordingAndSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders MessageBubbleFooter speaker idle, preparing, and playing states", async () => {
+    const user = userEvent.setup();
+    const message: MessageItem = {
+      id: "msg-1",
+      role: "assistant",
+      text: "Hello world",
+    };
+
+    const idleVoice = makeVoiceStub();
+    const { rerender } = render(
+      <MessageBubbleFooter
+        message={message}
+        copiedMessageId={null}
+        handleCopyMessage={vi.fn(async () => {})}
+        voice={idleVoice}
+      />,
+    );
+    const idleBtn = screen.getByRole("button", { name: "Read message aloud" });
+    await user.click(idleBtn);
+    expect(idleVoice.toggleMessagePlayback).toHaveBeenCalledWith("msg-1", "Hello world");
+
+    const preparingVoice = makeVoiceStub({ preparingMessageId: "msg-1" });
+    rerender(
+      <MessageBubbleFooter
+        message={message}
+        copiedMessageId={null}
+        handleCopyMessage={vi.fn(async () => {})}
+        voice={preparingVoice}
+      />,
+    );
+    const prepBtn = screen.getByRole("button", { name: "Cancel preparing audio" });
+    expect(prepBtn).toHaveAttribute("aria-busy", "true");
+    expect(prepBtn).toHaveClass("preparing");
+    expect(screen.getByText("Preparing…")).toBeInTheDocument();
+    await user.click(prepBtn);
+    expect(preparingVoice.toggleMessagePlayback).toHaveBeenCalledWith("msg-1", "Hello world");
+
+    const playingVoice = makeVoiceStub({ playingMessageId: "msg-1" });
+    rerender(
+      <MessageBubbleFooter
+        message={message}
+        copiedMessageId={null}
+        handleCopyMessage={vi.fn(async () => {})}
+        voice={playingVoice}
+      />,
+    );
+    const stopBtn = screen.getByRole("button", { name: "Stop reading message" });
+    expect(stopBtn).toHaveClass("active");
+    expect(stopBtn).not.toHaveAttribute("aria-busy");
+    expect(screen.queryByText("Preparing…")).not.toBeInTheDocument();
   });
 });

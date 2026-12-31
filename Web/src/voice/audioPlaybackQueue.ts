@@ -64,10 +64,16 @@ export class AudioPlaybackQueue {
                   audio.pause();
                 }
               })
-              .catch(() => {});
+              .catch(() => {
+                if (this.activeAudioElement !== audio) {
+                  this.audioPrimed = false;
+                }
+              });
           }
         } catch {
-          // Ignore priming failures in test or restricted contexts.
+          if (this.activeAudioElement !== audio) {
+            this.audioPrimed = false;
+          }
         }
       }
     }

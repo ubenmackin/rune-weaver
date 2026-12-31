@@ -155,4 +155,42 @@ describe("audioPlaybackQueue", () => {
       URL.revokeObjectURL = prevRevokeURL;
     }
   });
+
+  it("retries silent priming on subsequent unlock calls after a rejected play()", async () => {
+    const playSpy = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    const pauseSpy = vi.fn();
+    const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+    const prevAudioCtx = (globalThis as { AudioContext?: unknown }).AudioContext;
+    (globalThis as { AudioContext?: unknown }).AudioContext = undefined;
+    (globalThis as { Audio?: unknown }).Audio = class {
+      src = "";
+      preload = "";
+      play = playSpy;
+      pause = pauseSpy;
+    };
+
+    try {
+      const queue = new AudioPlaybackQueue();
+      queue.unlock();
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      queue.unlock();
+      expect(playSpy).toHaveBeenCalledTimes(2);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+
+      // Once priming succeeded, another unlock call does not re-prime.
+      queue.unlock();
+      expect(playSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      (globalThis as { Audio?: unknown }).Audio = prevAudio;
+      (globalThis as { AudioContext?: unknown }).AudioContext = prevAudioCtx;
+    }
+  });
 });
