@@ -446,7 +446,7 @@ export function useChatController({
     onRestoreParkedFlight: handleRestoreParkedFlight,
     onResetSessionTurnState: handleResetSessionTurnState,
     onSendPrompt: (promptText, sid) => {
-      void send(promptText, sid);
+      void send(promptText, sid, chatSettings.autoSpeakReplies ? { speakResponse: true } : undefined);
     },
     sessionIDRef,
   });
@@ -542,6 +542,7 @@ export function useChatController({
     sendMessage: (msg) => sendMessage(msg as Parameters<typeof sendMessage>[0]),
     health,
     markBackgroundRunning,
+    onUnlockVoice: () => unlockVoiceRef.current?.(),
 
     sessionIDRef,
     turnSessionIDRef,
@@ -678,6 +679,7 @@ export function useChatController({
   }, [armTurnTimeout, clearTurnTimeout, markBackgroundRunning, reloadActiveHistory, reapExpiredFlightsAndSurface, tryAdoptReloadedTurn, sessionIDRef]);
 
   const voiceFrameHandlerRef = useRef<((data: Parameters<typeof handleWSMessage>[0]) => boolean) | null>(null);
+  const unlockVoiceRef = useRef<(() => void) | null>(null);
   const handleWSWithVoice = useCallback(
     (data: Parameters<typeof handleWSMessage>[0]) => {
       if (voiceFrameHandlerRef.current?.(data)) return;
@@ -885,6 +887,13 @@ export function useChatController({
     sendWSMessage: (msg) => sendMessage(msg as Parameters<typeof sendMessage>[0]),
   });
   voiceFrameHandlerRef.current = voice.handleVoiceWSFrame;
+  unlockVoiceRef.current = voice.unlockPlayback;
+  const { unlockPlayback: unlockVoicePlayback, stopPlayback: stopVoicePlayback } = voice;
+  const handleUpdateChatSettings = useCallback((patch: Partial<typeof chatSettings>) => {
+    if (patch.autoSpeakReplies === true) unlockVoicePlayback();
+    else if (patch.autoSpeakReplies === false) stopVoicePlayback();
+    updateChatSettings(patch);
+  }, [updateChatSettings, unlockVoicePlayback, stopVoicePlayback]);
 
   const renderedActions = renderedToolActions(
     messages,
@@ -928,7 +937,7 @@ export function useChatController({
     chatSettings,
     chatSettingsOpen,
     setChatSettingsOpen,
-    updateChatSettings,
+    updateChatSettings: handleUpdateChatSettings,
     resetChatSettings,
     reconnecting,
     reconnectDismissed,

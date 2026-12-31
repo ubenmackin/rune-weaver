@@ -39,30 +39,46 @@ export default function MessageBubbleFooter({
       {copyContent.length > 0 ? (
         <div className="voice-input-actions">
           {voice && message.role === "assistant" && !message.isError ? (
-            <button
-              type="button"
-              className={`voice-msg-play-btn${voice.playingMessageId === message.id ? " active" : ""}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                void voice.toggleMessagePlayback(message.id, copyContent);
-              }}
-              aria-label={
-                voice.playingMessageId === message.id
-                  ? "Stop reading message"
-                  : "Read message aloud"
-              }
-              title={
-                voice.playingMessageId === message.id
-                  ? "Stop"
-                  : "Speak aloud"
-              }
-            >
-              {voice.playingMessageId === message.id ? (
-                <StopSquareIcon size={12} />
-              ) : (
-                <VolumeIcon size={12} />
-              )}
-            </button>
+            (() => {
+              const isPreparing = voice.preparingMessageId === message.id;
+              const isPlaying = voice.playingMessageId === message.id;
+              return (
+                <button
+                  type="button"
+                  className={`voice-msg-play-btn${isPreparing ? " preparing" : isPlaying ? " active" : ""}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void voice.toggleMessagePlayback(message.id, copyContent);
+                  }}
+                  aria-busy={isPreparing || undefined}
+                  aria-label={
+                    isPreparing
+                      ? "Cancel preparing audio"
+                      : isPlaying
+                        ? "Stop reading message"
+                        : "Read message aloud"
+                  }
+                  title={
+                    isPreparing
+                      ? "Preparing audio… Click to cancel"
+                      : isPlaying
+                        ? "Stop"
+                        : "Speak aloud"
+                  }
+                >
+                  {isPreparing ? (
+                    <>
+                      <span className="voice-msg-spinner" aria-hidden="true" />
+                      <span className="voice-msg-status-text">Preparing…</span>
+                    </>
+                  ) : isPlaying ? (
+                    <StopSquareIcon size={12} />
+                  ) : (
+                    <VolumeIcon size={12} />
+                  )}
+                </button>
+              );
+            })()
           ) : null}
           <button
             type="button"

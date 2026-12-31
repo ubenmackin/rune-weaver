@@ -106,6 +106,43 @@
   color: var(--text-main);
 }
 
+.voice-msg-play-btn.preparing {
+  background: var(--accent-purple-glow);
+  border-color: var(--accent-purple);
+  color: var(--accent-purple-light);
+}
+
+.voice-msg-spinner {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--accent-purple-glow);
+  border-top-color: var(--accent-purple-light);
+  animation: voice-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.voice-msg-status-text {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+@keyframes voice-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-msg-spinner {
+    animation: none;
+  }
+}
+
 .voice-overlay-backdrop {
   position: fixed;
   inset: 0;

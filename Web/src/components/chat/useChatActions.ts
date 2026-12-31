@@ -95,6 +95,7 @@ interface UseChatActionsOptions {
   sendMessage: (msg: unknown) => boolean;
   health?: HealthResponse | null;
   markBackgroundRunning: (key: string, running: boolean) => void;
+  onUnlockVoice?: () => void;
 
   sessionIDRef: MutableRefObject<string>;
   turnSessionIDRef: MutableRefObject<string | null>;
@@ -150,6 +151,7 @@ export function useChatActions({
   sendMessage,
   health,
   markBackgroundRunning,
+  onUnlockVoice,
 
   sessionIDRef,
   turnSessionIDRef,
@@ -386,6 +388,9 @@ export function useChatActions({
       const outgoingAttachments =
         overrideText === undefined ? attachments : [];
       if ((!text && outgoingAttachments.length === 0) || pending) return;
+      if (options?.speakResponse) {
+        onUnlockVoice?.();
+      }
       const targetSid = overrideSessionID ?? sessionID;
       if (chatTextLength(text) > MAX_CHAT_TEXT_LENGTH) {
         setError(
@@ -657,7 +662,7 @@ export function useChatActions({
         publishAgentActivity(Date.now());
       }
     },
-    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, sessionSpaceIdRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout],
+    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, sessionSpaceIdRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout, onUnlockVoice],
   );
 
   return {
