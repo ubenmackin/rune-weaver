@@ -76,6 +76,12 @@ public enum ServerPaths {
     public static let spaces = "spaces"
     /// Items subpath under `/spaces/:id`.
     public static let items = "items"
+    /// Owner-managed inbound webhooks CRUD group.
+    public static let webhooks = "webhooks"
+    /// Inbound webhook trigger prefix (`/hooks/:slug`).
+    public static let hooks = "hooks"
+    /// Secret rotation subpath under `/webhooks/:id`.
+    public static let rotateSecret = "rotate-secret"
     /// Search group serving the local SearXNG lifecycle.
     public static let search = "search"
     /// Search health subpath under `/search`.

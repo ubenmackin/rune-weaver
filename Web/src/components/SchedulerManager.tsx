@@ -33,6 +33,7 @@ import RunDetailModal from "./RunDetailModal";
 import SchedulerJobBadges, { describeJobScheduleDetail } from "./SchedulerJobBadges";
 import TabBar from "./TabBar";
 import ScheduleWizardModal from "./ScheduleWizardModal";
+import WebhooksSection from "./WebhooksSection";
 import Modal from "./Modal";
 import {
   ChatIcon,
@@ -78,7 +79,8 @@ export default function SchedulerManager() {
   const [sends, setSends] = useState<ScheduledSend[]>([]);
   const [sendsLoading, setSendsLoading] = useState(false);
   const [cancellingSendId, setCancellingSendId] = useState<string | null>(null);
-  const [schedulesView, setSchedulesView] = useState<"jobs" | "sends">("jobs");
+  const [schedulesView, setSchedulesView] = useState<"jobs" | "sends" | "webhooks">("jobs");
+  const [webhookCount, setWebhookCount] = useState<number | null>(null);
 
   const refreshSends = useCallback(async () => {
     setSendsLoading(true);
@@ -385,9 +387,17 @@ export default function SchedulerManager() {
       )}
 
       <TabBar
-        tabs={[{ key: "jobs", label: "Automated jobs", count: jobs.length }, { key: "sends", label: "Scheduled sends", count: sendsLoading ? null : sends.length }]}
+        tabs={[
+          { key: "jobs", label: "Automated jobs", count: jobs.length },
+          { key: "sends", label: "Scheduled sends", count: sendsLoading ? null : sends.length },
+          { key: "webhooks", label: "Webhooks", count: webhookCount },
+        ]}
         activeKey={schedulesView}
-        onSelect={(key) => setSchedulesView(key === "sends" ? "sends" : "jobs")}
+        onSelect={(key) =>
+          setSchedulesView(
+            key === "sends" ? "sends" : key === "webhooks" ? "webhooks" : "jobs",
+          )
+        }
         ariaLabel="Schedules views"
         idPrefix="schedules-tab"
       />
@@ -690,6 +700,10 @@ export default function SchedulerManager() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {schedulesView === "webhooks" ? (
+        <WebhooksSection onCountChange={setWebhookCount} />
       ) : null}
 
       {/* Creation / Edit Wizard Modal */}

@@ -1129,6 +1129,19 @@ public struct WSSpacesChangedFrame: Codable, Sendable, Equatable {
     }
 }
 
+/// Broadcast sent whenever inbound webhooks are created, edited, rotated, triggered, or deleted.
+public struct WSWebhooksChangedFrame: Codable, Sendable, Equatable {
+    /// Always `"webhooks_changed"`.
+    public let type: String
+    /// Optional identifier of the affected webhook.
+    public let webhookId: UUID?
+
+    public init(webhookId: UUID? = nil) {
+        self.type = "webhooks_changed"
+        self.webhookId = webhookId
+    }
+}
+
 /// Goal change broadcast sent by the engine over WebSocket.
 public struct WSGoalUpdatedFrame: Codable, Sendable, Equatable {
     /// Always `"goal_updated"`.

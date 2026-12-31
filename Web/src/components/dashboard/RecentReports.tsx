@@ -30,6 +30,7 @@ export type ReportRunKind =
   | "monitor_unchanged"
   | "heartbeat"
   | "heartbeat_ok"
+  | "webhook"
   | "index"
   | "fanout"
   | "fanout_worker"
@@ -57,6 +58,9 @@ export function getReportRunKind(run: RunLogEntry): ReportRunKindInfo {
   if (run.kind === "heartbeat") {
     return { kind: "heartbeat", label: "Heartbeat", className: "kind-goal" };
   }
+  if (run.kind === "webhook") {
+    return { kind: "webhook", label: "Webhook", className: "kind-schedule" };
+  }
   if (run.jobID || run.kind === "scheduler") {
     return { kind: "schedule", label: "Scheduled", className: "kind-schedule" };
   }
@@ -81,6 +85,7 @@ function renderReportKindIcon(kind: ReportRunKind) {
     case "monitor_unchanged":
     case "heartbeat":
     case "heartbeat_ok":
+    case "webhook":
       return <ClockIcon size={11} />;
     case "index":
       return <SearchIcon size={11} />;

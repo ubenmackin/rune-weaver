@@ -158,6 +158,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerSchedulerCRUDRoutes(app)
     registerSchedulerRunRoute(app)
     registerSchedulerHeartbeatRoutes(app)
+    registerWebhookRoutes(app)
     registerScheduledSendRoutes(app)
     registerSovereignReattestRoute(app)
     registerSovereignRebaselineRoute(app)
