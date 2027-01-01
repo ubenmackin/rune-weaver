@@ -1,6 +1,8 @@
 // Rune Weaver App — First-run owner-token onboarding sheet and Settings access section.
 
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// First-run sheet shown when boot resolves no owner token.
@@ -31,6 +33,7 @@ struct OwnerOnboardingView: View {
                 OwnerOnceTokenView(
                     onceToken: onceToken,
                     fingerprint: model.ownerTokenFingerprint,
+                    defaultServerURL: "http://\(model.hostname):\(model.port)",
                     didCopy: $didCopy,
                     acknowledgedSaved: $acknowledgedSaved,
                     isRestarting: model.isRestarting,
@@ -158,6 +161,7 @@ struct OwnerTokenSettingsSection: View {
                 OwnerOnceTokenView(
                     onceToken: onceToken,
                     fingerprint: model.ownerTokenFingerprint,
+                    defaultServerURL: "http://\(model.hostname):\(model.port)",
                     didCopy: $didCopy,
                     acknowledgedSaved: $acknowledgedSaved,
                     isRestarting: model.isRestarting,
@@ -169,6 +173,12 @@ struct OwnerTokenSettingsSection: View {
                     }
                 )
             }
+
+            Divider()
+            PairIOSQRView(
+                defaultServerURL: "http://\(model.hostname):\(model.port)",
+                prefilledToken: model.generatedOnceToken
+            )
 
             if let tokenError = model.ownerTokenError {
                 Text(tokenError)
@@ -205,6 +215,8 @@ private struct OwnerOnceTokenView: View {
     let onceToken: String
     /// Non-secret prefix identifying the minted value for later comparison.
     let fingerprint: String?
+    /// Default server URL used if the owner reveals the pairing QR code.
+    let defaultServerURL: String
     /// Whether the copy action confirmed, shown without echoing the secret.
     @Binding var didCopy: Bool
     /// Owner's word that the secret is stored elsewhere; gates the restart.
@@ -248,6 +260,7 @@ private struct OwnerOnceTokenView: View {
             )
             .font(.callout)
             .foregroundStyle(.secondary)
+            PairIOSQRView(defaultServerURL: defaultServerURL, prefilledToken: onceToken)
             Toggle("I saved it somewhere safe", isOn: $acknowledgedSaved)
                 .toggleStyle(.checkbox)
             if isRestarting {
@@ -260,5 +273,102 @@ private struct OwnerOnceTokenView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
+    }
+}
+
+/// In-memory QR pairing generator for the native Rune Weaver iOS/iPadOS app.
+/// Encodes `runeweaver://pair?url=<url>&token=<token>` locally via CoreImage; never logs or stores the secret.
+struct PairIOSQRView: View {
+    let defaultServerURL: String
+    let prefilledToken: String?
+
+    @State private var isExpanded = false
+    @State private var serverURLText = ""
+    @State private var pastedToken = ""
+
+    private var activeToken: String {
+        if let prefilledToken, !prefilledToken.isEmpty {
+            return prefilledToken
+        }
+        return pastedToken.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var pairingURI: String? {
+        let trimmedURL = serverURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: trimmedURL),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host,
+              !host.isEmpty,
+              !activeToken.isEmpty
+        else { return nil }
+        var components = URLComponents()
+        components.scheme = "runeweaver"
+        components.host = "pair"
+        components.queryItems = [
+            URLQueryItem(name: "url", value: url.absoluteString),
+            URLQueryItem(name: "token", value: activeToken)
+        ]
+        return components.string
+    }
+
+    var body: some View {
+        DisclosureGroup("Pair iOS App (QR)", isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Scan from the Rune Weaver iOS/iPadOS app over your WireGuard VPN. The QR code is generated strictly in memory.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("http://10.0.0.2:8080", text: $serverURLText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.callout, design: .monospaced))
+                if prefilledToken == nil {
+                    SecureField("Paste owner token", text: $pastedToken)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.callout, design: .monospaced))
+                }
+                if let uri = pairingURI, let qrImage = Self.makeQRCode(from: uri) {
+                    HStack {
+                        Spacer()
+                        Image(nsImage: qrImage)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 180, height: 180)
+                            .padding(12)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                        Spacer()
+                    }
+                    Button("Copy Pairing URI") {
+                        let pasteboard = NSPasteboard.general
+                        pasteboard.clearContents()
+                        pasteboard.setString(uri, forType: .string)
+                    }
+                    .font(.callout)
+                } else {
+                    Text("Enter a valid VPN URL and owner token to generate the QR code.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 6)
+        }
+        .onAppear {
+            if serverURLText.isEmpty {
+                serverURLText = defaultServerURL
+            }
+        }
+    }
+
+    private static func makeQRCode(from string: String) -> NSImage? {
+        let context = CIContext()
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let outputImage = filter.outputImage else { return nil }
+        let scaled = outputImage.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }

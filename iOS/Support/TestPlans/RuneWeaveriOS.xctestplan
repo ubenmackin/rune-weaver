@@ -1,0 +1,23 @@
+{
+  "configurations" : [
+    {
+      "id" : "A1B2C3D4-E5F6-4789-90AB-CDEF01234567",
+      "name" : "Default Configuration",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "testExecutionOrdering" : "random"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:RuneWeaveriOS.xcodeproj",
+        "identifier" : "RuneWeaveriOSTests",
+        "name" : "RuneWeaveriOSTests"
+      }
+    }
+  ],
+  "version" : 1
+}
