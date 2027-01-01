@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type TouchEvent, type WheelEvent } from "react";
 import {
-  isActiveRunStatus,
-  parseRunTimestamp,
   personaAssistantName,
   toNonNegativeInt,
   type ToolProgress,
@@ -37,7 +35,6 @@ import {
 } from "./chatHistoryRecall";
 import { renderedToolActions } from "./chatTimeline";
 import {
-  PARKED_SETTLE_GRACE_MS,
   type ChatViewProps,
   type InFlightTurn,
   type MessageItem,
@@ -137,6 +134,8 @@ export function useChatController({
   const pendingNormalRef = useRef<{ id: string; text: string } | null>(null);
   const inFlightTurnRef = useRef<InFlightTurn | null>(null);
   const messagesRef = useRef<MessageItem[]>(messages);
+  const messagesSessionIDRef = useRef<string>("");
+  const hadWSCloseRef = useRef(false);
   const turnWarningsRef = useRef<string[]>([]);
   const lastTurnTokensRef = useRef<number | null>(null);
   const sessionTokensRef = useRef(sessionTokens);
@@ -343,10 +342,29 @@ export function useChatController({
       reapExpiredFlightsAndSurface();
       const parked = parkedFlightsRef.current.get(key);
       if (!parked) {
+        cancelledRef.current = false;
+        pendingRef.current = false;
+        setPending(false);
+        inFlightTurnRef.current = null;
+        setInFlightTurn(null);
+        turnSessionIDRef.current = null;
+        activeTurnStartMsRef.current = null;
+        clearAllToolProgress();
+        setError(null);
+        setTurnWarnings([]);
+        turnWarningsRef.current = [];
         markBackgroundRunning(key, false);
         return;
       }
       if (!parked.pending) {
+        cancelledRef.current = false;
+        pendingRef.current = false;
+        setPending(false);
+        inFlightTurnRef.current = null;
+        setInFlightTurn(null);
+        turnSessionIDRef.current = null;
+        activeTurnStartMsRef.current = null;
+        clearAllToolProgress();
         if (parked.warnings.length > 0) {
           setTurnWarnings([...parked.warnings]);
         }
@@ -360,6 +378,7 @@ export function useChatController({
           ];
           setMessages(restoredMessages);
           messagesRef.current = restoredMessages;
+          messagesSessionIDRef.current = id;
         }
         parkedFlightsRef.current.delete(key);
         markBackgroundRunning(key, false);
@@ -380,6 +399,7 @@ export function useChatController({
       if (parked.messages) {
         setMessages(parked.messages);
         messagesRef.current = parked.messages;
+        messagesSessionIDRef.current = id;
       }
       if (parked.turn) {
         setInFlightTurn(parked.turn);
@@ -391,12 +411,14 @@ export function useChatController({
       activeTurnStartMsRef.current = Date.now();
       armTurnTimeout();
     },
-    [reapExpiredFlightsAndSurface, parkedFlightsRef, markBackgroundRunning, armTurnTimeout],
+    [reapExpiredFlightsAndSurface, parkedFlightsRef, markBackgroundRunning, armTurnTimeout, clearAllToolProgress],
   );
 
   const handleResetSessionTurnState = useCallback((nextID: string) => {
     userHasScrolledUpRef.current = false;
     setMessages([]);
+    messagesRef.current = [];
+    messagesSessionIDRef.current = nextID;
     setInFlightTurn(null);
     inFlightTurnRef.current = null;
     setPending(false);
@@ -460,7 +482,7 @@ export function useChatController({
     handleRespondQuestion,
   } = useChatApprovals({ sessionID, onError: setError });
 
-  const { reloadActiveHistory, tryAdoptReloadedTurn } = useChatHistoryLoader({
+  const { reconcileWSOpen } = useChatHistoryLoader({
     sessionID,
     sessionIDRef,
     knownDraftIDRef,
@@ -470,6 +492,7 @@ export function useChatController({
     cancelledRef,
     activeTurnStartMsRef,
     messagesRef,
+    messagesSessionIDRef,
     sharedRunsRef,
     sharedRunningIDsRef,
     parkedFlightsRef,
@@ -520,6 +543,8 @@ export function useChatController({
     messages,
     setMessages,
     inFlightTurnRef,
+    messagesRef,
+    messagesSessionIDRef,
     setInFlightTurn,
     setError,
     setTurnWarnings,
@@ -573,6 +598,8 @@ export function useChatController({
     cancelledRef,
     activeTurnStartMsRef,
     inFlightTurnRef,
+    messagesRef,
+    messagesSessionIDRef,
     sessionGoalIdRef,
     sessionTokensRef,
     sessionBaseRef,
@@ -610,6 +637,7 @@ export function useChatController({
   });
 
   const handleWSClose = useCallback(() => {
+    hadWSCloseRef.current = true;
     setReconnecting(true);
     setReconnectDismissed(false);
     if (turnTimeoutRef.current != null) {
@@ -621,62 +649,10 @@ export function useChatController({
   const handleWSOpen = useCallback(() => {
     setReconnecting(false);
     reapExpiredFlightsAndSurface();
-    if (!pendingRef.current || cancelledRef.current) {
-      void tryAdoptReloadedTurn();
-      return;
-    }
-    const activeNorm = normalizeSessionID(sessionIDRef.current);
-    if (!activeNorm) {
-      armTurnTimeout();
-      return;
-    }
-    const turnSID = turnSessionIDRef.current;
-    if (turnSID != null && normalizeSessionID(turnSID) !== activeNorm) {
-      return;
-    }
-    if (sharedRunningIDsRef.current.includes(activeNorm)) {
-      armTurnTimeout();
-      return;
-    }
-    const startedAt = activeTurnStartMsRef.current;
-    if (startedAt == null || Date.now() - startedAt < PARKED_SETTLE_GRACE_MS) {
-      armTurnTimeout();
-      return;
-    }
-    let hasSettledEvidence = false;
-    let stillRunning = false;
-    for (const run of sharedRunsRef.current) {
-      const raw = (run as { sessionID?: unknown }).sessionID;
-      const norm = normalizeSessionID(typeof raw === "string" ? raw : null);
-      if (norm !== activeNorm) continue;
-      const status = (run as { status?: unknown }).status;
-      if (isActiveRunStatus(typeof status === "string" ? status : undefined)) {
-        stillRunning = true;
-        break;
-      }
-      const ts = parseRunTimestamp(
-        (run as { timestamp?: unknown }).timestamp as string | number,
-      ).getTime();
-      if (!Number.isFinite(ts) || ts <= 0) continue;
-      if (ts >= startedAt - 5000) {
-        hasSettledEvidence = true;
-        break;
-      }
-    }
-    if (stillRunning || !hasSettledEvidence) {
-      armTurnTimeout();
-      return;
-    }
-    clearTurnTimeout();
-    turnSessionIDRef.current = null;
-    activeTurnStartMsRef.current = null;
-    pendingRef.current = false;
-    setInFlightTurn(null);
-    inFlightTurnRef.current = null;
-    setPending(false);
-    markBackgroundRunning(activeNorm, false);
-    reloadActiveHistory(sessionIDRef.current);
-  }, [armTurnTimeout, clearTurnTimeout, markBackgroundRunning, reloadActiveHistory, reapExpiredFlightsAndSurface, tryAdoptReloadedTurn, sessionIDRef]);
+    const isReconnect = hadWSCloseRef.current;
+    hadWSCloseRef.current = false;
+    reconcileWSOpen(isReconnect);
+  }, [reapExpiredFlightsAndSurface, reconcileWSOpen]);
 
   const voiceFrameHandlerRef = useRef<((data: Parameters<typeof handleWSMessage>[0]) => boolean) | null>(null);
   const unlockVoiceRef = useRef<(() => void) | null>(null);

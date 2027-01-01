@@ -68,6 +68,8 @@ interface UseChatActionsOptions {
   messages: MessageItem[];
   setMessages: (updater: (prev: MessageItem[]) => MessageItem[]) => void;
   inFlightTurnRef: MutableRefObject<InFlightTurn | null>;
+  messagesRef?: MutableRefObject<MessageItem[]>;
+  messagesSessionIDRef?: MutableRefObject<string>;
   setInFlightTurn: (
     turn:
       | InFlightTurn
@@ -131,6 +133,8 @@ export function useChatActions({
   messages,
   setMessages,
   inFlightTurnRef,
+  messagesRef,
+  messagesSessionIDRef,
   setInFlightTurn,
   setError,
   setTurnWarnings,
@@ -330,9 +334,11 @@ export function useChatActions({
       const withoutShed = shedSteerId
         ? withSteer.filter((m) => m.id !== shedSteerId)
         : withSteer;
-      return withoutShed.slice(-MAX_MESSAGES);
+      const next = withoutShed.slice(-MAX_MESSAGES);
+      if (messagesRef) messagesRef.current = next;
+      return next;
     });
-  }, [input, pending, cancelledRef, sendMessage, sessionID, lastSteerTimestampRef, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, pendingSteerRef, inFlightTurnRef, setInFlightTurn, userHasScrolledUpRef, setMessages, setError]);
+  }, [input, pending, cancelledRef, sendMessage, sessionID, lastSteerTimestampRef, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, pendingSteerRef, inFlightTurnRef, messagesRef, setInFlightTurn, userHasScrolledUpRef, setMessages, setError]);
 
   const handleCancel = useCallback(async () => {
     if (!pending) return;
@@ -351,7 +357,11 @@ export function useChatActions({
     pendingRef.current = false;
     const cancelledMsg = buildCancelledMessageItem(inFlightTurnRef.current);
     if (cancelledMsg) {
-      setMessages((prev) => commitCancelledMessage(prev, cancelledMsg));
+      setMessages((prev) => {
+        const next = commitCancelledMessage(prev, cancelledMsg);
+        if (messagesRef) messagesRef.current = next;
+        return next;
+      });
     }
     inFlightTurnRef.current = null;
     pendingSteerRef.current = [];
@@ -374,7 +384,7 @@ export function useChatActions({
       setInFlightTurn(null);
       setPending(false);
     }
-  }, [pending, lastSteerTimestampRef, turnSessionIDRef, sessionIDRef, sessionID, cancelledRef, pendingRef, inFlightTurnRef, clearTurnTimeout, clearAllToolProgress, activeTurnStartMsRef, pendingSteerRef, pendingNormalRef, parkedFlightsRef, markBackgroundRunning, isOpen, sendMessage, setInFlightTurn, setPending, setMessages, setError]);
+  }, [pending, lastSteerTimestampRef, turnSessionIDRef, sessionIDRef, sessionID, cancelledRef, pendingRef, inFlightTurnRef, messagesRef, clearTurnTimeout, clearAllToolProgress, activeTurnStartMsRef, pendingSteerRef, pendingNormalRef, parkedFlightsRef, markBackgroundRunning, isOpen, sendMessage, setInFlightTurn, setPending, setMessages, setError]);
 
   const send = useCallback(
     async (
@@ -409,6 +419,7 @@ export function useChatActions({
       }
       cancelledRef.current = false;
       knownDraftIDRef.current = null;
+      pendingRef.current = true;
       setPending(true);
       setError(null);
       setTurnWarnings([]);
@@ -469,7 +480,12 @@ export function useChatActions({
       pendingNormalRef.current = { id: userMessage.id, text };
 
       userHasScrolledUpRef.current = false;
-      setMessages((prev) => [...prev, userMessage].slice(-MAX_MESSAGES));
+      if (messagesSessionIDRef) messagesSessionIDRef.current = targetSid;
+      setMessages((prev) => {
+        const next = [...prev, userMessage].slice(-MAX_MESSAGES);
+        if (messagesRef) messagesRef.current = next;
+        return next;
+      });
       setInput("");
       if (text) {
         inputHistoryRef.current = [...inputHistoryRef.current, text].slice(
@@ -483,7 +499,14 @@ export function useChatActions({
         textareaRef.current.style.height = "auto";
       }
 
-      setInFlightTurn({ toolActions: [], text: "", held: "", segments: [] });
+      const freshTurn: InFlightTurn = {
+        toolActions: [],
+        text: "",
+        held: "",
+        segments: [],
+      };
+      inFlightTurnRef.current = freshTurn;
+      setInFlightTurn(freshTurn);
       clearAllToolProgress();
       turnSessionIDRef.current = targetSid;
       activeTurnStartMsRef.current = Date.now();
@@ -618,7 +641,12 @@ export function useChatActions({
           ...(responseMedia && responseMedia.length > 0 ? { media: responseMedia } : {}),
         };
 
-        setMessages((prev) => [...prev, assistantMessage].slice(-MAX_MESSAGES));
+        if (messagesSessionIDRef) messagesSessionIDRef.current = currentSid;
+        setMessages((prev) => {
+          const next = [...prev, assistantMessage].slice(-MAX_MESSAGES);
+          if (messagesRef) messagesRef.current = next;
+          return next;
+        });
         const restWarnings = sanitizeWarnings(response.warnings);
         if (restWarnings.length > 0) {
           setTurnWarnings((previous) => mergeWarningLists(previous, restWarnings));
@@ -637,7 +665,11 @@ export function useChatActions({
         if (isLengthRefusal) {
           const optimisticId = userMessage.id;
           pendingNormalRef.current = null;
-          setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+          setMessages((prev) => {
+            const next = prev.filter((m) => m.id !== optimisticId);
+            if (messagesRef) messagesRef.current = next;
+            return next;
+          });
           if (text) {
             setInput((prev) => (prev ? `${prev}\n${text}` : text));
           }
@@ -657,12 +689,14 @@ export function useChatActions({
         clearAllToolProgress();
         turnSessionIDRef.current = null;
         activeTurnStartMsRef.current = null;
+        inFlightTurnRef.current = null;
+        pendingRef.current = false;
         setInFlightTurn(null);
         setPending(false);
         publishAgentActivity(Date.now());
       }
     },
-    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, sessionSpaceIdRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout, onUnlockVoice],
+    [input, attachments, setAttachments, pending, sessionID, parkedFlightsRef, pendingRef, health, cancelledRef, knownDraftIDRef, setPending, setError, setTurnWarnings, messages.length, isFirstMessageRef, latestPromptRef, pendingNormalRef, userHasScrolledUpRef, messagesRef, messagesSessionIDRef, inFlightTurnRef, setMessages, setInput, inputHistoryRef, historyIndexRef, draftRef, textareaRef, setInFlightTurn, clearAllToolProgress, turnSessionIDRef, activeTurnStartMsRef, sessionBaseRef, sessionTokensRef, sessionSpaceIdRef, isOpen, sendMessage, armTurnTimeout, reconcileReconnecting, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, setContextTokens, setSessionTokens, preNameSessionIfFirst, refreshApprovals, clearTurnTimeout, onUnlockVoice],
   );
 
   return {

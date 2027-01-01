@@ -22,6 +22,7 @@ import {
   canAdoptFromPoll,
   settleParkedFlight,
 } from "./chatHelpers";
+import { reconcileLoadedMessages } from "./chatHistoryPreservation";
 import {
   loadContextTokens,
   loadInputHistory,
@@ -236,6 +237,7 @@ interface UseChatHistoryLoaderOptions {
   cancelledRef: MutableRefObject<boolean>;
   activeTurnStartMsRef: MutableRefObject<number | null>;
   messagesRef: MutableRefObject<MessageItem[]>;
+  messagesSessionIDRef: MutableRefObject<string>;
   sharedRunsRef: MutableRefObject<ReadonlyArray<FrozenRunLogEntry>>;
   sharedRunningIDsRef: MutableRefObject<string[]>;
   parkedFlightsRef: MutableRefObject<Map<string, ParkedFlight>>;
@@ -276,6 +278,7 @@ export function useChatHistoryLoader({
   cancelledRef,
   activeTurnStartMsRef,
   messagesRef,
+  messagesSessionIDRef,
   sharedRunsRef,
   sharedRunningIDsRef,
   parkedFlightsRef,
@@ -341,18 +344,17 @@ export function useChatHistoryLoader({
             actionMap,
             completedAtMap,
           );
-          const prevList = messagesRef.current;
-          const lastPrev = prevList[prevList.length - 1];
-          const lastMapped = mapped[mapped.length - 1];
-          const keep =
-            mapped.length < prevList.length &&
-            !!lastPrev &&
-            lastPrev.role === "assistant" &&
-            !lastPrev.isError &&
-            (!lastMapped || lastMapped.role !== "assistant");
-          const finalMessages = keep ? prevList : mapped;
+          const sameSession =
+            normalizeSessionID(messagesSessionIDRef.current) ===
+            normalizeSessionID(snapshotID);
+          const finalMessages = reconcileLoadedMessages(
+            messagesRef.current,
+            mapped,
+            { sameSession, isTurnPending },
+          );
           setMessages(finalMessages);
           messagesRef.current = finalMessages;
+          messagesSessionIDRef.current = snapshotID;
           if (isTurnPending) {
             const fullMapped = reconstructMessages(
               res.messages,
@@ -390,7 +392,7 @@ export function useChatHistoryLoader({
           setSessionID(next);
         }
       });
-  }, [sessionIDRef, knownDraftIDRef, didRecoverSessionRef, pendingRef, turnSessionIDRef, messagesRef, inFlightTurnRef, setInFlightTurn, setMessages, setSessionID]);
+  }, [sessionIDRef, knownDraftIDRef, didRecoverSessionRef, pendingRef, turnSessionIDRef, messagesRef, messagesSessionIDRef, inFlightTurnRef, setInFlightTurn, setMessages, setSessionID]);
 
   // Guards concurrent polls from double-adopting before the first sets pending.
   const adoptInFlightRef = useRef(false);
@@ -520,6 +522,8 @@ export function useChatHistoryLoader({
 
     if (knownDraftIDRef.current === activeID) {
       setMessages([]);
+      messagesRef.current = [];
+      messagesSessionIDRef.current = activeID;
       return;
     }
 
@@ -528,7 +532,13 @@ export function useChatHistoryLoader({
       getSessionToolActions(activeID).catch(() => null),
     ])
       .then(([res, structured]) => {
-        if (!cancelled && res && Array.isArray(res.messages)) {
+        if (
+          !cancelled &&
+          normalizeSessionID(sessionIDRef.current) ===
+            normalizeSessionID(activeID) &&
+          res &&
+          Array.isArray(res.messages)
+        ) {
           const isTurnPending =
             pendingRef.current &&
             normalizeSessionID(turnSessionIDRef.current) ===
@@ -551,8 +561,17 @@ export function useChatHistoryLoader({
             actionMap,
             completedAtMap,
           );
-          setMessages(mapped);
-          messagesRef.current = mapped;
+          const sameSession =
+            normalizeSessionID(messagesSessionIDRef.current) ===
+            normalizeSessionID(activeID);
+          const finalMessages = reconcileLoadedMessages(
+            messagesRef.current,
+            mapped,
+            { sameSession, isTurnPending },
+          );
+          setMessages(finalMessages);
+          messagesRef.current = finalMessages;
+          messagesSessionIDRef.current = activeID;
           if (isTurnPending) {
             const fullMapped = reconstructMessages(
               res.messages,
@@ -609,6 +628,20 @@ export function useChatHistoryLoader({
       })
       .catch((failure) => {
         if (!cancelled) {
+          const sameSession =
+            normalizeSessionID(messagesSessionIDRef.current) ===
+            normalizeSessionID(activeID);
+          const isTurnPending =
+            pendingRef.current &&
+            normalizeSessionID(turnSessionIDRef.current) ===
+              normalizeSessionID(activeID);
+          const hasLocalState =
+            isTurnPending ||
+            (sameSession &&
+              (messagesRef.current.length > 0 || inFlightTurnRef.current != null));
+          if (hasLocalState) {
+            return;
+          }
           if (
             failure instanceof ApiError &&
             failure.status === 404 &&
@@ -622,12 +655,14 @@ export function useChatHistoryLoader({
           }
           setSessionGoalId(null);
           setMessages([]);
+          messagesRef.current = [];
+          messagesSessionIDRef.current = activeID;
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [sessionID, setSessionTokens, sessionBaseRef, setContextTokens, setLastTurnTokens, setSessionGoalId, setSessionSpaceId, inputHistoryRef, historyIndexRef, draftRef, knownDraftIDRef, setMessages, pendingRef, turnSessionIDRef, messagesRef, inFlightTurnRef, setInFlightTurn, sessionIDRef, didRecoverSessionRef, setSessionID]);
+  }, [sessionID, setSessionTokens, sessionBaseRef, setContextTokens, setLastTurnTokens, setSessionGoalId, setSessionSpaceId, inputHistoryRef, historyIndexRef, draftRef, knownDraftIDRef, setMessages, pendingRef, turnSessionIDRef, messagesRef, messagesSessionIDRef, inFlightTurnRef, setInFlightTurn, sessionIDRef, didRecoverSessionRef, setSessionID]);
 
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
@@ -732,8 +767,141 @@ export function useChatHistoryLoader({
     }
   }, [sharedRuns, sharedRunningIDs, markBackgroundRunning, clearTurnTimeout, reloadActiveHistory, refreshApprovals, reapExpiredFlightsAndSurface, tryAdoptReloadedTurn, activeTurnStartMsRef, backgroundRunningRef, cancelledRef, inFlightTurnRef, parkedFlightsRef, pendingRef, sessionIDRef, setInFlightTurn, setPending, sharedRunningIDsRef, sharedRunsRef, turnSessionIDRef]);
 
+  const reconcileWSOpen = useCallback(
+    (isReconnect: boolean) => {
+      if (isReconnect) {
+        refreshApprovals();
+        const activeID = sessionIDRef.current;
+        const activeNorm = normalizeSessionID(activeID);
+        if (
+          !activeID ||
+          !activeNorm ||
+          cancelledRef.current ||
+          knownDraftIDRef.current === activeID
+        ) {
+          return;
+        }
+        void getLiveTurn(activeID)
+          .then((live) => {
+            if (
+              !mountedRef.current ||
+              normalizeSessionID(sessionIDRef.current) !== activeNorm ||
+              cancelledRef.current
+            ) {
+              return;
+            }
+            if (canAdoptFromLive(live)) {
+              const merged = mergeLiveSnapshotIntoInFlightTurn(
+                inFlightTurnRef.current,
+                live,
+              );
+              inFlightTurnRef.current = merged;
+              setInFlightTurn(merged);
+              pendingRef.current = true;
+              setPending(true);
+              turnSessionIDRef.current = activeID;
+              if (activeTurnStartMsRef.current == null) {
+                activeTurnStartMsRef.current = Date.now();
+              }
+              const liveTotal = toNonNegativeInt(live.totalTokens);
+              if (typeof liveTotal === "number") {
+                setLastTurnTokens(liveTotal);
+                lastTurnTokensRef.current = liveTotal;
+              }
+              armTurnTimeout();
+              return;
+            }
+            if (pendingRef.current) {
+              const startedAt = activeTurnStartMsRef.current;
+              if (startedAt != null && Date.now() - startedAt < 2000) {
+                armTurnTimeout();
+                return;
+              }
+              clearTurnTimeout();
+              turnSessionIDRef.current = null;
+              activeTurnStartMsRef.current = null;
+              pendingRef.current = false;
+              setInFlightTurn(null);
+              inFlightTurnRef.current = null;
+              setPending(false);
+              markBackgroundRunning(activeNorm, false);
+            }
+            reloadActiveHistory(activeID);
+          })
+          .catch(() => {
+            if (pendingRef.current) {
+              armTurnTimeout();
+            }
+          });
+        return;
+      }
+
+      if (!pendingRef.current || cancelledRef.current) {
+        void tryAdoptReloadedTurn();
+        return;
+      }
+      const activeNorm = normalizeSessionID(sessionIDRef.current);
+      if (!activeNorm) {
+        armTurnTimeout();
+        return;
+      }
+      const turnSID = turnSessionIDRef.current;
+      if (turnSID != null && normalizeSessionID(turnSID) !== activeNorm) {
+        return;
+      }
+      if (sharedRunningIDsRef.current.includes(activeNorm)) {
+        armTurnTimeout();
+        return;
+      }
+      const startedAt = activeTurnStartMsRef.current;
+      if (
+        startedAt == null ||
+        Date.now() - startedAt < PARKED_SETTLE_GRACE_MS
+      ) {
+        armTurnTimeout();
+        return;
+      }
+      let hasSettledEvidence = false;
+      let stillRunning = false;
+      for (const run of sharedRunsRef.current) {
+        const raw = (run as { sessionID?: unknown }).sessionID;
+        const norm = normalizeSessionID(typeof raw === "string" ? raw : null);
+        if (norm !== activeNorm) continue;
+        const status = (run as { status?: unknown }).status;
+        if (isActiveRunStatus(typeof status === "string" ? status : undefined)) {
+          stillRunning = true;
+          break;
+        }
+        const ts = parseRunTimestamp(
+          (run as { timestamp?: unknown }).timestamp as string | number,
+        ).getTime();
+        if (!Number.isFinite(ts) || ts <= 0) continue;
+        if (status === "awaiting_approval" && ts < startedAt) continue;
+        if (ts >= startedAt - 5000) {
+          hasSettledEvidence = true;
+          break;
+        }
+      }
+      if (stillRunning || !hasSettledEvidence) {
+        armTurnTimeout();
+        return;
+      }
+      clearTurnTimeout();
+      turnSessionIDRef.current = null;
+      activeTurnStartMsRef.current = null;
+      pendingRef.current = false;
+      setInFlightTurn(null);
+      inFlightTurnRef.current = null;
+      setPending(false);
+      markBackgroundRunning(activeNorm, false);
+      reloadActiveHistory(sessionIDRef.current);
+    },
+    [refreshApprovals, sessionIDRef, cancelledRef, knownDraftIDRef, inFlightTurnRef, setInFlightTurn, pendingRef, setPending, turnSessionIDRef, activeTurnStartMsRef, setLastTurnTokens, lastTurnTokensRef, armTurnTimeout, clearTurnTimeout, markBackgroundRunning, reloadActiveHistory, tryAdoptReloadedTurn, sharedRunningIDsRef, sharedRunsRef],
+  );
+
   return {
     reloadActiveHistory,
     tryAdoptReloadedTurn,
+    reconcileWSOpen,
   };
 }
