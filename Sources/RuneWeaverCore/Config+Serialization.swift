@@ -555,6 +555,24 @@ extension RuneWeaverConfig {
         if !notifications.pushContact.isEmpty {
             lines.append("push_contact = \(Self.tomlQuoted(notifications.pushContact))")
         }
+        if notifications.apnsEnabled {
+            lines.append("apns_enabled = true")
+        }
+        if !notifications.apnsTeamId.isEmpty {
+            lines.append("apns_team_id = \(Self.tomlQuoted(notifications.apnsTeamId))")
+        }
+        if !notifications.apnsKeyId.isEmpty {
+            lines.append("apns_key_id = \(Self.tomlQuoted(notifications.apnsKeyId))")
+        }
+        if !notifications.apnsBundleId.isEmpty, notifications.apnsBundleId != "com.volcrypt.RuneWeaver" {
+            lines.append("apns_bundle_id = \(Self.tomlQuoted(notifications.apnsBundleId))")
+        }
+        if !notifications.apnsEnvironment.isEmpty, notifications.apnsEnvironment != "sandbox" {
+            lines.append("apns_environment = \(Self.tomlQuoted(notifications.apnsEnvironment))")
+        }
+        if !notifications.apnsPrivacyMode.isEmpty, notifications.apnsPrivacyMode != "minimal" {
+            lines.append("apns_privacy_mode = \(Self.tomlQuoted(notifications.apnsPrivacyMode))")
+        }
         lines.append("")
         return lines
     }

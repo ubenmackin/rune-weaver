@@ -36,6 +36,20 @@
                ReferencedContainer = "container:RuneWeaveriOS.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "CB56CF83F6DCAB87B6F8A33C"
+               BuildableName = "RuneWeaveriOSUITests.xctest"
+               BlueprintName = "RuneWeaveriOSUITests"
+               ReferencedContainer = "container:RuneWeaveriOS.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

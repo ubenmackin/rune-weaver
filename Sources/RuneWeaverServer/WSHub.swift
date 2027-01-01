@@ -93,9 +93,16 @@ public actor WSHub {
     /// Lowest token generation still allowed to send or receive. It only ever advances, so a second
     /// rotation racing the first cannot lower it back onto a retired credential.
     private var minimumLiveGeneration: Int?
+    /// Optional observer invoked whenever a run log entry broadcasts (used for APNs Live Activities).
+    private var runBroadcastHandler: (@Sendable (RunLogEntry) async -> Void)?
 
     /// Creates an empty hub.
     public init() {}
+
+    /// Installs an observer for run broadcasts (e.g. direct-to-APNs Live Activity updates).
+    public func setRunBroadcastHandler(_ handler: (@Sendable (RunLogEntry) async -> Void)?) {
+        runBroadcastHandler = handler
+    }
 
     /// Registers an already-boxed socket without crossing the actor boundary with a non-`Sendable`
     /// value. The caller must close a refused socket.
@@ -218,12 +225,18 @@ public actor WSHub {
     public func broadcastRun(_ run: RunLogEntry) async {
         guard let text = encodeRunEvent(run) else { return }
         await fanOut(text)
+        if let runBroadcastHandler {
+            await runBroadcastHandler(run)
+        }
     }
 
     /// Broadcasts a terminal run event surviving late cancellation.
     public func broadcastTerminalRun(_ run: RunLogEntry) async {
         guard let text = encodeRunEvent(run) else { return }
         await fanOut(text, ignoreCallerCancellation: true)
+        if let runBroadcastHandler {
+            await runBroadcastHandler(run)
+        }
     }
 
     /// Broadcasts terminal turn settlement (run log entry plus optional cancelled frame)

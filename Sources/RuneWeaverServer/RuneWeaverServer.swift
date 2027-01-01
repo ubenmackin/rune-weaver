@@ -178,6 +178,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerOnboardingRoutes(app)
     registerFileRoutes(app)
     registerPushRoutes(app)
+    registerAPNsRoutes(app)
     registerVoiceRoutes(app)
     registerWebSocketRoute(app)
     registerDashboardRoutes(app, bundle: dashboardBundle)

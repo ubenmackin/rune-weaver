@@ -1,0 +1,13 @@
+# Snapshot — shared defaults for Rune Weaver iOS/iPadOS 4-device screenshot suite.
+languages(["en-US"])
+scheme("RuneWeaveriOS")
+output_directory("fastlane/screenshots")
+erase_simulator(true)
+reinstall_app(true)
+override_status_bar(true)
+clear_previous_screenshots(false)
+concurrent_simulators(false)
+localize_simulator(false)
+launch_arguments(["-RuneWeaverScreenshots"])
+only_testing(["RuneWeaveriOSUITests/RuneWeaveriOSScreenshots"])
+number_of_retries(0)

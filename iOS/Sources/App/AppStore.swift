@@ -103,6 +103,7 @@ final class AppStore {
         await apiClient.updateCredentials(credentials)
         await refreshAll()
         await startLiveStream(credentials: credentials)
+        await PushNotificationManager.shared.syncTokenIfPaired(apiClient: apiClient)
     }
 
     func pair(with payload: PairingPayload) async throws {
@@ -116,6 +117,7 @@ final class AppStore {
             self.lastError = nil
             await refreshAll()
             await startLiveStream(credentials: payload)
+            await PushNotificationManager.shared.syncTokenIfPaired(apiClient: apiClient)
             showToast("Connected to \(payload.serverURL.host ?? "Mac Studio")")
         } catch {
             self.isReachable = false
@@ -125,6 +127,9 @@ final class AppStore {
     }
 
     func unpair() async {
+        await PushNotificationManager.shared.unregisterIfNeeded(apiClient: apiClient)
+        await LiveActivityManager.shared.endActive(apiClient: apiClient)
+        WidgetSnapshotStore.clear()
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
         await wsClient.stop()
@@ -152,9 +157,13 @@ final class AppStore {
     }
 
     func handleDeepLink(_ url: URL) async {
-        guard let parsed = PairingPayload.parse(url.absoluteString) else { return }
+        if let parsed = RWDeepLink.parse(url) {
+            await handleSlice4DeepLink(parsed)
+            return
+        }
+        guard let legacyPair = PairingPayload.parse(url.absoluteString) else { return }
         do {
-            try await pair(with: parsed)
+            try await pair(with: legacyPair)
             showSystemSheet = false
         } catch {
             showSystemSheet = true
@@ -202,6 +211,7 @@ final class AppStore {
         await workStore.loadWorkLists(silent: true)
         workStore.syncCache(jobs: jobs, waits: waits)
         syncCache()
+        syncWidgetAndLiveActivity()
     }
 
     func decideApproval(id: UUID, approved: Bool, duration: String = "thisTime", surface: String = "inbox") async {
@@ -218,6 +228,7 @@ final class AppStore {
                 appStoreLogger.warning("Failed to refresh approval history after decision: \(error.localizedDescription, privacy: .public)")
             }
             syncCache()
+            syncWidgetAndLiveActivity()
         } catch {
             if let removed {
                 approvals.insert(removed, at: 0)
@@ -454,17 +465,6 @@ extension AppStore {
                 dismissedAt: nil
             )
         ]
-        spaces = [
-            SpaceSummaryDTO(
-                id: UUID(),
-                name: "Disney Trip",
-                summary: "June family trip",
-                status: "active",
-                colorToken: "green",
-                sessionCount: 3,
-                goalCount: 0,
-                jobCount: 2
-            )
-        ]
+        loadExpandedScreenshotFixtures()
     }
 }

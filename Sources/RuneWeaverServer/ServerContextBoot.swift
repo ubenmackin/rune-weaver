@@ -603,11 +603,12 @@ extension ServerContext {
         let keys: WebPushKeys
         let subscriptions: PushSubscriptionStore
         let sender: WebPushSender
+        let apnsSender: APNsSender
         let combinedNotifier: any SchedulerNotifier
         let combinedApprovalHandler: (@Sendable (PermissionRequest) async -> Void)?
     }
 
-    /// Prepares VAPID keys, subscription persistence, Web Push sender, and combined alert handlers.
+    /// Prepares VAPID keys, subscription persistence, Web Push sender, direct APNs sender, and combined alert handlers.
     private static func prepareWebPush(
         secrets: SecretsManager?,
         dbPath: String,
@@ -617,19 +618,20 @@ extension ServerContext {
     ) async throws -> WebPushComponents {
         let vapidKeys = try await WebPushKeys.loadOrGenerate(secrets: secrets)
         let pushSubscriptions = PushSubscriptionStore(dbPath: dbPath)
-        let pushTransport: any WebPushTransport = ProcessInfo.processInfo.environment["RUNEWEAVER_HERMETIC_TESTS"] == "1"
-            ? NoOpWebPushTransport()
-            : URLSessionWebPushTransport()
+        let isHermetic = ProcessInfo.processInfo.environment["RUNEWEAVER_HERMETIC_TESTS"] == "1"
+        let pushTransport: any WebPushTransport = isHermetic ? NoOpWebPushTransport() : URLSessionWebPushTransport()
         let pushSender = WebPushSender(
             vapidKeys: vapidKeys,
             subscriptions: pushSubscriptions,
             transport: pushTransport,
             notificationsBox: notificationsBox
         )
+        let apnsSender = makeBootAPNsSender(dbPath: dbPath, notificationsBox: notificationsBox)
         let combinedNotifier = CompositeSchedulerNotifier(
             primary: notifier,
             pushSender: pushSender,
-            notificationsBox: notificationsBox
+            notificationsBox: notificationsBox,
+            apnsSender: apnsSender
         )
         let combinedApprovalHandler: (@Sendable (PermissionRequest) async -> Void)? = { request in
             guard NotificationsFilter.shouldSurface(.approvalRequested, config: notificationsBox.current) else { return }
@@ -645,11 +647,13 @@ extension ServerContext {
                     tag: "approval-\(request.id.uuidString)"
                 )
             )
+            await broadcastAPNsApprovalAlert(request, apnsSender: apnsSender)
         }
         return WebPushComponents(
             keys: vapidKeys,
             subscriptions: pushSubscriptions,
             sender: pushSender,
+            apnsSender: apnsSender,
             combinedNotifier: combinedNotifier,
             combinedApprovalHandler: combinedApprovalHandler
         )
@@ -887,8 +891,10 @@ extension ServerContext {
             onboarding: onboarding ?? OnboardingStore(dbPath: goalState.dbPath),
             approvalDecisions: ApprovalDecisionLogStore(dbPath: goalState.dbPath),
             pushSubscriptions: webPush.subscriptions, webPushSender: webPush.sender,
-            mediaStore: resolvedMediaStore
+            apnsSender: webPush.apnsSender, mediaStore: resolvedMediaStore
         )
+        let apns = webPush.apnsSender
+        await context.hub.setRunBroadcastHandler { await broadcastLiveActivityForRun($0, apnsSender: apns) }
         // Orphans from a prior process purged before serving: no in-flight upload can exist yet.
         // The live set unions persisted references without loading sessions, so boot
         // cannot reconcile-rewrite histories or drop unpersisted in-memory sessions.

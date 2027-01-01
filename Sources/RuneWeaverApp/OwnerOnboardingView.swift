@@ -3,6 +3,8 @@
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import RuneWeaverCore
+import RuneWeaverServer
 import SwiftUI
 
 /// First-run sheet shown when boot resolves no owner token.
@@ -179,6 +181,14 @@ struct OwnerTokenSettingsSection: View {
                 defaultServerURL: "http://\(model.hostname):\(model.port)",
                 prefilledToken: model.generatedOnceToken
             )
+
+            if let baseURL = URL(string: "http://127.0.0.1:\(model.port)") {
+                Divider()
+                APNsSettingsSection(serverBaseURL: baseURL) {
+                    let config = (try? RuneWeaverConfig.loadDefault()) ?? RuneWeaverConfig()
+                    return try? await ServerAuthTokenStore(authConfig: config.auth).resolve()?.token
+                }
+            }
 
             if let tokenError = model.ownerTokenError {
                 Text(tokenError)
