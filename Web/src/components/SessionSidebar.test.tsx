@@ -24,6 +24,7 @@ vi.mock("../api", async (importOriginal) => {
   return {
     ...actual,
     listSessions: vi.fn(),
+    archiveSession: vi.fn(),
     updateSessionTitle: vi.fn(),
     deleteSession: vi.fn(),
     listRuns: vi.fn(),
@@ -246,7 +247,7 @@ describe("SessionSidebar", () => {
     expect(activeItem).toHaveClass("active");
   });
 
-  it("filters sessions between Chats and Scheduled runs", async () => {
+  it("filters sessions between Chats and Automations", async () => {
     const user = userEvent.setup();
     const mixedPayload = {
       sessions: [
@@ -285,15 +286,11 @@ describe("SessionSidebar", () => {
     await screen.findByText("User conversation");
     expect(screen.queryByText("Daily Digest (Run)")).not.toBeInTheDocument();
 
-    // Click "Scheduled" tab
-    await user.click(screen.getByRole("button", { name: "Scheduled" }));
+    // Click "Automations" tab (All tab removed; two-mode Chats/Automations tabs)
+    await user.click(screen.getByRole("button", { name: "Automations" }));
     expect(screen.getByText("Daily Digest (Run)")).toBeInTheDocument();
     expect(screen.queryByText("User conversation")).not.toBeInTheDocument();
-
-    // Click "All" tab
-    await user.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getByText("Daily Digest (Run)")).toBeInTheDocument();
-    expect(screen.getByText("User conversation")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "All" })).not.toBeInTheDocument();
   });
 
   it("opens centered delete confirmation modal and confirms deletion", async () => {
@@ -404,7 +401,7 @@ describe("SessionSidebar", () => {
     expect(await screen.findByTestId("session-running-badge")).toBeInTheDocument();
   });
 
-  it("groups drifted scheduler sources under Scheduled", async () => {
+  it("groups drifted scheduler sources under Automations", async () => {
     // Stored sources may carry casing or whitespace drift; the tabs normalize
     // before classifying so scheduled runs never strand under Chats.
     const user = userEvent.setup();
@@ -442,7 +439,7 @@ describe("SessionSidebar", () => {
 
     await screen.findByText("User conversation");
     expect(screen.queryByText("Nightly job")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Scheduled" }));
+    await user.click(screen.getByRole("button", { name: "Automations" }));
     expect(screen.getByText("Nightly job")).toBeInTheDocument();
   });
 
@@ -807,6 +804,7 @@ describe("fan-out session tree", () => {
       count: 1,
     });
     renderSidebar("goal-session-1");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Automations" }));
 
     await screen.findByText("Optimize Latency");
     const goalIcon = screen.getByTestId("session-goal-icon");
@@ -833,17 +831,17 @@ describe("fan-out session tree", () => {
     expect(onSelectSession).not.toHaveBeenCalled();
   });
 
-  it("hides fan-out children under the Scheduled filter", async () => {
+  it("hides fan-out children under the Automations filter", async () => {
     const user = userEvent.setup();
     renderSidebar("plain-1");
 
     await screen.findByText("Spawned a swarm");
-    await user.click(screen.getByRole("button", { name: "Scheduled" }));
+    await user.click(screen.getByRole("button", { name: "Automations" }));
 
     expect(screen.queryByText("Spawned a swarm")).not.toBeInTheDocument();
     expect(screen.queryByText("Worker: search files")).not.toBeInTheDocument();
     expect(screen.queryByTestId("session-fanout-disclosure")).toBeNull();
-    expect(screen.getByText("No scheduled runs")).toBeInTheDocument();
+    expect(screen.getByText("No automation runs")).toBeInTheDocument();
   });
 });
 

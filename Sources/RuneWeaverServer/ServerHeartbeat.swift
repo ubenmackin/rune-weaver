@@ -49,6 +49,9 @@ public struct HeartbeatStatusSnapshot: Content, Sendable, Equatable {
 }
 
 extension ServerSchedulerWorker {
+    /// Rolling retention window for unarchived heartbeat sessions shown in the sidebar.
+    static let heartbeatRetentionWindowSeconds: TimeInterval = 24 * 60 * 60
+
     /// Replaces the live heartbeat configuration without restarting the server.
     public func updateHeartbeat(_ config: HeartbeatConfig) {
         heartbeatBox.update(config)
@@ -173,6 +176,27 @@ extension ServerSchedulerWorker {
         return signals
     }
 
+    /// Archives unarchived heartbeat sessions older than the rolling retention window.
+    /// Archived sessions remain fully accessible via `session(id:)`, Runs, and Briefings.
+    func pruneExpiredHeartbeatSessions(
+        now: Date = Date(),
+        retentionSeconds: TimeInterval = ServerSchedulerWorker.heartbeatRetentionWindowSeconds,
+        preservingSessionID: UUID? = nil
+    ) async {
+        let cutoff = now.addingTimeInterval(-retentionSeconds)
+        let allSessions = await conversations.listSessions()
+        for session in allSessions {
+            guard !session.isArchived,
+                  session.id != preservingSessionID,
+                  session.source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "heartbeat",
+                  session.updatedAt < cutoff
+            else {
+                continue
+            }
+            await conversations.setSessionArchived(id: session.id, isArchived: true)
+        }
+    }
+
     private func executeHeartbeat(config cfg: HeartbeatConfig, now: Date, forceRun: Bool) async -> HeartbeatOutcome {
         isHeartbeatRunning = true
         defer { isHeartbeatRunning = false }
@@ -180,6 +204,7 @@ extension ServerSchedulerWorker {
         let signals = await collectHeartbeatSignals(now: now, intervalMinutes: cfg.intervalMinutes)
         let checklist = cfg.checklist.trimmingCharacters(in: .whitespacesAndNewlines)
         if signals.isEmpty, checklist.isEmpty, !forceRun {
+            await pruneExpiredHeartbeatSessions(now: now)
             await monitorStateStore?.recordHeartbeat(
                 outcome: .quietNoSignals,
                 summary: "All quiet (no active signals)",
@@ -258,6 +283,7 @@ extension ServerSchedulerWorker {
                 await monitorStateStore?.recordHeartbeat(outcome: .error, summary: detail, at: Date())
                 await hub.broadcast(text: #"{"type":"health_updated"}"#)
             }
+            await pruneExpiredHeartbeatSessions(now: Date(), preservingSessionID: sessionID)
             return .error
         }
     }
@@ -288,6 +314,7 @@ extension ServerSchedulerWorker {
                 await hub.broadcastRun(entry)
             }
             await conversations.setSessionArchived(id: sessionID, isArchived: true)
+            await pruneExpiredHeartbeatSessions(now: finishedAt, preservingSessionID: nil)
             await monitorStateStore?.recordHeartbeat(outcome: .clear, summary: summary, at: finishedAt)
             await hub.broadcast(text: #"{"type":"health_updated"}"#)
             return .clear
@@ -345,6 +372,7 @@ extension ServerSchedulerWorker {
                 sessionID: sessionID
             )
         }
+        await pruneExpiredHeartbeatSessions(now: finishedAt, preservingSessionID: sessionID)
         return .alerted
     }
 

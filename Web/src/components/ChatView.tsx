@@ -98,7 +98,6 @@ export default function ChatView(props: ChatViewProps) {
     activeModel,
     pendingApprovals, backgroundRunningIDs, isActive, voice,
   } = useChatController(props);
-
   return (
     <div className="chat-layout">
       {/* Session History Sidebar */}
@@ -107,6 +106,7 @@ export default function ChatView(props: ChatViewProps) {
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
         onNewSessionInSpace={handleNewSessionInSpace}
+        onOpenRuns={onSelectTab ? () => onSelectTab("runs") : undefined}
         isOpen={sidebarOpen}
         onToggleOpen={handleToggleSidebar}
         refreshTrigger={sessionRefreshKey}
