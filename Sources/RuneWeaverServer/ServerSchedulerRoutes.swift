@@ -236,6 +236,8 @@ private func handleResumeFailure(
     if stranded.kind == "monitor" || stranded.kind == "monitor_unchanged" {
         _ = await context.monitorReportInbox.finishTurn(sessionID: failedSessionID)
     }
+    // Terminal failure ends the background publish turn; a stray close is a safe no-op.
+    _ = await context.briefingPublishGate.finishTurn(sessionID: failedSessionID)
 }
 
 /// Records or updates the run log entry after a parked approval finishes.
@@ -332,6 +334,9 @@ private func recordResumedRun(
         if awaiting.kind == "monitor" || awaiting.kind == "monitor_unchanged" {
             _ = await context.monitorReportInbox.finishTurn(sessionID: resumed.sessionID)
         }
+        // Terminal resume outcome (success, denial, failure) closes the publish
+        // turn unconditionally; a stray close is a safe no-op returning [].
+        _ = await context.briefingPublishGate.finishTurn(sessionID: resumed.sessionID)
         return
     }
     let startLabel = approved ? "Approved" : "Denied"
@@ -514,6 +519,17 @@ private func handleSchedulerRun(req: Request) async throws -> OrchestratorRespon
     )
 }
 
+/// Builds the publish-gate scope attributing a manual run's briefings to its job and run log entry.
+private func manualJobRunScope(job: SchedulerJob, runID: UUID) -> BriefingPublishGate.TurnScope {
+    BriefingPublishGate.TurnScope(
+        sourceKind: job.isMonitor ? .monitor : .scheduler,
+        sourceName: job.name,
+        jobID: job.id,
+        spaceID: job.spaceID,
+        runID: runID
+    )
+}
+
 /// Executes the turn for a manual scheduler run, records the outcome, and releases the single-flight lock.
 private func executeManualJobRun(
     job: SchedulerJob,
@@ -541,6 +557,10 @@ private func executeManualJobRun(
         if job.isMonitor {
             await context.monitorReportInbox.beginTurn(sessionID: sessionID)
         }
+        await context.briefingPublishGate.beginTurn(
+            sessionID: sessionID,
+            scope: manualJobRunScope(job: job, runID: initialEntry.id)
+        )
         let response = try await context.orchestrator.process(
             input: UserInput(
                 text: effectivePrompt,
@@ -555,7 +575,6 @@ private func executeManualJobRun(
         )
         await broadcastStreamDone(for: response, sessionID: sessionID, hub: context.hub)
         let finishedAt = Date()
-        let durationMs = Int(finishedAt.timeIntervalSince(startTime) * 1000)
         // Parked scheduler turns remain as awaiting_approval like chat turns, resolving through
         // the same inbox resume path in their session. Budget exceeded turns finish with
         // forced diagnostic synthesis and budget_exceeded status.
@@ -566,29 +585,10 @@ private func executeManualJobRun(
         ) {
             return response
         }
-        if job.isMonitor, response.isBudgetExceeded {
-            _ = await context.monitorReportInbox.finishTurn(sessionID: sessionID)
-        }
-        let runStatus = if response.isParked {
-            "awaiting_approval"
-        } else if response.isBudgetExceeded {
-            "budget_exceeded"
-        } else {
-            "ok"
-        }
-        let entry = await context.runs.update(
-            id: initialEntry.id,
-            status: runStatus,
-            response: response.text,
-            toolActions: response.toolActions,
-            totalTokens: response.totalTokens,
-            durationMs: durationMs
-        ) ?? initialEntry
-        await context.hub.broadcastRun(entry)
-        if response.shouldAdvanceSchedulerCursor {
-            await context.scheduler.recordSuccessfulRun(id: job.id, endedAt: finishedAt)
-        }
-        await context.runLock.release(id: job.id, name: job.name)
+        await settleManualRunOutcome(
+            job: job, sessionID: sessionID, timing: (startedAt: startTime, finishedAt: finishedAt),
+            initialEntry: initialEntry, response: response, context: context
+        )
         return response
     } catch let error as CancellationError {
         await finalizeSchedulerRun(
@@ -654,6 +654,47 @@ private func settleManualMonitorSuccess(
     return true
 }
 
+/// Settles a manual run after the turn finishes: closes the publish turn, records the outcome,
+/// advances the cursor, and releases the single-flight lock.
+private func settleManualRunOutcome(
+    job: SchedulerJob,
+    sessionID: UUID,
+    timing: (startedAt: Date, finishedAt: Date),
+    initialEntry: RunLogEntry,
+    response: OrchestratorResponse,
+    context: ServerContext
+) async {
+    if job.isMonitor, response.isBudgetExceeded {
+        _ = await context.monitorReportInbox.finishTurn(sessionID: sessionID)
+    }
+    // Budget-exceeded and ok are terminal, so the publish turn closes here;
+    // parked runs resolve through the resume paths, which close the gate.
+    if !response.isParked {
+        _ = await context.briefingPublishGate.finishTurn(sessionID: sessionID)
+    }
+    let durationMs = Int(timing.finishedAt.timeIntervalSince(timing.startedAt) * 1000)
+    let runStatus = if response.isParked {
+        "awaiting_approval"
+    } else if response.isBudgetExceeded {
+        "budget_exceeded"
+    } else {
+        "ok"
+    }
+    let entry = await context.runs.update(
+        id: initialEntry.id,
+        status: runStatus,
+        response: response.text,
+        toolActions: response.toolActions,
+        totalTokens: response.totalTokens,
+        durationMs: durationMs
+    ) ?? initialEntry
+    await context.hub.broadcastRun(entry)
+    if response.shouldAdvanceSchedulerCursor {
+        await context.scheduler.recordSuccessfulRun(id: job.id, endedAt: timing.finishedAt)
+    }
+    await context.runLock.release(id: job.id, name: job.name)
+}
+
 /// Finalizes a manual scheduler run by updating the run entry, broadcasting it, and releasing the single-flight lock.
 private func finalizeSchedulerRun(
     initialEntry: RunLogEntry,
@@ -664,6 +705,11 @@ private func finalizeSchedulerRun(
 ) async {
     if job.isMonitor, let sessionID = initialEntry.sessionID {
         _ = await context.monitorReportInbox.finishTurn(sessionID: sessionID)
+    }
+    if let sessionID = initialEntry.sessionID {
+        // Cancelled or errored manual runs close the publish turn; a stray
+        // close is a safe no-op returning [].
+        _ = await context.briefingPublishGate.finishTurn(sessionID: sessionID)
     }
     let durationMs = Int(Date().timeIntervalSince(startTime) * 1000)
     let entry = await context.runs.update(

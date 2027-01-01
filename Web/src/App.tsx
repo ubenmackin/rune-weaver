@@ -241,6 +241,8 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
     // partial test double from breaking the shell wiring.
     goalsAttention = 0,
     clearGoalsAttention = () => {},
+    briefingsBadge = 0,
+    clearBriefingsBadge = () => {},
   } = useWebNotifications();
 
   // Wizard gate stays behind authentication: this shell only mounts after the
@@ -332,11 +334,13 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
     clearApprovalsBadge();
     clearWarningsBadge();
     clearGoalsAttention();
+    clearBriefingsBadge();
   }, [
     clearRunsBadge,
     clearApprovalsBadge,
     clearWarningsBadge,
     clearGoalsAttention,
+    clearBriefingsBadge,
   ]);
 
   if (isStandalone) {
@@ -364,6 +368,7 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
         approvalsBadge={approvalsBadge}
         goalsBadge={goalsAttention}
         warningsBadge={warningsBadge}
+        briefingsBadge={briefingsBadge}
         stagedFilesCount={stagedFilesCount}
         onOpenStagedDrawer={() => setStagedDrawerOpen(true)}
         onClearBadges={handleClearBadges}

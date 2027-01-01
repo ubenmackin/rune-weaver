@@ -267,6 +267,21 @@ public actor WSHub {
         await fanOut(text)
     }
 
+    /// Broadcasts that Dashboard Briefings changed (poll-now signal only).
+    public func broadcastBriefingsChanged(briefingID: UUID? = nil) async {
+        let text: String
+        do {
+            let frame = WSBriefingsChangedFrame(briefingId: briefingID)
+            let data = try JSONEncoder().encode(frame)
+            guard let encodedText = String(data: data, encoding: .utf8) else { return }
+            text = encodedText
+        } catch {
+            RuneWeaverLog.server.error("WSHub: failed to encode briefings_changed frame: \(error.localizedDescription)")
+            return
+        }
+        await fanOut(text)
+    }
+
     /// Broadcasts that inbound webhooks changed or fired.
     public func broadcastWebhooksChanged(webhookID: UUID? = nil) async {
         let text: String

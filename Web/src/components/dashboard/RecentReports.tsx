@@ -42,6 +42,18 @@ export interface ReportRunKindInfo {
   className: string;
 }
 
+function stripMarkdownForSnippet(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/(\*|_)(.*?)\1/g, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function getReportRunKind(run: RunLogEntry): ReportRunKindInfo {
   if (run.goalId || run.kind === "goal") {
     return { kind: "goal", label: "Goal", className: "kind-goal" };
@@ -379,12 +391,16 @@ export default function RecentReports({
 
                 <h3 className="report-card-title">{getReportTitle(report)}</h3>
 
-                {report.response && (
-                  <p className="report-card-snippet">
-                    {report.response.slice(0, 140)}
-                    {report.response.length > 140 ? "…" : ""}
-                  </p>
-                )}
+                {report.response && (() => {
+                  const snippet = stripMarkdownForSnippet(report.response);
+                  if (!snippet) return null;
+                  return (
+                    <p className="report-card-snippet">
+                      {snippet.slice(0, 140)}
+                      {snippet.length > 140 ? "…" : ""}
+                    </p>
+                  );
+                })()}
 
                 <div className="report-card-footer">
                   <button

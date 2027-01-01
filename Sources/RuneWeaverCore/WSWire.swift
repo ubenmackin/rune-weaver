@@ -1129,6 +1129,19 @@ public struct WSSpacesChangedFrame: Codable, Sendable, Equatable {
     }
 }
 
+/// Broadcast sent whenever Dashboard Briefings are created or dismissed.
+public struct WSBriefingsChangedFrame: Codable, Sendable, Equatable {
+    /// Always `"briefings_changed"`.
+    public let type: String
+    /// Optional identifier of the affected Briefing.
+    public let briefingId: UUID?
+
+    public init(briefingId: UUID? = nil) {
+        self.type = "briefings_changed"
+        self.briefingId = briefingId
+    }
+}
+
 /// Broadcast sent whenever inbound webhooks are created, edited, rotated, triggered, or deleted.
 public struct WSWebhooksChangedFrame: Codable, Sendable, Equatable {
     /// Always `"webhooks_changed"`.

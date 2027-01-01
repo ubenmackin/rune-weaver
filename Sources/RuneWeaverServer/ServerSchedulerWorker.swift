@@ -64,6 +64,10 @@ public actor ServerSchedulerWorker {
     let monitorStateStore: MonitorStateStore?
     /// Turn-scoped inbox receiving `monitor.report` calls from active monitor/heartbeat runs.
     let monitorReportInbox: MonitorReportInbox?
+    /// Durable store for Dashboard Briefings & Alerts cards.
+    let briefingStore: BriefingStore?
+    /// Turn-scoped gate permitting `briefing.publish` strictly during active background runs.
+    let briefingPublishGate: BriefingPublishGate?
     /// Live opt-in proactive heartbeat configuration box.
     let heartbeatBox: HeartbeatConfigBox
     /// Single-flight guard preventing overlapping heartbeat turns.
@@ -94,6 +98,8 @@ public actor ServerSchedulerWorker {
                 notificationsBox: NotificationsConfigBox? = nil,
                 monitorStateStore: MonitorStateStore? = nil,
                 monitorReportInbox: MonitorReportInbox? = nil,
+                briefingStore: BriefingStore? = nil,
+                briefingPublishGate: BriefingPublishGate? = nil,
                 heartbeatConfig: HeartbeatConfig = HeartbeatConfig(),
                 heartbeatBox: HeartbeatConfigBox? = nil,
                 acquireSleepAssertion: @escaping SystemSleepAssertion.Acquire = { SystemSleepAssertion.acquire(reason: $0) })
@@ -121,6 +127,8 @@ public actor ServerSchedulerWorker {
         self.activeTurns = activeTurns
         self.monitorStateStore = monitorStateStore
         self.monitorReportInbox = monitorReportInbox
+        self.briefingStore = briefingStore
+        self.briefingPublishGate = briefingPublishGate
         self.heartbeatBox = heartbeatBox ?? HeartbeatConfigBox(heartbeatConfig)
         self.acquireSleepAssertion = acquireSleepAssertion
         if let notificationsBox {
@@ -491,6 +499,16 @@ extension ServerSchedulerWorker {
         if job.isMonitor {
             await monitorReportInbox?.beginTurn(sessionID: sessionID)
         }
+        await briefingPublishGate?.beginTurn(
+            sessionID: sessionID,
+            scope: BriefingPublishGate.TurnScope(
+                sourceKind: job.isMonitor ? .monitor : .scheduler,
+                sourceName: job.name,
+                jobID: job.id,
+                spaceID: job.spaceID,
+                runID: initialEntry.id
+            )
+        )
 
         // The single-flight lock is held for the whole turn and released with a
         // structured await before returning, so the next tick never observes a
@@ -587,6 +605,9 @@ extension ServerSchedulerWorker {
         if job.isMonitor, response.isBudgetExceeded {
             _ = await monitorReportInbox?.finishTurn(sessionID: sessionID)
         }
+        // Parked turns suspend the inbox but the publish turn is closed here;
+        // nothing publishes while parked, and the next run re-opens the gate.
+        _ = await briefingPublishGate?.finishTurn(sessionID: sessionID)
         let durationMs = Int(finishedAt.timeIntervalSince(startTime) * 1000)
         let runStatus = if response.isParked {
             "awaiting_approval"
@@ -690,6 +711,7 @@ extension ServerSchedulerWorker {
                 await monitorStateStore?.recordError(jobID: job.id, summary: error.localizedDescription, at: Date())
             }
         }
+        _ = await briefingPublishGate?.finishTurn(sessionID: sessionID)
         // Cancelled and failed turns keep the prior cursor by returning without recording.
         if error is CancellationError {
             let entry = await runs.update(
@@ -791,10 +813,15 @@ extension ServerSchedulerWorker {
 
     /// Builds the effective prompt with the freshest stored cursor.
     func freshSchedulerRunPrompt(for job: SchedulerJob) async -> String {
-        guard let fresh = await scheduler.job(id: job.id) else {
-            return Self.schedulerRunPrompt(for: job)
+        let base = if let fresh = await scheduler.job(id: job.id) {
+            Self.schedulerRunPrompt(for: fresh)
+        } else {
+            Self.schedulerRunPrompt(for: job)
         }
-        return Self.schedulerRunPrompt(for: fresh)
+        guard !job.isMonitor else { return base }
+        return base
+            + "\n\nOptional: when producing a digest or alert worth surfacing on the Dashboard, "
+            + "call `briefing.publish` with a concise title, summary, optional metrics/highlights, and optional markdown body."
     }
 }
 

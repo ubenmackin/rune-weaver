@@ -76,6 +76,12 @@ public enum ServerPaths {
     public static let spaces = "spaces"
     /// Items subpath under `/spaces/:id`.
     public static let items = "items"
+    /// Dashboard Briefings & Alerts group.
+    public static let briefings = "briefings"
+    /// Dismiss subpath under `/briefings/:id`.
+    public static let dismiss = "dismiss"
+    /// Dismiss-all subpath under `/briefings`.
+    public static let dismissAll = "dismiss-all"
     /// Owner-managed inbound webhooks CRUD group.
     public static let webhooks = "webhooks"
     /// Inbound webhook trigger prefix (`/hooks/:slug`).

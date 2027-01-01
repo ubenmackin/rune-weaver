@@ -75,6 +75,11 @@ public struct CompositeSchedulerNotifier: SchedulerNotifier {
     }
 
     public func notify(title: String, body: String, identifier: String?) async {
+        await notify(title: title, body: body, identifier: identifier, url: "/#dashboard")
+    }
+
+    /// Posts a notification with an explicit deep-link target URL for Web Push.
+    public func notify(title: String, body: String, identifier: String?, url: String) async {
         if let primary {
             await primary.notify(title: title, body: body, identifier: identifier)
         }
@@ -83,16 +88,22 @@ public struct CompositeSchedulerNotifier: SchedulerNotifier {
             payload: WebPushSender.PushPayload(
                 title: title,
                 body: body,
-                url: "/#approvals",
+                url: url,
                 tag: finalTag
             )
         )
     }
 
-    /// Kind-aware notify skipping both desktop and push when suppressed.
+    /// Resolves the Web Push deep-link route for one notification kind.
+    public static func targetURL(for kind: NotificationKind) -> String {
+        kind == .approvalRequested ? "/#approvals" : "/#dashboard"
+    }
+
+    /// Kind-aware notify skipping both desktop and push when suppressed and routing
+    /// approval alerts to `/#approvals` while monitor/scheduler/heartbeat alerts land on `/#dashboard`.
     public func notify(title: String, body: String, identifier: String?, kind: NotificationKind) async {
         guard NotificationsFilter.shouldSurface(kind, config: notificationsBox.current) else { return }
-        await notify(title: title, body: body, identifier: identifier)
+        await notify(title: title, body: body, identifier: identifier, url: Self.targetURL(for: kind))
     }
 }
 
@@ -114,7 +125,11 @@ public func notifyKindAware(
     identifier: String?
 ) async {
     guard NotificationsFilter.shouldSurface(kind, config: config) else { return }
-    await notifier?.notify(title: title, body: body, identifier: identifier)
+    if let composite = notifier as? CompositeSchedulerNotifier {
+        await composite.notify(title: title, body: body, identifier: identifier, kind: kind)
+    } else {
+        await notifier?.notify(title: title, body: body, identifier: identifier)
+    }
 }
 
 /// Encrypts and sends RFC 8291 Web Push notifications to Apple APNs and other push services.

@@ -176,6 +176,10 @@ public final class ServerContext: Sendable {
     public let monitorStates: MonitorStateStore
     /// Turn-scoped inbox receiving `monitor.report` calls strictly during monitor/heartbeat turns.
     public let monitorReportInbox: MonitorReportInbox
+    /// Durable store for Dashboard Briefings & Alerts cards.
+    public let briefings: BriefingStore
+    /// Turn-scoped gate permitting `briefing.publish` strictly during active background runs.
+    public let briefingPublishGate: BriefingPublishGate
     /// Pursuit engine composing advancement prompts and bumping due dates.
     /// Shares the serving provider so planning observes the same model
     /// posture as chat turns instead of minting a second backend.
@@ -347,6 +351,8 @@ public final class ServerContext: Sendable {
         webhookRateLimiter: WebhookRateLimiter? = nil,
         monitorStates: MonitorStateStore? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
+        briefings: BriefingStore? = nil,
+        briefingPublishGate: BriefingPublishGate? = nil,
         goalEngine: GoalEngine? = nil,
         goalsConfig: GoalsConfig = GoalsConfig(),
         ideas: IdeasStore? = nil,
@@ -415,6 +421,7 @@ public final class ServerContext: Sendable {
         self.webhookRateLimiter = webhookRateLimiter ?? WebhookRateLimiter()
         self.monitorStates = monitorStates ?? MonitorStateStore(dbPath: resolvedGoals.dbPath)
         self.monitorReportInbox = monitorReportInbox ?? MonitorReportInbox()
+        (self.briefings, self.briefingPublishGate) = (briefings ?? BriefingStore(dbPath: resolvedGoals.dbPath), briefingPublishGate ?? BriefingPublishGate())
         self.goalEngine = goalIdeas.goalEngine
         self.ideas = goalIdeas.ideas
         self.ideasEngine = goalIdeas.ideasEngine
@@ -427,6 +434,7 @@ public final class ServerContext: Sendable {
                 goalStore: resolvedGoals, goalEngine: goalIdeas.goalEngine, ideasEngine: goalIdeas.ideasEngine,
                 activeTurns: activeTurns, proactiveConfig: proactiveConfig, servingLLM: servingLLM,
                 monitorStates: self.monitorStates, monitorReportInbox: self.monitorReportInbox,
+                briefings: self.briefings, briefingPublishGate: self.briefingPublishGate,
                 heartbeatConfig: heartbeatConfig
             )
         )
@@ -606,6 +614,8 @@ extension ServerContext {
         let servingLLM: any LLMProvider?
         let monitorStates: MonitorStateStore
         let monitorReportInbox: MonitorReportInbox
+        let briefings: BriefingStore
+        let briefingPublishGate: BriefingPublishGate
         let heartbeatConfig: HeartbeatConfig
     }
 
@@ -631,6 +641,8 @@ extension ServerContext {
             judgeLLM: deps.servingLLM,
             monitorStateStore: deps.monitorStates,
             monitorReportInbox: deps.monitorReportInbox,
+            briefingStore: deps.briefings,
+            briefingPublishGate: deps.briefingPublishGate,
             heartbeatConfig: deps.heartbeatConfig
         )
     }

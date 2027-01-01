@@ -2,6 +2,7 @@
 import { fetchJson } from "./http";
 import type { SessionSummary } from "./chat";
 import type { Goal } from "./goals";
+import type { MonitorStateSummary } from "./scheduler";
 
 export type SpaceStatus = "active" | "archived";
 export type SpaceColorToken = "purple" | "teal" | "sky" | "amber" | "green";
@@ -19,6 +20,7 @@ export interface SpaceSummary {
   sessionCount: number;
   goalCount: number;
   jobCount: number;
+  monitorCount?: number;
   createdAt: string | number;
   updatedAt: string | number;
 }
@@ -43,6 +45,8 @@ export interface SpaceLinkedJob {
   firedAt: string | number | null;
   enabled: boolean;
   createdBy: string;
+  isMonitor?: boolean;
+  monitorState?: MonitorStateSummary | null;
 }
 
 export interface SpacesListResponse {

@@ -45,6 +45,7 @@ import ApprovalHistory from "./ApprovalHistory";
 import BashTierLine from "./BashTierLine";
 import EphemeralTrustChip from "./EphemeralTrustChip";
 import { resolveEgressHost, resolveSandboxSummary } from "./InlineApprovalBanner";
+import { formatApprovalSummary } from "./dashboard/approvalSummary";
 import Modal from "./Modal";
 import TabBar from "./TabBar";
 import { ApprovalsIcon, CloseIcon, RefreshIcon } from "./icons";
@@ -591,15 +592,26 @@ export default function ApprovalsInbox({
           </div>
         </div>
 
-        {request.intent ? (
-          <div className="approval-narrative approval-intent">
-            <span className="approval-section-label">Why:</span> {request.intent}
-          </div>
-        ) : request.description && !request.assessment ? (
-          <div className="approval-narrative approval-intent">
-            {request.description}
-          </div>
-        ) : null}
+        {(() => {
+          const summary = formatApprovalSummary(request);
+          const intentText = request.intent?.trim() || "";
+          const showIntentLine =
+            intentText.length > 0 && intentText !== summary.headline;
+          return (
+            <>
+              <div
+                className={`approval-narrative approval-summary${summary.isMonospaceHeadline ? " action-card-desc-mono" : ""}`}
+              >
+                {summary.headline}
+              </div>
+              {showIntentLine ? (
+                <div className="approval-narrative approval-intent">
+                  <span className="approval-section-label">Why:</span> {intentText}
+                </div>
+              ) : null}
+            </>
+          );
+        })()}
 
         {request.assessment?.outcome ? (
           <div className="approval-narrative approval-outcome">

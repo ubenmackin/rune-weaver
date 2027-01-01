@@ -21,12 +21,15 @@ public struct MonitorReport: Sendable, Equatable {
     public let summary: String
     /// Optional compact JSON snapshot persisted as the next baseline state.
     public let stateJSON: String?
+    /// Optional structured Dashboard Briefing card payload attached when reporting a change.
+    public let briefing: BriefingDraft?
 
     /// Creates a monitor report.
-    public init(status: MonitorReportStatus, summary: String, stateJSON: String? = nil) {
+    public init(status: MonitorReportStatus, summary: String, stateJSON: String? = nil, briefing: BriefingDraft? = nil) {
         self.status = status
         self.summary = summary
         self.stateJSON = stateJSON
+        self.briefing = briefing
     }
 }
 

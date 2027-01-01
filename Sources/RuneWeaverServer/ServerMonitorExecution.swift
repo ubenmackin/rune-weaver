@@ -53,6 +53,7 @@ extension ServerSchedulerWorker {
         let finishedAt = timing.finishedAt
         let durationMs = Int(finishedAt.timeIntervalSince(startTime) * 1000)
         let report = await monitorReportInbox?.finishTurn(sessionID: sessionID)
+        let publishedDuringTurn = await briefingPublishGate?.finishTurn(sessionID: sessionID) ?? []
         let fallbackSummary = ProactiveEvent.makePreview(response.text)
         let effectiveSummary = report?.summary ?? (fallbackSummary.isEmpty ? job.prompt : fallbackSummary)
 
@@ -93,6 +94,16 @@ extension ServerSchedulerWorker {
             stateJSON: report?.stateJSON,
             at: finishedAt
         )
+        if publishedDuringTurn.isEmpty {
+            await publishMonitorBriefing(
+                job: job,
+                draft: report?.briefing,
+                fallbackSummary: effectiveSummary,
+                sessionID: sessionID,
+                runID: runID,
+                at: finishedAt
+            )
+        }
         if let entry = await runs.update(
             id: runID,
             status: "ok",
@@ -133,5 +144,35 @@ extension ServerSchedulerWorker {
             startedAt: startTime,
             finishedAt: finishedAt
         )
+    }
+
+    private func publishMonitorBriefing(
+        job: SchedulerJob,
+        draft: BriefingDraft?,
+        fallbackSummary: String,
+        sessionID: UUID,
+        runID: UUID,
+        at timestamp: Date
+    ) async {
+        guard let briefingStore else { return }
+        let saved = await briefingStore.create(BriefingItem(
+            kind: draft?.kind ?? .alert,
+            severity: draft?.severity ?? .notable,
+            title: draft?.title ?? job.name,
+            summary: draft?.summary ?? fallbackSummary,
+            markdownBody: draft?.markdownBody,
+            metrics: draft?.metrics ?? [],
+            highlights: draft?.highlights ?? [],
+            actionUrl: draft?.actionUrl,
+            actionLabel: draft?.actionLabel,
+            sourceKind: .monitor,
+            sourceName: job.name,
+            jobId: job.id,
+            spaceId: job.spaceID,
+            sessionId: sessionID,
+            runId: runID,
+            createdAt: timestamp
+        ))
+        await hub.broadcastBriefingsChanged(briefingID: saved.id)
     }
 }

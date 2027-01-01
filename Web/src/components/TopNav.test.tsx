@@ -539,6 +539,17 @@ describe("TopNav profile menu", () => {
     expect(pill?.textContent).toBe("3");
     expect(pill?.getAttribute("aria-hidden")).toBe("true");
   });
+
+  it("briefings-only bell badge carries nav-badge-briefings variant", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
+    renderProfileNav({ warningsBadge: 0, briefingsBadge: 2 });
+    const bell = screen.getByRole("button", {
+      name: "Alerts, 2 unread briefings",
+    });
+    const pill = bell.querySelector(".nav-badge");
+    expect(pill?.className).toContain("nav-badge-warning-overlay");
+    expect(pill?.className).toContain("nav-badge-briefings");
+  });
 });
 
 describe("TopNav Work group menu", () => {

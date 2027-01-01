@@ -206,6 +206,16 @@ extension ServerSchedulerWorker {
             sessionID: sessionID,
             durationMs: 0
         )
+        await briefingPublishGate?.beginTurn(
+            sessionID: sessionID,
+            scope: BriefingPublishGate.TurnScope(
+                sourceKind: .heartbeat,
+                sourceName: "Heartbeat",
+                jobID: nil,
+                spaceID: nil,
+                runID: initialEntry.id
+            )
+        )
         await hub.broadcastRun(initialEntry)
 
         let sleepAssertion = acquireSleepAssertion("Rune Weaver proactive heartbeat")
@@ -232,6 +242,7 @@ extension ServerSchedulerWorker {
             )
         } catch {
             _ = await monitorReportInbox?.finishTurn(sessionID: sessionID)
+            _ = await briefingPublishGate?.finishTurn(sessionID: sessionID)
             let durationMs = Int(Date().timeIntervalSince(now) * 1000)
             let detail = error.localizedDescription
             if let entry = await runs.update(
@@ -260,6 +271,7 @@ extension ServerSchedulerWorker {
         let finishedAt = Date()
         let durationMs = Int(finishedAt.timeIntervalSince(startedAt) * 1000)
         let report = await monitorReportInbox?.finishTurn(sessionID: sessionID)
+        let publishedDuringTurn = await briefingPublishGate?.finishTurn(sessionID: sessionID) ?? []
         let preview = ProactiveEvent.makePreview(response.text)
         let summary = report?.summary ?? (preview.isEmpty ? "Heartbeat completed." : preview)
 
@@ -293,6 +305,26 @@ extension ServerSchedulerWorker {
             await hub.broadcastRun(entry)
         }
         await monitorStateStore?.recordHeartbeat(outcome: .alerted, summary: summary, at: finishedAt)
+        if publishedDuringTurn.isEmpty, let briefingStore {
+            let draft = report?.briefing
+            let saved = await briefingStore.create(BriefingItem(
+                kind: draft?.kind ?? .alert,
+                severity: draft?.severity ?? .notable,
+                title: draft?.title ?? "Proactive Heartbeat Alert",
+                summary: draft?.summary ?? summary,
+                markdownBody: draft?.markdownBody,
+                metrics: draft?.metrics ?? [],
+                highlights: draft?.highlights ?? [],
+                actionUrl: draft?.actionUrl,
+                actionLabel: draft?.actionLabel,
+                sourceKind: .heartbeat,
+                sourceName: "Heartbeat",
+                sessionId: sessionID,
+                runId: runID,
+                createdAt: finishedAt
+            ))
+            await hub.broadcastBriefingsChanged(briefingID: saved.id)
+        }
         await hub.broadcast(text: #"{"type":"health_updated"}"#)
         let decision = await outcomeGate.decide(
             event: ProactiveEvent(kind: .heartbeatAlert, title: "Heartbeat", outcome: summary)

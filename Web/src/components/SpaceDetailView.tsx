@@ -13,6 +13,7 @@ import {
   type SpaceDetailResponse,
 } from "../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../hooks/useSharedWebSocket";
+import SpaceMonitorCard from "./SpaceMonitorCard";
 import { ChatIcon, ChevronRightIcon, PlusIcon, TrashIcon } from "./icons";
 
 interface SpaceDetailViewProps {
@@ -72,7 +73,11 @@ export default function SpaceDetailView({
   const handleWSFrame = useCallback(
     (frame: WSIncomingFrame) => {
       const frameType = (frame as { type?: string }).type;
-      if (frameType === "spaces_changed") {
+      if (
+        frameType === "spaces_changed" ||
+        frameType === "scheduler_jobs_changed" ||
+        frameType === "run_completed"
+      ) {
         void load();
       }
     },
@@ -426,9 +431,9 @@ export default function SpaceDetailView({
             )}
           </section>
 
-          <section className="space-panel" aria-label="Linked schedules">
+          <section className="space-panel" aria-label="Schedules and monitors">
             <div className="space-panel-head">
-              <h2>Schedules &amp; Check-ins ({detail.jobs.length})</h2>
+              <h2>Schedules &amp; Monitors ({detail.jobs.length})</h2>
               {onOpenSchedules ? (
                 <button type="button" className="btn-link" onClick={onOpenSchedules}>
                   Manage
@@ -436,16 +441,15 @@ export default function SpaceDetailView({
               ) : null}
             </div>
             {detail.jobs.length === 0 ? (
-              <p className="muted text-xs">No scheduled jobs or check-ins in this Space.</p>
+              <p className="muted text-xs">No scheduled jobs or monitors in this Space.</p>
             ) : (
               <div className="space-item-list">
                 {detail.jobs.map((job) => (
-                  <div key={job.id} className="space-linked-row">
-                    <span>{job.name}</span>
-                    <span className="muted text-xs">
-                      {job.firedAt ? "Fired" : job.runAt ? "One-Off" : job.schedule}
-                    </span>
-                  </div>
+                  <SpaceMonitorCard
+                    key={job.id}
+                    job={job}
+                    onRunComplete={() => void load()}
+                  />
                 ))}
               </div>
             )}

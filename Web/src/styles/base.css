@@ -900,6 +900,11 @@
   background: var(--status-amber);
 }
 
+/* Briefing-only bell badges use the briefing accent instead of warning amber. */
+.nav-badge-briefings {
+  background: var(--accent-purple);
+}
+
 /* SearXNG tri-state dot keeps unknown gray so older engines without search
  * fields never read as stopped. */
 .searxng-dot-unknown {

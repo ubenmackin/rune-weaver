@@ -27,7 +27,22 @@ public struct MonitorReportTool: Tool, Sendable {
         rawValue: #"{"type":"object","properties":{"#
             + #""status":{"type":"string","enum":["unchanged","changed"],"description":"Whether something meaningful changed since the prior check"},"#
             + #""summary":{"type":"string","description":"Concise human-readable summary of what was observed"},"#
-            + #""state":{"description":"Optional compact JSON object or value stored as the baseline for the next check"}},"#
+            + #""state":{"description":"Optional compact JSON object or value stored as the baseline for the next check"},"#
+            + #""title":{"type":"string","description":"Optional Briefing card headline when status='changed'"},"#
+            + #""kind":{"type":"string","enum":["alert","digest","update"],"description":"Optional Briefing card type (default alert)"},"#
+            + #""severity":{"type":"string","enum":["info","notable","urgent"],"description":"Optional Briefing urgency (default notable)"},"#
+            + #""body":{"type":"string","description":"Optional markdown details rendered inside a collapsible section on the Briefing card"},"#
+            + #""metrics":{"type":"array","items":{"type":"object","properties":{"#
+            + #""label":{"type":"string"},"value":{"type":"string"},"#
+            + #""tone":{"type":"string","enum":["default","positive","warning","danger"]}},"#
+            + #""required":["label","value"]},"description":"Optional compact metric chips (max 6)"},"#
+            + #""highlights":{"type":"array","items":{"type":"object","properties":{"#
+            + #""badge":{"type":"string"},"tone":{"type":"string","enum":["default","positive","warning","danger"]},"#
+            + #""title":{"type":"string"},"subtitle":{"type":"string"},"#
+            + #""sessionId":{"type":"string"},"approvalId":{"type":"string"}},"#
+            + #""required":["badge","title"]},"description":"Optional structured highlight rows (max 6)"},"#
+            + #""actionUrl":{"type":"string","description":"Optional http(s) URL for the Briefing action button"},"#
+            + #""actionLabel":{"type":"string","description":"Optional label for the Briefing action button"}},"#
             + #""required":["status","summary"],"additionalProperties":false}"#
     )
     public let permissionLevel = PermissionLevel.trusted
@@ -80,7 +95,8 @@ public struct MonitorReportTool: Tool, Sendable {
             }
         }
         let boundedSummary = MonitorStateStore.boundedSummary(summaryRaw) ?? summaryRaw
-        let report = MonitorReport(status: status, summary: boundedSummary, stateJSON: stateJSON)
+        let briefingDraft = status == .changed ? BriefingDraft.parse(from: rawObject) : nil
+        let report = MonitorReport(status: status, summary: boundedSummary, stateJSON: stateJSON, briefing: briefingDraft)
         let accepted = await inbox.record(sessionID: context.conversationID, report: report)
         guard accepted else {
             return .failure(

@@ -695,4 +695,97 @@ a.ghost.icon-text-btn:hover {
   font-size: 11px;
 }
 
+/* Dashboard Needs Your Action card: raise card above siblings while a split menu is open,
+ * and place concise summary details left with stacked Approve / Deny controls on the right. */
+.action-card.has-open-menu {
+  z-index: 30;
+}
+
+.action-card-header-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.action-card-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.action-card-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.action-card-desc-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.action-card-detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.action-card-rail {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.action-card-rail .split-allow-group,
+.action-card-rail .split-deny-group {
+  min-width: 0;
+  flex: 1 1 140px;
+  max-width: none;
+}
+
+.action-card-rail .split-allow-main,
+.action-card-rail .split-deny-main {
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.action-card-rail .split-allow-menu {
+  right: 0;
+  left: auto;
+  min-width: 220px;
+}
+
+.approval-summary {
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+@media (min-width: 640px) {
+  .action-card-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .action-card-rail {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 184px;
+  }
+
+  .action-card-rail .split-allow-group,
+  .action-card-rail .split-deny-group {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+}
+
 
