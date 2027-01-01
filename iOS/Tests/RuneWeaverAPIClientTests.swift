@@ -155,4 +155,91 @@ struct RuneWeaverAPIClientTests {
         #expect(stt.text == "hello weaver")
         #expect(capturedContentTypes.withLock { $0["/voice/transcribe"] } == "audio/mp4")
     }
+
+    @Test
+    func `Encodes ISO-8601 runAt on POST /scheduler/jobs and calls Work mutations`() async throws {
+        let spaceID = UUID()
+        let goalID = UUID()
+        let jobID = UUID()
+        let runDate = Date(timeIntervalSince1970: 1_800_000_000)
+        let capturedPaths = Mutex<[String]>([])
+        let capturedJobBody = Mutex<String>("")
+        defer { MockURLProtocol.handler.withLock { $0 = nil } }
+
+        MockURLProtocol.handler.withLock {
+            $0 = { req in
+                let path = req.url?.path ?? ""
+                capturedPaths.withLock { $0.append("\(req.httpMethod ?? "") \(path)") }
+                if path == "/scheduler/jobs", req.httpMethod == "POST" {
+                    let bodyData = req.httpBody ?? Self.readStream(req.httpBodyStream)
+                    let text = String(data: bodyData, encoding: .utf8) ?? ""
+                    capturedJobBody.withLock { $0 = text }
+                    let respBody = """
+                    {"id":"\(jobID.uuidString)","name":"Check-in","schedule":"","prompt":"Wake up","enabled":true,"runAt":"2027-01-15T08:00:00Z","spaceID":"\(spaceID.uuidString)","isMonitor":false}
+                    """
+                    return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(respBody.utf8))
+                }
+                if path == "/spaces", req.httpMethod == "POST" {
+                    let body = """
+                    {"space":{"id":"\(spaceID.uuidString)","name":"Trip","summary":"","status":"active","colorToken":"purple","sessionCount":0,"goalCount":0,"jobCount":0},"items":[],"sessions":[],"goals":[],"jobs":[]}
+                    """
+                    return (HTTPURLResponse(url: req.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+                }
+                if path == "/goals/\(goalID.uuidString)/advance" {
+                    let body = """
+                    {"runID":"\(UUID().uuidString)","sessionID":"\(UUID().uuidString)","goalId":"\(goalID.uuidString)"}
+                    """
+                    return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+                }
+                if path == "/skills/my-skill", req.httpMethod == "PUT" {
+                    let body = """
+                    {"slug":"my-skill","name":"My Skill","description":"desc","enabled":false,"source":"owner","updatedAt":"2027-01-01T00:00:00Z","body":"# Skill"}
+                    """
+                    return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+                }
+                return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
+            }
+        }
+
+        let client = makeClient()
+        let space = try await client.createSpace(CreateSpaceRequestDTO(name: "Trip", summary: "", brief: "", colorToken: "purple"))
+        #expect(space.space.id == spaceID)
+
+        let advance = try await client.advanceGoal(id: goalID)
+        #expect(advance.goalId == goalID)
+
+        let created = try await client.createJob(NewSchedulerJobDTO(
+            name: "Check-in",
+            schedule: "",
+            prompt: "Wake up",
+            enabled: true,
+            runAt: runDate,
+            spaceID: spaceID,
+            isMonitor: false
+        ))
+        #expect(created.id == jobID)
+        let jobBody = capturedJobBody.withLock { $0 }
+        #expect(jobBody.contains("2027-01-15T08:00:00Z"))
+        #expect(jobBody.contains(spaceID.uuidString))
+
+        try await client.cancelWait(id: "wait-1")
+        let skill = try await client.updateSkill(slug: "my-skill", UpdateSkillRequestDTO(enabled: false))
+        #expect(!skill.enabled)
+        #expect(capturedPaths.withLock { $0 }.contains("POST /waits/wait-1/cancel"))
+    }
+
+    private static func readStream(_ stream: InputStream?) -> Data {
+        guard let stream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        let bufferSize = 4096
+        var buffer = [UInt8](repeating: 0, count: bufferSize)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: bufferSize)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
 }

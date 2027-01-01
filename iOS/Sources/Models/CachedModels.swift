@@ -145,6 +145,152 @@ final class CachedMessage {
     }
 }
 
+@Model
+final class CachedGoal {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    var statement: String
+    var status: String
+    var doneSteps: Int
+    var totalSteps: Int
+    var stepIntervalMinutes: Int
+    var spaceID: UUID?
+    var updatedAt: Date
+
+    init(
+        id: UUID,
+        title: String,
+        statement: String,
+        status: String,
+        doneSteps: Int,
+        totalSteps: Int,
+        stepIntervalMinutes: Int,
+        spaceID: UUID?,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.statement = statement
+        self.status = status
+        self.doneSteps = doneSteps
+        self.totalSteps = totalSteps
+        self.stepIntervalMinutes = stepIntervalMinutes
+        self.spaceID = spaceID
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class CachedSchedulerJob {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var schedule: String
+    var prompt: String
+    var enabled: Bool
+    var runAt: Date?
+    var firedAt: Date?
+    var isMonitor: Bool
+    var createdBy: String?
+    var spaceID: UUID?
+    var monitorSummary: String?
+    var updatedAt: Date
+
+    init(
+        id: UUID,
+        name: String,
+        schedule: String,
+        prompt: String,
+        enabled: Bool,
+        runAt: Date?,
+        firedAt: Date?,
+        isMonitor: Bool,
+        createdBy: String?,
+        spaceID: UUID?,
+        monitorSummary: String?,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.schedule = schedule
+        self.prompt = prompt
+        self.enabled = enabled
+        self.runAt = runAt
+        self.firedAt = firedAt
+        self.isMonitor = isMonitor
+        self.createdBy = createdBy
+        self.spaceID = spaceID
+        self.monitorSummary = monitorSummary
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class CachedWaitCondition {
+    @Attribute(.unique) var id: String
+    var title: String
+    var channel: String
+    var expectedSender: String?
+    var subjectOrKeyword: String?
+    var resumePrompt: String
+    var status: String
+    var expiresAt: String
+    var matchedSummary: String?
+    var updatedAt: Date
+
+    init(
+        id: String,
+        title: String,
+        channel: String,
+        expectedSender: String?,
+        subjectOrKeyword: String?,
+        resumePrompt: String,
+        status: String,
+        expiresAt: String,
+        matchedSummary: String?,
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.channel = channel
+        self.expectedSender = expectedSender
+        self.subjectOrKeyword = subjectOrKeyword
+        self.resumePrompt = resumePrompt
+        self.status = status
+        self.expiresAt = expiresAt
+        self.matchedSummary = matchedSummary
+        self.updatedAt = updatedAt
+    }
+}
+
+@Model
+final class CachedSkill {
+    @Attribute(.unique) var slug: String
+    var name: String
+    var skillDescription: String
+    var enabled: Bool
+    var source: String
+    var updatedAtText: String
+    var cachedAt: Date
+
+    init(
+        slug: String,
+        name: String,
+        skillDescription: String,
+        enabled: Bool,
+        source: String,
+        updatedAtText: String,
+        cachedAt: Date = Date()
+    ) {
+        self.slug = slug
+        self.name = name
+        self.skillDescription = skillDescription
+        self.enabled = enabled
+        self.source = source
+        self.updatedAtText = updatedAtText
+        self.cachedAt = cachedAt
+    }
+}
+
 /// Builds the shared SwiftData container (in-memory for unit tests and previews).
 enum RWModelContainer {
     static let schema = Schema([
@@ -152,7 +298,11 @@ enum RWModelContainer {
         CachedBriefing.self,
         CachedSpace.self,
         CachedSession.self,
-        CachedMessage.self
+        CachedMessage.self,
+        CachedGoal.self,
+        CachedSchedulerJob.self,
+        CachedWaitCondition.self,
+        CachedSkill.self
     ])
 
     @MainActor

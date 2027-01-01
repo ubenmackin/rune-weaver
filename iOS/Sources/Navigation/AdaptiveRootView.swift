@@ -64,11 +64,11 @@ struct AdaptiveRootView: View {
 
             Tab(AppTab.work.label, systemImage: AppTab.work.systemImage, value: AppTab.work) {
                 NavigationStack {
-                    WorkPlaceholderView(store: store)
+                    WorkRootView(store: store, layout: layout)
                         .navigationTitle("Work")
                         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
                         .toolbar {
-                            sharedToolbar
+                            workToolbar
                         }
                 }
             }
@@ -162,6 +162,21 @@ struct AdaptiveRootView: View {
                 Image(systemName: "square.and.pencil")
             }
             .accessibilityLabel("New Chat")
+        }
+        .axisBehavior(.verticalPreferred)
+
+        sharedToolbar
+    }
+
+    @ToolbarContentBuilder
+    private var workToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                store.workStore.presentCreateSheetForActiveSegment()
+            } label: {
+                Image(systemName: "plus")
+            }
+            .accessibilityLabel("Create \(store.workStore.preferences.selectedSegment.label)")
         }
         .axisBehavior(.verticalPreferred)
 

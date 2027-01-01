@@ -115,7 +115,7 @@ struct SessionListView: View {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(RWColors.textTertiary)
-                        RWStatusDot(color: spaceColor(for: space.colorToken), size: 7)
+                        RWStatusDot(color: RWSpaceColors.color(for: space.colorToken), size: 7)
                         Text(space.name)
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(RWColors.textPrimary)
@@ -180,7 +180,7 @@ struct SessionListView: View {
                     HStack(spacing: 6) {
                         if let space {
                             HStack(spacing: 4) {
-                                RWStatusDot(color: spaceColor(for: space.colorToken), size: 5)
+                                RWStatusDot(color: RWSpaceColors.color(for: space.colorToken), size: 5)
                                 Text(space.name)
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(RWColors.textSecondary)
@@ -210,16 +210,6 @@ struct SessionListView: View {
                 Label("Archive", systemImage: "archivebox")
             }
             .tint(RWColors.accentViolet)
-        }
-    }
-
-    private func spaceColor(for token: String) -> Color {
-        switch token.lowercased() {
-        case "teal", "emerald": RWColors.approveGreen
-        case "sky": RWColors.stripeActivity
-        case "amber": RWColors.dotAmber
-        case "green": RWColors.dotGreen
-        default: RWColors.accentViolet
         }
     }
 }
