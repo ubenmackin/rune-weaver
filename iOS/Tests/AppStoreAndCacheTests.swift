@@ -3,15 +3,17 @@
 import Foundation
 @testable import RuneWeaveriOS
 import SwiftData
+import Synchronization
 import Testing
 
-private final class StoreMockURLProtocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+private final class StoreMockURLProtocol: URLProtocol {
+    typealias Handler = @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
+    static let handler = Mutex<Handler?>(nil)
     override static func canInit(with _: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let handler = Self.handler else {
+        guard let handler = Self.handler.withLock({ $0 }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
@@ -104,18 +106,24 @@ struct AppStoreAndCacheTests {
         )
         store.approvals = [item]
 
-        StoreMockURLProtocol.handler = { req in
-            (HTTPURLResponse(url: req.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data("fail".utf8))
+        defer { StoreMockURLProtocol.handler.withLock { $0 = nil } }
+
+        StoreMockURLProtocol.handler.withLock {
+            $0 = { req in
+                (HTTPURLResponse(url: req.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data("fail".utf8))
+            }
         }
         await store.decideApproval(id: approvalID, approved: true)
         #expect(store.approvals.count == 1)
         #expect(store.approvals.first?.id == approvalID)
 
-        StoreMockURLProtocol.handler = { req in
-            if req.httpMethod == "GET" {
-                return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"entries":[]}"#.utf8))
+        StoreMockURLProtocol.handler.withLock {
+            $0 = { req in
+                if req.httpMethod == "GET" {
+                    return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(#"{"entries":[]}"#.utf8))
+                }
+                return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
             }
-            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
         }
         await store.decideApproval(id: approvalID, approved: true)
         #expect(store.approvals.isEmpty)

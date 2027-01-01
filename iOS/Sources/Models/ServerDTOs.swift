@@ -1,6 +1,14 @@
 // Rune Weaver iOS — Wire DTOs matching RuneWeaverServer JSON contracts.
 
 import Foundation
+import OSLog
+
+private let dtoLogger = Logger(subsystem: "com.volcrypt.RuneWeaver", category: "ServerDTOs")
+
+private struct QuestionArgumentsDTO: Decodable {
+    let question: String?
+    let options: [String]?
+}
 
 struct HeartbeatSnapshotDTO: Sendable, Codable, Equatable {
     let enabled: Bool
@@ -74,24 +82,25 @@ struct PermissionRequestDTO: Sendable, Codable, Equatable, Identifiable {
         return toolName
     }
 
-    var questionOptions: [String] {
+    private var decodedQuestionArguments: QuestionArgumentsDTO? {
         guard isQuestion,
               let raw = input?.argumentsJSON,
-              let data = raw.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let options = obj["options"] as? [String]
-        else { return [] }
-        return options
+              let data = raw.data(using: .utf8)
+        else { return nil }
+        do {
+            return try JSONDecoder().decode(QuestionArgumentsDTO.self, from: data)
+        } catch {
+            dtoLogger.warning("Failed to decode question.ask argumentsJSON: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    var questionOptions: [String] {
+        decodedQuestionArguments?.options ?? []
     }
 
     var questionPrompt: String {
-        guard isQuestion,
-              let raw = input?.argumentsJSON,
-              let data = raw.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = obj["question"] as? String
-        else { return description }
-        return text
+        decodedQuestionArguments?.question ?? description
     }
 }
 
@@ -222,7 +231,7 @@ struct StagedFilesResponseDTO: Sendable, Codable, Equatable {
     let files: [StagedFileDTO]
 }
 
-/// Real-time refresh signal emitted by `RuneWeaverWebSocketClient`.
+/// Real-time event emitted by `RuneWeaverWebSocketClient`.
 enum WSIncomingEvent: Sendable, Equatable {
     case approvalsChanged
     case runsChanged
@@ -231,6 +240,7 @@ enum WSIncomingEvent: Sendable, Equatable {
     case waitsChanged
     case spacesChanged
     case healthUpdated
+    case chat(WSChatStreamEvent)
     case connected
     case disconnected
 }
@@ -257,6 +267,9 @@ extension WSIncomingEvent {
         case "health_updated":
             return .healthUpdated
         default:
+            if let chatEvent = WSChatStreamEvent.parse(type: peek.type, data: data) {
+                return .chat(chatEvent)
+            }
             return nil
         }
     }

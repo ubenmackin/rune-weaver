@@ -41,11 +41,11 @@ struct AdaptiveRootView: View {
 
             Tab(AppTab.chat.label, systemImage: AppTab.chat.systemImage, value: AppTab.chat) {
                 NavigationStack {
-                    ChatPlaceholderView(store: store)
+                    ChatRootView(store: store, layout: layout)
                         .navigationTitle("Chat")
                         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
                         .toolbar {
-                            sharedToolbar
+                            chatToolbar
                         }
                 }
             }
@@ -110,7 +110,7 @@ struct AdaptiveRootView: View {
             PairingView(store: store)
         }
         .sheet(isPresented: $store.showVoicePlaceholder) {
-            VoicePlaceholderSheet(store: store)
+            VoiceModeSheet(store: store)
         }
     }
 
@@ -151,6 +151,21 @@ struct AdaptiveRootView: View {
             }
             .accessibilityLabel("System and Pairing")
         }
+    }
+
+    @ToolbarContentBuilder
+    private var chatToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                store.openNewChat()
+            } label: {
+                Image(systemName: "square.and.pencil")
+            }
+            .accessibilityLabel("New Chat")
+        }
+        .axisBehavior(.verticalPreferred)
+
+        sharedToolbar
     }
 
     private var sidebarHeader: some View {

@@ -2,6 +2,7 @@
 
 import Foundation
 import Security
+import Synchronization
 
 protocol CredentialsStoring: Sendable {
     func load() -> PairingPayload?
@@ -79,23 +80,22 @@ struct KeychainTokenStore: CredentialsStoring, Sendable {
 }
 
 /// Thread-safe in-memory credentials store used in unit tests and SwiftUI previews.
-final class InMemoryCredentialsStore: CredentialsStoring, @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: PairingPayload?
+final class InMemoryCredentialsStore: CredentialsStoring, Sendable {
+    private let stored: Mutex<PairingPayload?>
 
     init(initial: PairingPayload? = nil) {
-        self.stored = initial
+        self.stored = Mutex(initial)
     }
 
     func load() -> PairingPayload? {
-        lock.withLock { stored }
+        stored.withLock { $0 }
     }
 
     func save(_ payload: PairingPayload) throws {
-        lock.withLock { stored = payload }
+        stored.withLock { $0 = payload }
     }
 
     func clear() {
-        lock.withLock { stored = nil }
+        stored.withLock { $0 = nil }
     }
 }

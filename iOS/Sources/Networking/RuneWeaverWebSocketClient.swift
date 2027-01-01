@@ -1,11 +1,30 @@
-// Rune Weaver iOS — Auto-reconnecting WebSocket event listener.
+// Rune Weaver iOS — Bidirectional auto-reconnecting WebSocket client.
 
 import Foundation
+import OSLog
+
+private let wsLogger = Logger(subsystem: "com.volcrypt.RuneWeaver", category: "WebSocket")
+
+enum RWWebSocketError: Error, LocalizedError, Sendable {
+    case notConnected
+    case encodingFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConnected:
+            "Not connected to your Mac over VPN."
+        case let .encodingFailed(detail):
+            "Could not encode WebSocket message: \(detail)"
+        }
+    }
+}
 
 actor RuneWeaverWebSocketClient {
     private var task: URLSessionWebSocketTask?
     private var loopTask: Task<Void, Never>?
     private var isStopped = true
+    private var isConnected = false
+    private let encoder = JSONEncoder()
 
     func start(
         payload: PairingPayload,
@@ -28,10 +47,40 @@ actor RuneWeaverWebSocketClient {
 
     func stop() {
         isStopped = true
+        isConnected = false
         loopTask?.cancel()
         loopTask = nil
         task?.cancel(with: .goingAway, reason: nil)
         task = nil
+    }
+
+    func sendChat(_ message: WSChatOutboundDTO) async throws {
+        try await sendEncodable(message)
+    }
+
+    func sendCancel(sessionID: UUID?) async throws {
+        try await sendEncodable(WSCancelOutboundDTO(sessionID: sessionID))
+    }
+
+    func sendVoiceStop(sessionID: UUID?) async throws {
+        try await sendEncodable(WSVoiceStopOutboundDTO(sessionID: sessionID))
+    }
+
+    private func sendEncodable(_ value: some Encodable) async throws {
+        guard isConnected, let task else {
+            throw RWWebSocketError.notConnected
+        }
+        let data: Data
+        do {
+            data = try encoder.encode(value)
+        } catch {
+            wsLogger.error("WebSocket message encoding failed: \(error.localizedDescription, privacy: .public)")
+            throw RWWebSocketError.encodingFailed(error.localizedDescription)
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw RWWebSocketError.encodingFailed("UTF-8 conversion failed.")
+        }
+        try await task.send(.string(text))
     }
 
     private func runConnection(
@@ -49,6 +98,7 @@ actor RuneWeaverWebSocketClient {
         let wsTask = URLSession.shared.webSocketTask(with: request)
         self.task = wsTask
         wsTask.resume()
+        isConnected = true
         await onEvent(.connected)
 
         while !Task.isCancelled, !isStopped {
@@ -60,9 +110,13 @@ actor RuneWeaverWebSocketClient {
                     await onEvent(event)
                 }
             } catch {
+                if !Task.isCancelled, !isStopped {
+                    wsLogger.warning("WebSocket receive loop closed with error: \(error.localizedDescription, privacy: .public)")
+                }
                 break
             }
         }
+        isConnected = false
         wsTask.cancel(with: .goingAway, reason: nil)
         await onEvent(.disconnected)
         return true

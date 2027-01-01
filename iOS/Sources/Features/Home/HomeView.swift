@@ -70,7 +70,7 @@ struct HomeView: View {
     private var quickAskBar: some View {
         HStack(spacing: 8) {
             Button {
-                store.selectedTab = .chat
+                store.openNewChat()
             } label: {
                 HStack {
                     Text("Ask Weaver anything…")
