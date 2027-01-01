@@ -54,6 +54,9 @@ public enum BuiltinToolPlugins {
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        skillManager: any SkillManaging? = nil,
+        skillMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        waitManager: any WaitConditionManaging? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -128,7 +131,10 @@ public enum BuiltinToolPlugins {
             briefingPublishedNotifier: briefingPublishedNotifier,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
-            spaceMutatedNotifier: spaceMutatedNotifier
+            spaceMutatedNotifier: spaceMutatedNotifier,
+            skillManager: skillManager,
+            skillMutatedNotifier: skillMutatedNotifier,
+            waitManager: waitManager
         )
         tools += try await makeTools(
             browserConfig: browserConfig,
@@ -191,6 +197,9 @@ public enum BuiltinToolPlugins {
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        skillManager: any SkillManaging? = nil,
+        skillMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        waitManager: any WaitConditionManaging? = nil,
         workspaceStore: WorkspaceStore? = nil,
         calendarGateway: any CalendarGateway? = nil,
         remindersGateway: any RemindersGateway? = nil,
@@ -234,6 +243,9 @@ public enum BuiltinToolPlugins {
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier,
+            skillManager: skillManager,
+            skillMutatedNotifier: skillMutatedNotifier,
+            waitManager: waitManager,
             fanOutEngine: fanOutEngine,
             policyStore: policyStore,
             egressSupervisor: egressSupervisor,
@@ -289,6 +301,9 @@ public enum BuiltinToolPlugins {
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        skillManager _: any SkillManaging? = nil,
+        skillMutatedNotifier _: (@Sendable () async -> Void)? = nil,
+        waitManager _: any WaitConditionManaging? = nil,
         stagedFilesStore: StagedFilesStore? = nil,
         supersededReviewNotifier: (@Sendable (String) async -> Void)? = nil,
         fanOutEngine: FanOutEngine? = nil,
@@ -631,7 +646,10 @@ extension BuiltinToolPlugins {
         briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
-        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil
+        spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        skillManager: any SkillManaging? = nil,
+        skillMutatedNotifier: (@Sendable () async -> Void)? = nil,
+        waitManager: any WaitConditionManaging? = nil
     ) {
         // Bash always registers so GET /tools stays stable; a disabled config fails closed inside
         // BashTool.execute via its enabled guard.
@@ -678,6 +696,12 @@ extension BuiltinToolPlugins {
                 conversations: goalConversations,
                 onMutated: spaceMutatedNotifier
             )
+        }
+        if let skillManager {
+            tools += SkillTools.makeTools(manager: skillManager, onMutated: skillMutatedNotifier)
+        }
+        if let waitManager {
+            tools += WaitTools.makeTools(manager: waitManager, sessionSpaceResolver: sessionSpaceResolver)
         }
     }
 

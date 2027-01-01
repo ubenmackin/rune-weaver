@@ -23,13 +23,14 @@ const ChatView = lazy(() => import("./components/ChatView"));
 const DashboardView = lazy(() => import("./components/DashboardView"));
 const GoalsManager = lazy(() => import("./components/GoalsManager"));
 const SpacesManager = lazy(() => import("./components/SpacesManager"));
+const SkillsManager = lazy(() => import("./components/SkillsManager"));
 const MemoryBrowser = lazy(() => import("./components/MemoryBrowser"));
 const RunLogViewer = lazy(() => import("./components/RunLogViewer"));
 const SchedulerManager = lazy(() => import("./components/SchedulerManager"));
 const SettingsManager = lazy(() => import("./components/SettingsManager"));
 const StagedChangesDrawer = lazy(() => import("./components/StagedChangesDrawer"));
 
-const VALID_TABS: Tab[] = ["dashboard", "chat", "approvals", "spaces", "goals", "memory", "indexing", "runs", "schedules", "settings"];
+const VALID_TABS: Tab[] = ["dashboard", "chat", "approvals", "spaces", "skills", "goals", "memory", "indexing", "runs", "schedules", "settings"];
 
 export function isStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
@@ -457,6 +458,11 @@ function AuthenticatedApp({ health, onRefreshHealth }: AuthenticatedAppProps) {
                 onOpenGoals={() => handleSelectTab("goals")}
                 onOpenSchedules={() => handleSelectTab("schedules")}
               />
+            </Suspense>
+          ) : null}
+          {tab === "skills" ? (
+            <Suspense fallback={<SectionProgress />}>
+              <SkillsManager />
             </Suspense>
           ) : null}
           {tab === "goals" ? (

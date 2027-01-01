@@ -168,6 +168,12 @@ public final class ServerContext: Sendable {
     public let goals: GoalStore
     /// Durable project Space registry backing `/spaces` and Space context footing.
     public let spaces: SpaceStore
+    /// Disk-backed store for curated `SKILL.md` playbooks.
+    public let skills: SkillStore
+    /// Durable store for async wait-for-reply coordination workflows.
+    public let waits: WaitStore
+    /// Optional provider supplying Always-On resilience telemetry on `GET /health`.
+    public let resilienceProvider: (@Sendable () async -> ResilienceSnapshot?)?
     /// Owner-managed inbound webhooks store backing `/webhooks` and `POST /hooks/:slug`.
     public let webhooks: WebhookStore
     /// Sliding-window per-webhook rate limiter for inbound trigger calls.
@@ -347,6 +353,9 @@ public final class ServerContext: Sendable {
         desktopConfig: DesktopConfig = DesktopConfig(),
         goals: GoalStore? = nil,
         spaces: SpaceStore? = nil,
+        skills: SkillStore? = nil,
+        waits: WaitStore? = nil,
+        resilienceProvider: (@Sendable () async -> ResilienceSnapshot?)? = nil,
         webhooks: WebhookStore? = nil,
         webhookRateLimiter: WebhookRateLimiter? = nil,
         monitorStates: MonitorStateStore? = nil,
@@ -416,12 +425,17 @@ public final class ServerContext: Sendable {
             )
         )
         self.goals = resolvedGoals
-        self.spaces = spaces ?? SpaceStore(dbPath: resolvedGoals.dbPath)
-        self.webhooks = webhooks ?? WebhookStore(dbPath: resolvedGoals.dbPath)
-        self.webhookRateLimiter = webhookRateLimiter ?? WebhookRateLimiter()
-        self.monitorStates = monitorStates ?? MonitorStateStore(dbPath: resolvedGoals.dbPath)
-        self.monitorReportInbox = monitorReportInbox ?? MonitorReportInbox()
-        (self.briefings, self.briefingPublishGate) = (briefings ?? BriefingStore(dbPath: resolvedGoals.dbPath), briefingPublishGate ?? BriefingPublishGate())
+        let extra = Self.resolvePhase2Stores(Phase2StoreDeps(
+            dbPath: resolvedGoals.dbPath, spaces: spaces, skills: skills, waits: waits,
+            webhooks: webhooks, webhookRateLimiter: webhookRateLimiter,
+            monitorStates: monitorStates, monitorReportInbox: monitorReportInbox,
+            briefings: briefings, briefingPublishGate: briefingPublishGate
+        ))
+        (self.spaces, self.skills, self.waits) = (extra.spaces, extra.skills, extra.waits)
+        (self.webhooks, self.webhookRateLimiter) = (extra.webhooks, extra.webhookRateLimiter)
+        (self.monitorStates, self.monitorReportInbox) = (extra.monitorStates, extra.monitorReportInbox)
+        (self.briefings, self.briefingPublishGate) = (extra.briefings, extra.briefingPublishGate)
+        self.resilienceProvider = resilienceProvider
         self.goalEngine = goalIdeas.goalEngine
         self.ideas = goalIdeas.ideas
         self.ideasEngine = goalIdeas.ideasEngine
@@ -435,6 +449,7 @@ public final class ServerContext: Sendable {
                 activeTurns: activeTurns, proactiveConfig: proactiveConfig, servingLLM: servingLLM,
                 monitorStates: self.monitorStates, monitorReportInbox: self.monitorReportInbox,
                 briefings: self.briefings, briefingPublishGate: self.briefingPublishGate,
+                waitStore: self.waits,
                 heartbeatConfig: heartbeatConfig
             )
         )
@@ -456,25 +471,13 @@ public final class ServerContext: Sendable {
         self.servingLLMBox = OSAllocatedUnfairLock(initialState: servingLLM)
         self.liveIndexBox = OSAllocatedUnfairLock(initialState: LiveIndexPair(store: indexStore, coordinator: indexCoordinator))
         self.indexMessagesStatePath = indexMessagesStatePath
-        self.indexMailCheckpointPath = indexMailCheckpointPath
-        self.indexCalendarsStatePath = indexCalendarsStatePath
-        self.indexRemindersStatePath = indexRemindersStatePath
-        self.auth = auth
-        self.browserGateway = browserGateway
-        self.searchTransport = searchTransport
-        self.fetchTransport = fetchTransport
-        self.apiTransport = apiTransport
-        self.mediaTransport = mediaTransport
-        self.searchEnsurer = searchEnsurer
-        self.mediaSecrets = mediaSecrets
-        self.secrets = secrets
-        // A direct init defaults to a fresh unloaded store; `make` always injects the resolved
-        // instance so the supervisor and the policy routes share one store.
-        self.policyStore = policyStore ?? PolicyStore()
-        self.egressSupervisor = egressSupervisor
-        self.policyWriteLock = policyWriteLock
-        self.mediaConfig = mediaConfig
-        self.emailConfig = emailConfig
+        (self.indexMailCheckpointPath, self.indexCalendarsStatePath, self.indexRemindersStatePath) =
+            (indexMailCheckpointPath, indexCalendarsStatePath, indexRemindersStatePath)
+        (self.auth, self.browserGateway) = (auth, browserGateway)
+        (self.searchTransport, self.fetchTransport, self.apiTransport) = (searchTransport, fetchTransport, apiTransport)
+        (self.mediaTransport, self.searchEnsurer, self.mediaSecrets, self.secrets) = (mediaTransport, searchEnsurer, mediaSecrets, secrets)
+        (self.policyStore, self.egressSupervisor, self.policyWriteLock) = (policyStore ?? PolicyStore(), egressSupervisor, policyWriteLock)
+        (self.mediaConfig, self.emailConfig) = (mediaConfig, emailConfig)
         self.llmServerURLsBox = OSAllocatedUnfairLock(initialState: llmServerURLs)
         self.desktopCaptureBridge = desktopCaptureBridge
         self.desktopControlBridge = desktopControlBridge
@@ -616,6 +619,7 @@ extension ServerContext {
         let monitorReportInbox: MonitorReportInbox
         let briefings: BriefingStore
         let briefingPublishGate: BriefingPublishGate
+        let waitStore: WaitStore
         let heartbeatConfig: HeartbeatConfig
     }
 
@@ -643,7 +647,47 @@ extension ServerContext {
             monitorReportInbox: deps.monitorReportInbox,
             briefingStore: deps.briefings,
             briefingPublishGate: deps.briefingPublishGate,
+            waitStore: deps.waitStore,
             heartbeatConfig: deps.heartbeatConfig
+        )
+    }
+
+    private struct Phase2StoreDeps: Sendable {
+        let dbPath: String
+        let spaces: SpaceStore?
+        let skills: SkillStore?
+        let waits: WaitStore?
+        let webhooks: WebhookStore?
+        let webhookRateLimiter: WebhookRateLimiter?
+        let monitorStates: MonitorStateStore?
+        let monitorReportInbox: MonitorReportInbox?
+        let briefings: BriefingStore?
+        let briefingPublishGate: BriefingPublishGate?
+    }
+
+    private struct Phase2Stores: Sendable {
+        let spaces: SpaceStore
+        let skills: SkillStore
+        let waits: WaitStore
+        let webhooks: WebhookStore
+        let webhookRateLimiter: WebhookRateLimiter
+        let monitorStates: MonitorStateStore
+        let monitorReportInbox: MonitorReportInbox
+        let briefings: BriefingStore
+        let briefingPublishGate: BriefingPublishGate
+    }
+
+    private static func resolvePhase2Stores(_ deps: Phase2StoreDeps) -> Phase2Stores {
+        Phase2Stores(
+            spaces: deps.spaces ?? SpaceStore(dbPath: deps.dbPath),
+            skills: deps.skills ?? SkillStore(),
+            waits: deps.waits ?? WaitStore(dbPath: deps.dbPath),
+            webhooks: deps.webhooks ?? WebhookStore(dbPath: deps.dbPath),
+            webhookRateLimiter: deps.webhookRateLimiter ?? WebhookRateLimiter(),
+            monitorStates: deps.monitorStates ?? MonitorStateStore(dbPath: deps.dbPath),
+            monitorReportInbox: deps.monitorReportInbox ?? MonitorReportInbox(),
+            briefings: deps.briefings ?? BriefingStore(dbPath: deps.dbPath),
+            briefingPublishGate: deps.briefingPublishGate ?? BriefingPublishGate()
         )
     }
 

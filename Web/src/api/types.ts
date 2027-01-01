@@ -69,6 +69,18 @@ export interface HealthResponse {
   maxConcurrentChatTurns?: number | null;
   // Live opt-in proactive heartbeat status snapshot. Optional for older engines.
   heartbeat?: HeartbeatStatusSnapshot | null;
+  // Live Always-On resilience snapshot surfaced by the macOS menu bar host.
+  resilience?: ResilienceSnapshot | null;
+}
+
+export type AlwaysOnMode = "manual" | "login_item" | "crash_guarded";
+
+export interface ResilienceSnapshot {
+  mode: AlwaysOnMode;
+  uptimeSeconds: number;
+  serverRestarts: number;
+  needsLoginItemApproval: boolean;
+  lastRecoveryAt?: number | null;
 }
 
 export type ToolErrorKind =

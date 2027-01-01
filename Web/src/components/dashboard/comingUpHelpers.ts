@@ -1,8 +1,8 @@
 // Rune Weaver Dashboard — Chronological Coming Up merger and lightweight 5-field cron helper.
 
-import type { ScheduledSend, SchedulerJob } from "../../api";
+import type { ScheduledSend, SchedulerJob, WaitCondition } from "../../api";
 
-export type ComingUpKind = "oneoff" | "send" | "cron" | "watcher";
+export type ComingUpKind = "oneoff" | "send" | "cron" | "watcher" | "wait";
 
 export interface ComingUpItem {
   id: string;
@@ -14,6 +14,7 @@ export interface ComingUpItem {
   createdByAgent?: boolean;
   job?: SchedulerJob;
   send?: ScheduledSend;
+  wait?: WaitCondition;
 }
 
 function parseCronField(field: string, min: number, max: number): Set<number> | null {
@@ -127,6 +128,7 @@ export function buildComingUpItems(
   jobs: SchedulerJob[],
   sends: ScheduledSend[],
   now: Date = new Date(),
+  waits: WaitCondition[] = [],
 ): ComingUpItem[] {
   const items: ComingUpItem[] = [];
 
@@ -201,6 +203,21 @@ export function buildComingUpItems(
       badgeLabel: "Scheduled Send",
       sortTimeMs: valid ? fireDate.getTime() : Number.MAX_SAFE_INTEGER - 100,
       send,
+    });
+  }
+
+  for (const wait of waits) {
+    if (wait.status !== "waiting") continue;
+    const deadline = new Date(wait.expiresAt);
+    const valid = !Number.isNaN(deadline.getTime());
+    items.push({
+      id: `wait-${wait.id}`,
+      kind: "wait",
+      title: wait.title,
+      subtitle: valid ? `Times out ${formatComingUpTime(deadline, now)}` : "Waiting for reply",
+      badgeLabel: "Waiting",
+      sortTimeMs: valid ? deadline.getTime() : Number.MAX_SAFE_INTEGER - 200,
+      wait,
     });
   }
 

@@ -69,6 +69,8 @@ public struct HealthResponse: Content, Equatable {
     public let remediation: PulseRemediation
     /// Live opt-in proactive heartbeat status snapshot.
     public let heartbeat: HeartbeatStatusSnapshot?
+    /// Live Always-On resilience snapshot (when surfaced by the host app).
+    public let resilience: ResilienceSnapshot?
 
     /// Creates a health response.
     public init(
@@ -94,7 +96,8 @@ public struct HealthResponse: Content, Equatable {
         degradedReasons: [String]? = nil,
         infoNotes: [String]? = nil,
         remediation: PulseRemediation = .none,
-        heartbeat: HeartbeatStatusSnapshot? = nil
+        heartbeat: HeartbeatStatusSnapshot? = nil,
+        resilience: ResilienceSnapshot? = nil
     ) {
         self.status = Self.normalizedStatus(status)
         self.engine = engine
@@ -141,6 +144,7 @@ public struct HealthResponse: Content, Equatable {
         self.infoNotes = notes.isEmpty ? nil : notes
         self.remediation = remediation
         self.heartbeat = heartbeat
+        self.resilience = resilience
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -150,6 +154,7 @@ public struct HealthResponse: Content, Equatable {
         case ledgerTip, ledgerVerifiedAt, policyHash, policyVerified, probeVerdict, degradedReasons, infoNotes
         case remediation
         case heartbeat
+        case resilience
     }
 
     /// Decodes tolerantly so payloads from engines that predate staged Start progress still parse
@@ -205,6 +210,7 @@ public struct HealthResponse: Content, Equatable {
         let rawRemediation = try container.decodeIfPresent(String.self, forKey: .remediation)
         remediation = PulseRemediation(rawValue: rawRemediation ?? "") ?? .none
         heartbeat = try container.decodeIfPresent(HeartbeatStatusSnapshot.self, forKey: .heartbeat)
+        resilience = try container.decodeIfPresent(ResilienceSnapshot.self, forKey: .resilience)
     }
 
     /// Normalizes a pulse status against its closed vocabulary.
@@ -258,5 +264,6 @@ public struct HealthResponse: Content, Equatable {
         try container.encodeIfPresent(infoNotes, forKey: .infoNotes)
         try container.encode(remediation, forKey: .remediation)
         try container.encodeIfPresent(heartbeat, forKey: .heartbeat)
+        try container.encodeIfPresent(resilience, forKey: .resilience)
     }
 }

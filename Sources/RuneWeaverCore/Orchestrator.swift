@@ -65,6 +65,8 @@ public actor Orchestrator {
     private let storedMediaStore: MediaStore?
     /// Optional provider supplying bounded Space footing in the prefix-cache-safe starter slot.
     private let spaceContextProvider: any SpaceContextProviding?
+    /// Optional provider supplying the compact playbook catalog in the prefix-cache-safe starter slot.
+    private let skillContextProvider: any SkillContextProviding?
     /// Handler invoked when an approval request is filed (including parked turns).
     var approvalRequestedHandler: (@Sendable (PermissionRequest) async -> Void)?
 
@@ -87,7 +89,8 @@ public actor Orchestrator {
         persona: PersonaConfig = PersonaConfig(),
         strictRegistry: StrictTurnRegistry? = nil,
         mediaStore: MediaStore? = nil,
-        spaceContextProvider: any SpaceContextProviding? = nil
+        spaceContextProvider: any SpaceContextProviding? = nil,
+        skillContextProvider: any SkillContextProviding? = nil
     ) {
         self.conversationManager = conversations
         self.toolRegistry = toolBus
@@ -107,6 +110,7 @@ public actor Orchestrator {
         self.strictRegistry = strictRegistry
         self.storedMediaStore = mediaStore
         self.spaceContextProvider = spaceContextProvider
+        self.skillContextProvider = skillContextProvider
     }
 
     /// Updates the strict container registry reaped at terminal turn end.
@@ -366,6 +370,7 @@ public actor Orchestrator {
     ) async throws -> TurnRecallResolution {
         do {
             let spaceContext = await spaceContextProvider?.spaceContextMessage(forSessionID: sessionID)
+            let skillCatalog = await skillContextProvider?.skillCatalogMessage()
             if let memoryEngine {
                 let wired = try await Self.resolveTurnRecallAndStarter(
                     engine: memoryEngine,
@@ -381,7 +386,11 @@ public actor Orchestrator {
                 // zero-hit line via the diagnostics payload above.
                 RuneWeaverLog.memory.info("\(Self.recallDiagnosticsLogLine(wired.diagnostics))")
                 didEmitRecallDiagnostics = true
-                let combinedStarter = Self.mergeStarterAndSpace(starterPack: wired.starterPack, spaceContext: spaceContext)
+                let combinedStarter = Self.mergeStarterContext(
+                    starterPack: wired.starterPack,
+                    spaceContext: spaceContext,
+                    skillCatalog: skillCatalog
+                )
                 return TurnRecallResolution(recall: wired.recall, starterPack: combinedStarter, summary: RecallSummary(from: wired.diagnostics))
             } else {
                 // No engine means no doc index: derive the freshness flag
@@ -389,7 +398,12 @@ public actor Orchestrator {
                 let zero = RecallDiagnostics.zero(skippedDocIndex: earlyRecallSkip(for: text))
                 RuneWeaverLog.memory.info("\(Self.recallDiagnosticsLogLine(zero))")
                 didEmitRecallDiagnostics = true
-                return TurnRecallResolution(recall: nil, starterPack: spaceContext, summary: RecallSummary(from: zero))
+                let combinedStarter = Self.mergeStarterContext(
+                    starterPack: nil,
+                    spaceContext: spaceContext,
+                    skillCatalog: skillCatalog
+                )
+                return TurnRecallResolution(recall: nil, starterPack: combinedStarter, summary: RecallSummary(from: zero))
             }
         } catch let recallError as CancellationError {
             // Cancelled recall still emits one zero-hit line before the outer handler restores

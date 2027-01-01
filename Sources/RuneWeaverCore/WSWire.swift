@@ -1155,6 +1155,32 @@ public struct WSWebhooksChangedFrame: Codable, Sendable, Equatable {
     }
 }
 
+/// Broadcast sent whenever saved `SKILL.md` playbooks are created, edited, toggled, or deleted.
+public struct WSSkillsChangedFrame: Codable, Sendable, Equatable {
+    /// Always `"skills_changed"`.
+    public let type: String
+    /// Optional slug of the affected playbook.
+    public let slug: String?
+
+    public init(slug: String? = nil) {
+        self.type = "skills_changed"
+        self.slug = slug
+    }
+}
+
+/// Broadcast sent whenever async wait-for-reply conditions are created, resolved, cancelled, or deleted.
+public struct WSWaitsChangedFrame: Codable, Sendable, Equatable {
+    /// Always `"waits_changed"`.
+    public let type: String
+    /// Optional identifier of the affected wait condition.
+    public let waitId: UUID?
+
+    public init(waitId: UUID? = nil) {
+        self.type = "waits_changed"
+        self.waitId = waitId
+    }
+}
+
 /// Goal change broadcast sent by the engine over WebSocket.
 public struct WSGoalUpdatedFrame: Codable, Sendable, Equatable {
     /// Always `"goal_updated"`.

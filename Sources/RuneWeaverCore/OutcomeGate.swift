@@ -14,6 +14,10 @@ public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatab
     case heartbeatAlert = "heartbeat_alert"
     /// An inbound webhook triggered an agent turn.
     case webhookTriggered = "webhook_triggered"
+    /// An async wait-for-reply workflow matched an inbound reply.
+    case waitReplyReceived = "wait_reply_received"
+    /// An async wait-for-reply workflow reached its deadline without a reply.
+    case waitTimedOut = "wait_timed_out"
     /// A scheduler or goal turn threw.
     case schedulerError
     /// A goal advancement finished one routine step.
@@ -37,6 +41,7 @@ public enum ProactiveEventKind: String, Sendable, Codable, CaseIterable, Equatab
     var isMilestone: Bool {
         switch self {
         case .oneOffCheckIn, .monitorChanged, .heartbeatAlert, .webhookTriggered,
+             .waitReplyReceived, .waitTimedOut,
              .schedulerError, .goalAchieved, .goalNeedsInput, .goalBlocked, .runParked, .runBudgetExceeded:
             true
         case .schedulerOk, .goalStepDone, .ideaProposed:

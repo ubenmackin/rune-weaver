@@ -61,16 +61,19 @@ extension Orchestrator {
     /// Combines the trusted starter pack and optional active Space footing into one
     /// prefix-cache-safe system message placed immediately before the last user turn.
     public static func mergeStarterAndSpace(starterPack: Message?, spaceContext: Message?) -> Message? {
-        switch (starterPack, spaceContext) {
-        case let (starter?, space?):
-            Message(role: .system, content: starter.content + "\n\n" + space.content)
-        case let (starter?, nil):
-            starter
-        case let (nil, space?):
-            space
-        case (nil, nil):
-            nil
-        }
+        mergeStarterContext(starterPack: starterPack, spaceContext: spaceContext, skillCatalog: nil)
+    }
+
+    /// Combines the trusted starter pack, active Space footing, and compact playbook catalog
+    /// into one prefix-cache-safe system message placed immediately before the last user turn.
+    public static func mergeStarterContext(
+        starterPack: Message?,
+        spaceContext: Message?,
+        skillCatalog: Message?
+    ) -> Message? {
+        let parts = [starterPack?.content, spaceContext?.content, skillCatalog?.content].compactMap(\.self)
+        guard !parts.isEmpty else { return nil }
+        return Message(role: .system, content: parts.joined(separator: "\n\n"))
     }
 
     /// Shared turn wiring for automatic recall plus starter footing.

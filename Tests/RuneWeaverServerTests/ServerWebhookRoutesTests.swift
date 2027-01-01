@@ -10,24 +10,46 @@ private actor WebhookCaptureLLM: LLMProvider {
     nonisolated let modelInfo = ModelInfo(name: "webhook-stub", provider: "test", contextLength: 4096)
     private var capturedMessages: [String] = []
     private let reply: String
-    private let chatDelayNanoseconds: UInt64
+    private let holdReply: Bool
+    private var isReleased: Bool
+    private var hasCompletedReply = false
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
 
-    init(reply: String = "Shortcut reply ready.", chatDelayNanoseconds: UInt64 = 0) {
+    init(reply: String = "Shortcut reply ready.", holdReply: Bool = false) {
         self.reply = reply
-        self.chatDelayNanoseconds = chatDelayNanoseconds
+        self.holdReply = holdReply
+        self.isReleased = !holdReply
     }
 
     func lastUserText() -> String? {
         capturedMessages.last
     }
 
+    func completedReply() -> Bool {
+        hasCompletedReply
+    }
+
+    func release() {
+        isReleased = true
+        let waiters = releaseWaiters
+        releaseWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    private func waitUntilReleased() async {
+        guard holdReply, !isReleased else { return }
+        await withCheckedContinuation { continuation in
+            releaseWaiters.append(continuation)
+        }
+    }
+
     nonisolated func chat(messages: [Message], tools _: [any Tool]) -> AsyncStream<LLMResponse> {
         let combined = messages.map(\.content).joined(separator: "\n")
         let (stream, continuation) = AsyncStream.makeStream(of: LLMResponse.self)
         Task {
-            if chatDelayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: chatDelayNanoseconds)
-            }
+            await self.waitUntilReleased()
             await self.record(combined)
             continuation.yield(LLMResponse(delta: self.reply, isFinished: true))
             continuation.finish()
@@ -37,6 +59,7 @@ private actor WebhookCaptureLLM: LLMProvider {
 
     private func record(_ text: String) {
         capturedMessages.append(text)
+        hasCompletedReply = true
     }
 
     nonisolated func embeddings(text _: [String]) async throws -> [[Float]] { [] }
@@ -50,7 +73,7 @@ private struct WebhookTestApp {
 }
 
 struct ServerWebhookRoutesTests {
-    private func makeTestApp(auth: ServerAuth? = nil, reply: String = "Shortcut reply ready.", chatDelayNanoseconds: UInt64 = 0) async throws -> WebhookTestApp {
+    private func makeTestApp(auth: ServerAuth? = nil, reply: String = "Shortcut reply ready.", holdReply: Bool = false) async throws -> WebhookTestApp {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("rw-webhook-routes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -58,7 +81,7 @@ struct ServerWebhookRoutesTests {
         let vectorPath = dir.appendingPathComponent("vectors.db").path
 
         let app = try await Application.make(.testing)
-        let llm = WebhookCaptureLLM(reply: reply, chatDelayNanoseconds: chatDelayNanoseconds)
+        let llm = WebhookCaptureLLM(reply: reply, holdReply: holdReply)
         let conversations = ConversationManager(episodesDBPath: dbPath)
         let gate = PermissionGate()
         let bus = ToolBus(permissionGate: gate)
@@ -186,11 +209,16 @@ struct ServerWebhookRoutesTests {
     }
 
     @Test func `wait=true returns 202 at the deadline while the turn is still running`() async throws {
-        let llmSleepNanoseconds: UInt64 = 3_000_000_000
-        let harness = try await makeTestApp(reply: "Slow reply ready.", chatDelayNanoseconds: llmSleepNanoseconds)
+        let harness = try await makeTestApp(reply: "Slow reply ready.", holdReply: true)
         defer {
-            try? FileManager.default.removeItem(at: harness.directory)
-            Task { try? await harness.app.asyncShutdown() }
+            let llm = harness.llm
+            let app = harness.app
+            let dir = harness.directory
+            Task {
+                await llm.release()
+                try? await app.asyncShutdown()
+                try? FileManager.default.removeItem(at: dir)
+            }
         }
 
         let created = try await harness.context.webhooks.create(WebhookCreateFields(
@@ -217,8 +245,14 @@ struct ServerWebhookRoutesTests {
         #expect(waitRes.status == .accepted)
         let payload = try waitRes.content.decode(WebhookTriggerResponse.self)
         #expect(payload.status == "running")
-        // The 202 must land at the ~1 s deadline, not after the 3 s LLM sleep.
-        #expect(elapsed < .seconds(3))
+        // The 202 must return while the stub LLM is still blocked, before release.
+        #expect(await harness.llm.completedReply() == false)
+        let runningBeforeRelease = await harness.context.runs.list(limit: 10)
+        #expect(runningBeforeRelease.contains { $0.id == payload.runId && $0.kind == "webhook" && $0.status == "running" })
+        // Catch any regression to the 30 s default timeout while tolerating full-suite load.
+        #expect(elapsed < .seconds(15))
+
+        await harness.llm.release()
 
         // The background turn still completes normally once the stub LLM unblocks.
         var settled = false

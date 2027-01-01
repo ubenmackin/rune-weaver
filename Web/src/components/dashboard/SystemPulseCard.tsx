@@ -328,6 +328,22 @@ export default function SystemPulseCard({
           </div>
         </div>
 
+        {effectiveHealth?.resilience ? (
+          <div className="pulse-metric-row">
+            <div className="pulse-metric-label">Always-On</div>
+            <div className="pulse-metric-value text-xs" data-testid="pulse-resilience-status">
+              {effectiveHealth.resilience.mode === "crash_guarded"
+                ? "Crash-Guarded"
+                : effectiveHealth.resilience.mode === "login_item"
+                  ? "Start at Login"
+                  : "Manual"}
+              {effectiveHealth.resilience.serverRestarts > 0
+                ? ` · ${effectiveHealth.resilience.serverRestarts} recovery`
+                : ""}
+            </div>
+          </div>
+        ) : null}
+
         <div className="pulse-metric-row staged-changes-row">
           <div className="pulse-metric-label" title="Files staged by the agent (.rune_*) awaiting review before applying">
             Staged File Edits

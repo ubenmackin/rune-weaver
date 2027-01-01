@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import {
   listJobs,
   listScheduledSends,
+  listWaits,
   listWebhooks,
   runJobNow,
   type ScheduledSend,
   type SchedulerJob,
+  type WaitCondition,
 } from "../../api";
 import { useSharedWebSocket, type WSIncomingFrame } from "../../hooks/useSharedWebSocket";
 import { ChevronRightIcon, ClockIcon, PlusIcon } from "../icons";
@@ -24,6 +26,7 @@ export default function UpcomingSchedules({
 }: UpcomingSchedulesProps) {
   const [jobs, setJobs] = useState<SchedulerJob[]>([]);
   const [sends, setSends] = useState<ScheduledSend[]>([]);
+  const [waits, setWaits] = useState<WaitCondition[]>([]);
   const [armedWebhookCount, setArmedWebhookCount] = useState(0);
   const [runningJobId, setRunningJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,13 +34,15 @@ export default function UpcomingSchedules({
   const fetchUpcoming = useCallback(async () => {
     try {
       setError(null);
-      const [jobsRes, sendsRes, hooksRes] = await Promise.all([
+      const [jobsRes, sendsRes, hooksRes, waitsRes] = await Promise.all([
         listJobs(),
         listScheduledSends().catch(() => null),
         listWebhooks().catch(() => null),
+        listWaits(false).catch(() => null),
       ]);
       setJobs(jobsRes?.jobs ?? []);
       setSends(sendsRes?.sends ?? []);
+      setWaits(waitsRes?.waits ?? []);
       setArmedWebhookCount(
         (hooksRes?.webhooks ?? []).filter((hook) => hook.enabled).length,
       );
@@ -58,6 +63,7 @@ export default function UpcomingSchedules({
         frameType === "run_completed" ||
         frameType === "scheduler_jobs_changed" ||
         frameType === "scheduled_sends_changed" ||
+        frameType === "waits_changed" ||
         frameType === "webhooks_changed"
       ) {
         void fetchUpcoming();
@@ -99,7 +105,7 @@ export default function UpcomingSchedules({
     }
   }
 
-  const allItems = buildComingUpItems(jobs, sends);
+  const allItems = buildComingUpItems(jobs, sends, new Date(), waits);
   const visibleItems = allItems.slice(0, 5);
 
   return (

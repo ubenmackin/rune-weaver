@@ -407,6 +407,14 @@ public enum SystemPromptComposer {
                 + "live calendar.search and reminders.search results are decisive; "
                 + "do not keep searching after they answer."
         )
+        lines.append(
+            "- When a request matches a saved playbook listed in Available Playbooks, call 'skill.read' before acting. "
+                + "Only propose 'skill.save' for reusable multi-step procedures; playbooks never grant permissions or tools."
+        )
+        lines.append(
+            "- When asked to wait for an email or message reply (with a deadline), call 'workflow.wait_for_reply' "
+                + "instead of polling repeatedly or creating a passive reminder."
+        )
         lines.append("")
         lines.append("Current date: \(currentDate)")
         return lines.joined(separator: "\n")

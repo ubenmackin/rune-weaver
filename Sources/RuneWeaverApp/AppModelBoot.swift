@@ -276,7 +276,10 @@ extension AppModel {
             workspaceConfig: pipeline.config.workspace,
             persona: pipeline.config.persona,
             notificationsConfig: pipeline.config.notifications,
-            imageGenerator: pipeline.imageGenerator
+            imageGenerator: pipeline.imageGenerator,
+            resilienceProvider: { [weak self] in
+                await MainActor.run { self?.resilienceSnapshot() }
+            }
         )
         // The boot pipeline reporter carries desktop-only alerts; swap in the combined
         // notifier so index failures push too while keeping one coordinator for worker and routes.
