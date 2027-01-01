@@ -40,6 +40,8 @@
 	<string>Speak to Rune Weaver in Voice Mode.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Transcribe your voice on-device when dictating to Rune Weaver.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

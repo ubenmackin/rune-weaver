@@ -35,8 +35,20 @@ public struct NotificationsConfig: Sendable, Equatable {
     public var chatFailed: Bool
     /// Public contact email or domain for Web Push VAPID subject (RFC 8292).
     public var pushContact: String
+    /// Whether direct-to-APNs push delivery is enabled for the native iOS app.
+    public var apnsEnabled: Bool
+    /// Apple Developer Team ID used in the APNs ES256 JWT `iss` claim.
+    public var apnsTeamId: String
+    /// APNs `.p8` Auth Key ID used in the JWT `kid` header.
+    public var apnsKeyId: String
+    /// Bundle ID sent as `apns-topic` for alert and Live Activity pushes.
+    public var apnsBundleId: String
+    /// APNs environment: `"sandbox"` or `"production"`.
+    public var apnsEnvironment: String
+    /// Payload privacy mode: `"minimal"` (default, enriched over VPN) or `"rich"`.
+    public var apnsPrivacyMode: String
 
-    /// Creates a config defaulting every kind to surfaced.
+    /// Creates a config defaulting every kind to surfaced and APNs to minimal privacy.
     public init(
         approvalRequested: Bool = true,
         schedulerRun: Bool = true,
@@ -44,7 +56,13 @@ public struct NotificationsConfig: Sendable, Equatable {
         ideaProposed: Bool = true,
         indexFailed: Bool = true,
         chatFailed: Bool = true,
-        pushContact: String = ""
+        pushContact: String = "",
+        apnsEnabled: Bool = false,
+        apnsTeamId: String = "",
+        apnsKeyId: String = "",
+        apnsBundleId: String = "com.volcrypt.RuneWeaver",
+        apnsEnvironment: String = "sandbox",
+        apnsPrivacyMode: String = "minimal"
     ) {
         self.approvalRequested = approvalRequested
         self.schedulerRun = schedulerRun
@@ -53,6 +71,12 @@ public struct NotificationsConfig: Sendable, Equatable {
         self.indexFailed = indexFailed
         self.chatFailed = chatFailed
         self.pushContact = pushContact
+        self.apnsEnabled = apnsEnabled
+        self.apnsTeamId = apnsTeamId
+        self.apnsKeyId = apnsKeyId
+        self.apnsBundleId = apnsBundleId
+        self.apnsEnvironment = apnsEnvironment
+        self.apnsPrivacyMode = apnsPrivacyMode
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -63,6 +87,12 @@ public struct NotificationsConfig: Sendable, Equatable {
         case indexFailed
         case chatFailed
         case pushContact
+        case apnsEnabled
+        case apnsTeamId
+        case apnsKeyId
+        case apnsBundleId
+        case apnsEnvironment
+        case apnsPrivacyMode
     }
 
     private struct AnyKey: CodingKey {
@@ -84,7 +114,10 @@ extension NotificationsConfig: Codable {
     /// Decodes tolerantly on missing keys but rejects unknown keys.
     public init(from decoder: any Decoder) throws {
         let dynamic = try decoder.container(keyedBy: AnyKey.self)
-        let known = Set(["approvalRequested", "schedulerRun", "goalAdvance", "ideaProposed", "indexFailed", "chatFailed", "pushContact"])
+        let known = Set([
+            "approvalRequested", "schedulerRun", "goalAdvance", "ideaProposed", "indexFailed", "chatFailed", "pushContact",
+            "apnsEnabled", "apnsTeamId", "apnsKeyId", "apnsBundleId", "apnsEnvironment", "apnsPrivacyMode"
+        ])
         for key in dynamic.allKeys where !known.contains(key.stringValue) {
             throw DecodingError.dataCorruptedError(
                 forKey: key,
@@ -100,6 +133,12 @@ extension NotificationsConfig: Codable {
         indexFailed = try container.decodeIfPresent(Bool.self, forKey: .indexFailed) ?? true
         chatFailed = try container.decodeIfPresent(Bool.self, forKey: .chatFailed) ?? true
         pushContact = try container.decodeIfPresent(String.self, forKey: .pushContact) ?? ""
+        apnsEnabled = try container.decodeIfPresent(Bool.self, forKey: .apnsEnabled) ?? false
+        apnsTeamId = try container.decodeIfPresent(String.self, forKey: .apnsTeamId) ?? ""
+        apnsKeyId = try container.decodeIfPresent(String.self, forKey: .apnsKeyId) ?? ""
+        apnsBundleId = try container.decodeIfPresent(String.self, forKey: .apnsBundleId) ?? "com.volcrypt.RuneWeaver"
+        apnsEnvironment = try container.decodeIfPresent(String.self, forKey: .apnsEnvironment) ?? "sandbox"
+        apnsPrivacyMode = try container.decodeIfPresent(String.self, forKey: .apnsPrivacyMode) ?? "minimal"
     }
 
     /// Encodes every switch and push contact so a round-trip never invents a default.
@@ -112,6 +151,12 @@ extension NotificationsConfig: Codable {
         try container.encode(indexFailed, forKey: .indexFailed)
         try container.encode(chatFailed, forKey: .chatFailed)
         try container.encode(pushContact, forKey: .pushContact)
+        try container.encode(apnsEnabled, forKey: .apnsEnabled)
+        try container.encode(apnsTeamId, forKey: .apnsTeamId)
+        try container.encode(apnsKeyId, forKey: .apnsKeyId)
+        try container.encode(apnsBundleId, forKey: .apnsBundleId)
+        try container.encode(apnsEnvironment, forKey: .apnsEnvironment)
+        try container.encode(apnsPrivacyMode, forKey: .apnsPrivacyMode)
     }
 }
 

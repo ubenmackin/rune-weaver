@@ -794,6 +794,13 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
     public var chatFailed: Bool?
     /// Contact email or domain for Web Push VAPID subject. Nil preserves the stored value.
     public var pushContact: String?
+    /// Direct-to-APNs fields (nil preserves stored value).
+    public var apnsEnabled: Bool?
+    public var apnsTeamId: String?
+    public var apnsKeyId: String?
+    public var apnsBundleId: String?
+    public var apnsEnvironment: String?
+    public var apnsPrivacyMode: String?
 
     /// Creates a partial notifications patch.
     public init(
@@ -803,7 +810,13 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         ideaProposed: Bool? = nil,
         indexFailed: Bool? = nil,
         chatFailed: Bool? = nil,
-        pushContact: String? = nil
+        pushContact: String? = nil,
+        apnsEnabled: Bool? = nil,
+        apnsTeamId: String? = nil,
+        apnsKeyId: String? = nil,
+        apnsBundleId: String? = nil,
+        apnsEnvironment: String? = nil,
+        apnsPrivacyMode: String? = nil
     ) {
         self.approvalRequested = approvalRequested
         self.schedulerRun = schedulerRun
@@ -812,6 +825,12 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         self.indexFailed = indexFailed
         self.chatFailed = chatFailed
         self.pushContact = pushContact
+        self.apnsEnabled = apnsEnabled
+        self.apnsTeamId = apnsTeamId
+        self.apnsKeyId = apnsKeyId
+        self.apnsBundleId = apnsBundleId
+        self.apnsEnvironment = apnsEnvironment
+        self.apnsPrivacyMode = apnsPrivacyMode
     }
 
     /// Populates a patch from a full snapshot so programmatic callers holding
@@ -825,6 +844,12 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         self.indexFailed = config.indexFailed
         self.chatFailed = config.chatFailed
         self.pushContact = config.pushContact
+        self.apnsEnabled = config.apnsEnabled
+        self.apnsTeamId = config.apnsTeamId
+        self.apnsKeyId = config.apnsKeyId
+        self.apnsBundleId = config.apnsBundleId
+        self.apnsEnvironment = config.apnsEnvironment
+        self.apnsPrivacyMode = config.apnsPrivacyMode
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -835,6 +860,12 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         case indexFailed
         case chatFailed
         case pushContact
+        case apnsEnabled
+        case apnsTeamId
+        case apnsKeyId
+        case apnsBundleId
+        case apnsEnvironment
+        case apnsPrivacyMode
     }
 
     private struct AnyKey: CodingKey {
@@ -854,7 +885,10 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
     /// Decodes tolerantly on missing keys but rejects unknown keys.
     public init(from decoder: any Decoder) throws {
         let dynamic = try decoder.container(keyedBy: AnyKey.self)
-        let known = Set(["approvalRequested", "schedulerRun", "goalAdvance", "ideaProposed", "indexFailed", "chatFailed", "pushContact"])
+        let known = Set([
+            "approvalRequested", "schedulerRun", "goalAdvance", "ideaProposed", "indexFailed", "chatFailed", "pushContact",
+            "apnsEnabled", "apnsTeamId", "apnsKeyId", "apnsBundleId", "apnsEnvironment", "apnsPrivacyMode"
+        ])
         for key in dynamic.allKeys where !known.contains(key.stringValue) {
             throw DecodingError.dataCorruptedError(
                 forKey: key,
@@ -870,6 +904,12 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         indexFailed = try container.decodeIfPresent(Bool.self, forKey: .indexFailed)
         chatFailed = try container.decodeIfPresent(Bool.self, forKey: .chatFailed)
         pushContact = try container.decodeIfPresent(String.self, forKey: .pushContact)
+        apnsEnabled = try container.decodeIfPresent(Bool.self, forKey: .apnsEnabled)
+        apnsTeamId = try container.decodeIfPresent(String.self, forKey: .apnsTeamId)
+        apnsKeyId = try container.decodeIfPresent(String.self, forKey: .apnsKeyId)
+        apnsBundleId = try container.decodeIfPresent(String.self, forKey: .apnsBundleId)
+        apnsEnvironment = try container.decodeIfPresent(String.self, forKey: .apnsEnvironment)
+        apnsPrivacyMode = try container.decodeIfPresent(String.self, forKey: .apnsPrivacyMode)
     }
 
     /// Encodes only the present keys so an omitted patch preserves the stored section.
@@ -882,33 +922,31 @@ public struct NotificationsSettingsUpdate: Content, Sendable, Equatable {
         try container.encodeIfPresent(indexFailed, forKey: .indexFailed)
         try container.encodeIfPresent(chatFailed, forKey: .chatFailed)
         try container.encodeIfPresent(pushContact, forKey: .pushContact)
+        try container.encodeIfPresent(apnsEnabled, forKey: .apnsEnabled)
+        try container.encodeIfPresent(apnsTeamId, forKey: .apnsTeamId)
+        try container.encodeIfPresent(apnsKeyId, forKey: .apnsKeyId)
+        try container.encodeIfPresent(apnsBundleId, forKey: .apnsBundleId)
+        try container.encodeIfPresent(apnsEnvironment, forKey: .apnsEnvironment)
+        try container.encodeIfPresent(apnsPrivacyMode, forKey: .apnsPrivacyMode)
     }
 
     /// Merges this patch onto the stored preferences, preserving every field the request omits.
     /// A nil field is a no-op, so a dashboard edit to one switch never resets the rest of the
     /// `[notifications]` section.
     public func apply(to notifications: inout NotificationsConfig) {
-        if let approvalRequested {
-            notifications.approvalRequested = approvalRequested
-        }
-        if let schedulerRun {
-            notifications.schedulerRun = schedulerRun
-        }
-        if let goalAdvance {
-            notifications.goalAdvance = goalAdvance
-        }
-        if let ideaProposed {
-            notifications.ideaProposed = ideaProposed
-        }
-        if let indexFailed {
-            notifications.indexFailed = indexFailed
-        }
-        if let chatFailed {
-            notifications.chatFailed = chatFailed
-        }
-        if let pushContact {
-            notifications.pushContact = pushContact
-        }
+        if let approvalRequested { notifications.approvalRequested = approvalRequested }
+        if let schedulerRun { notifications.schedulerRun = schedulerRun }
+        if let goalAdvance { notifications.goalAdvance = goalAdvance }
+        if let ideaProposed { notifications.ideaProposed = ideaProposed }
+        if let indexFailed { notifications.indexFailed = indexFailed }
+        if let chatFailed { notifications.chatFailed = chatFailed }
+        if let pushContact { notifications.pushContact = pushContact }
+        if let apnsEnabled { notifications.apnsEnabled = apnsEnabled }
+        if let apnsTeamId { notifications.apnsTeamId = apnsTeamId }
+        if let apnsKeyId { notifications.apnsKeyId = apnsKeyId }
+        if let apnsBundleId { notifications.apnsBundleId = apnsBundleId }
+        if let apnsEnvironment { notifications.apnsEnvironment = apnsEnvironment }
+        if let apnsPrivacyMode { notifications.apnsPrivacyMode = apnsPrivacyMode }
     }
 }
 

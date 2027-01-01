@@ -1,0 +1,150 @@
+# Fastlane — 4-device screenshot lanes for Rune Weaver iOS/iPadOS (modeled on OuterView).
+default_platform(:ios)
+
+def ensure_simulator_present(device_name, listing)
+  require "json"
+  parsed = JSON.parse(listing)["devices"].values.flatten
+  available = parsed.select do |d|
+    next false if d["isAvailable"] == false
+    next false unless d["availabilityError"].to_s.empty?
+    avail = d["availability"].to_s
+    avail.empty? || (avail.include?("available") && !avail.include?("unavailable"))
+  end
+  names = available.map { |d| d["name"] }.compact.uniq.sort
+  unless names.include?(device_name)
+    UI.user_error!("Missing simulator '#{device_name}'. Available devices:\n#{names.join("\n")}")
+  end
+end
+
+def simulator_available?(device_name, listing)
+  require "json"
+  parsed = JSON.parse(listing)["devices"].values.flatten
+  parsed.any? do |d|
+    next false unless d["name"] == device_name
+    next false if d["isAvailable"] == false
+    next false unless d["availabilityError"].to_s.empty?
+    avail = d["availability"].to_s
+    avail.empty? || (avail.include?("available") && !avail.include?("unavailable"))
+  end
+rescue JSON::ParserError
+  false
+end
+
+def udid_for_device(device_name, listing)
+  require "json"
+  by_runtime = JSON.parse(listing)["devices"]
+  candidates = []
+  by_runtime.each do |runtime, devices|
+    devices.each do |d|
+      next unless d["name"] == device_name
+      next if d["isAvailable"] == false
+      next unless d["availabilityError"].to_s.empty?
+      candidates << [runtime, d]
+    end
+  end
+  return nil if candidates.empty?
+  candidates.sort_by do |runtime, d|
+    raw = runtime.to_s[/\d[\d.\-]*/] || "0"
+    version = Gem::Version.new(raw.tr("-", ".")) rescue Gem::Version.new("0")
+    [version, d["state"] == "Booted" ? 1 : 0]
+  end.last[1]["udid"]
+end
+
+def prepare_simulator(device_name)
+  listing = sh("xcrun simctl list devices -j", log: false)
+  udid = udid_for_device(device_name, listing)
+  ensure_simulator_present(device_name, listing) if udid.nil?
+  sh("xcrun simctl shutdown \"#{udid}\" || true", log: false)
+  sh("xcrun simctl erase \"#{udid}\"")
+  sh("xcrun simctl boot \"#{udid}\" || true", log: false)
+  sh("xcrun simctl bootstatus \"#{udid}\" -b")
+  sh("open -a Simulator.app --args -CurrentDeviceUDID \"#{udid}\" || true", log: false)
+  sleep 2
+  udid
+end
+
+def hinge_bin
+  File.expand_path("../Scripts/hinge", __dir__)
+end
+
+lane :screenshots_iphone do
+  prepare_simulator("iPhone 17 Pro")
+  snapshot(
+    devices: ["iPhone 17 Pro"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: true,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots"]
+  )
+end
+
+lane :screenshots_duo_outer do
+  udid = prepare_simulator("iPhone Duo - Outer Display")
+  sh("\"#{hinge_bin}\" -d \"#{udid}\" close")
+  snapshot(
+    devices: ["iPhone Duo - Outer Display"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: false,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots -RuneWeaverDuoOuter"]
+  )
+end
+
+lane :screenshots_ipad do
+  prepare_simulator("iPad Air 13-inch (M3)")
+  snapshot(
+    devices: ["iPad Air 13-inch (M3)"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: false,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots -landscape"]
+  )
+end
+
+lane :screenshots_ipad_portrait do
+  prepare_simulator("iPad Air 13-inch (M3)")
+  snapshot(
+    devices: ["iPad Air 13-inch (M3)"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: false,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots -portrait"]
+  )
+end
+
+lane :screenshots_duo_inner do
+  udid = prepare_simulator("iPhone Duo")
+  sh("\"#{hinge_bin}\" -d \"#{udid}\" open")
+  snapshot(
+    devices: ["iPhone Duo"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: false,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots"]
+  )
+end
+
+lane :screenshots_duo_inner_portrait do
+  udid = prepare_simulator("iPhone Duo")
+  sh("\"#{hinge_bin}\" -d \"#{udid}\" open")
+  snapshot(
+    devices: ["iPhone Duo"],
+    erase_simulator: false,
+    override_status_bar: true,
+    clear_previous_screenshots: false,
+    localize_simulator: false,
+    launch_arguments: ["-RuneWeaverScreenshots"]
+  )
+end
+
+lane :screenshots_all do
+  screenshots_iphone
+  screenshots_duo_outer
+  screenshots_ipad
+  screenshots_ipad_portrait
+end

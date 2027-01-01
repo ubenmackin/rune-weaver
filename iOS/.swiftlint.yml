@@ -8,6 +8,8 @@ excluded:
   - .build
   - DerivedData
   - Tests
+  - UITests
+  - fastlane
 
 disabled_rules:
   - trailing_comma

@@ -199,6 +199,18 @@ export const CONFIG_SETTINGS_COVERAGE: Record<string, SettingsSurface> = {
 export const CONFIG_COVERAGE_EXCLUSIONS: Record<string, string> = {
   "index.always_skipped":
     "Derived from the file walker prune list; read-only with no owner editing.",
+  "notifications.apns_enabled":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
+  "notifications.apns_team_id":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
+  "notifications.apns_key_id":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
+  "notifications.apns_bundle_id":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
+  "notifications.apns_environment":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
+  "notifications.apns_privacy_mode":
+    "Configured natively in the macOS app's APNs settings section, not edited from the web dashboard.",
 };
 
 // Concrete provider, account, job, and rule names collapse to their wildcard

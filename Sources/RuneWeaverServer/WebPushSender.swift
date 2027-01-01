@@ -32,20 +32,23 @@ public struct NoOpWebPushTransport: WebPushTransport {
     }
 }
 
-/// Dispatches system notifications to both local desktop notifier and subscribed mobile PWA Web Push devices.
+/// Dispatches system notifications to desktop notifier, Web Push PWA devices, and direct-to-APNs iOS devices.
 public struct CompositeSchedulerNotifier: SchedulerNotifier {
     private let primary: any SchedulerNotifier?
     private let pushSender: WebPushSender
+    private let apnsSender: APNsSender?
     /// Live per-type preferences shared with the scheduler worker and approval handler.
     public let notificationsBox: NotificationsConfigBox
 
     public init(
         primary: any SchedulerNotifier?,
         pushSender: WebPushSender,
-        notificationsBox: NotificationsConfigBox = NotificationsConfigBox()
+        notificationsBox: NotificationsConfigBox = NotificationsConfigBox(),
+        apnsSender: APNsSender? = nil
     ) {
         self.primary = primary
         self.pushSender = pushSender
+        self.apnsSender = apnsSender
         self.notificationsBox = notificationsBox
     }
 
@@ -53,10 +56,12 @@ public struct CompositeSchedulerNotifier: SchedulerNotifier {
     public init(
         primary: any SchedulerNotifier?,
         pushSender: WebPushSender,
-        notifications: NotificationsConfig
+        notifications: NotificationsConfig,
+        apnsSender: APNsSender? = nil
     ) {
         self.primary = primary
         self.pushSender = pushSender
+        self.apnsSender = apnsSender
         self.notificationsBox = NotificationsConfigBox(notifications)
     }
 
@@ -92,6 +97,15 @@ public struct CompositeSchedulerNotifier: SchedulerNotifier {
                 tag: finalTag
             )
         )
+        if let apnsSender {
+            _ = await apnsSender.broadcastAlert(APNsAlertPayload(
+                title: title,
+                body: body,
+                category: url.contains("approvals") ? "RW_APPROVAL" : "RW_BRIEFING",
+                url: url.contains("approvals") ? "runeweaver://tab/inbox" : "runeweaver://tab/home",
+                collapseID: finalTag
+            ))
+        }
     }
 
     /// Resolves the Web Push deep-link route for one notification kind.

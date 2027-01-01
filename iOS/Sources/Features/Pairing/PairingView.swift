@@ -20,6 +20,9 @@ struct PairingView: View {
                     if store.isPaired, let health = store.health {
                         systemDetailsCard(health: health)
                     }
+                    if store.isPaired {
+                        PushSettingsCard(store: store, localError: $localError)
+                    }
                     voicePreferencesCard
                     pairingCard
                     if store.isPaired {

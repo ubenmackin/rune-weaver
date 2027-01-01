@@ -237,5 +237,23 @@ extension RuneWeaverConfig {
         if let pushContact = try notifications.strictString("push_contact", field: "notifications.push_contact") {
             config.notifications.pushContact = pushContact
         }
+        if let apnsEnabled = try notifications.strictBool("apns_enabled", field: "notifications.apns_enabled") {
+            config.notifications.apnsEnabled = apnsEnabled
+        }
+        if let apnsTeamId = try notifications.strictString("apns_team_id", field: "notifications.apns_team_id") {
+            config.notifications.apnsTeamId = apnsTeamId
+        }
+        if let apnsKeyId = try notifications.strictString("apns_key_id", field: "notifications.apns_key_id") {
+            config.notifications.apnsKeyId = apnsKeyId
+        }
+        if let apnsBundleId = try notifications.strictString("apns_bundle_id", field: "notifications.apns_bundle_id") {
+            config.notifications.apnsBundleId = apnsBundleId
+        }
+        if let apnsEnvironment = try notifications.strictString("apns_environment", field: "notifications.apns_environment") {
+            config.notifications.apnsEnvironment = apnsEnvironment
+        }
+        if let apnsPrivacyMode = try notifications.strictString("apns_privacy_mode", field: "notifications.apns_privacy_mode") {
+            config.notifications.apnsPrivacyMode = apnsPrivacyMode
+        }
     }
 }

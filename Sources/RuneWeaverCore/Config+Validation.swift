@@ -921,6 +921,20 @@ extension RuneWeaverConfig {
                 message: "must be 320 characters or fewer"
             )
         }
+        let env = notifications.apnsEnvironment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !env.isEmpty, env != "sandbox", env != "production" {
+            throw ConfigError.validationError(
+                field: "notifications.apns_environment",
+                message: "must be 'sandbox' or 'production'"
+            )
+        }
+        let privacy = notifications.apnsPrivacyMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !privacy.isEmpty, privacy != "minimal", privacy != "rich" {
+            throw ConfigError.validationError(
+                field: "notifications.apns_privacy_mode",
+                message: "must be 'minimal' or 'rich'"
+            )
+        }
     }
 
     /// Known `[notifications]` TOML keys in file shape.
@@ -931,7 +945,13 @@ extension RuneWeaverConfig {
         "idea_proposed",
         "index_failed",
         "chat_failed",
-        "push_contact"
+        "push_contact",
+        "apns_enabled",
+        "apns_team_id",
+        "apns_key_id",
+        "apns_bundle_id",
+        "apns_environment",
+        "apns_privacy_mode"
     ]
 
     /// Rejects unknown `[notifications]` keys fail-closed.

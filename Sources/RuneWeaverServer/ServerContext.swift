@@ -105,6 +105,8 @@ public final class ServerContext: Sendable {
     public let pushSubscriptions: PushSubscriptionStore
     /// RFC 8291/8292 outbound Web Push sender, or nil when VAPID is unconfigured.
     public let webPushSender: WebPushSender?
+    /// Direct-to-APNs sender for native iOS/iPadOS push and Live Activity updates.
+    public let apnsSender: APNsSender?
     /// Scheduler job registry.
     public let scheduler: SchedulerStore
     /// Run audit trail for chat turns and scheduler firings.
@@ -388,6 +390,7 @@ public final class ServerContext: Sendable {
         approvalDecisions: any ApprovalDecisionRecording? = nil,
         pushSubscriptions: PushSubscriptionStore? = nil,
         webPushSender: WebPushSender? = nil,
+        apnsSender: APNsSender? = nil,
         mediaStore: MediaStore = MediaStore()
     ) {
         self.config = config
@@ -417,6 +420,7 @@ public final class ServerContext: Sendable {
         self.pushSubscriptions = resolvedPushSubscriptions
         // Nil stays unconfigured; push routes fail closed rather than serving an ephemeral key.
         self.webPushSender = webPushSender
+        self.apnsSender = apnsSender
         let goalIdeas = Self.resolveGoalAndIdeas(
             GoalIdeasDeps(
                 goalStore: resolvedGoals, ideas: ideas, ideasEngine: ideasEngine,

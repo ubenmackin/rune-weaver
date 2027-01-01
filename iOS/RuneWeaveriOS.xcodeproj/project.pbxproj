@@ -9,8 +9,12 @@
 /* Begin PBXBuildFile section */
 		012488310ED52CBAF5874823 /* ChatDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4AE81C6FFA171386A376D5C /* ChatDTOs.swift */; };
 		01521317C9890FA7841984AB /* WorkStore+Mutations.swift in Sources */ = {isa = PBXBuildFile; fileRef = F575837380E15FDEA56D5C03 /* WorkStore+Mutations.swift */; };
+		01742EAA3072A2AB9EBB514E /* WeaverStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED4B857EAD1EAD17DB43E28 /* WeaverStatusWidget.swift */; };
+		025D0CF1ED0B48002F8ADA12 /* RuneWeaverNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 68A231865E4BD272EDCBEF73 /* RuneWeaverNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		05203CBF551E85D1BBE7C2B3 /* WeaverNextUpWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 671204C048BF79F1165861E2 /* WeaverNextUpWidget.swift */; };
 		05BA280DC868529018DF345A /* WorkStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 412A474067A9DA3A7F0CC1C9 /* WorkStoreTests.swift */; };
 		09F8BD192D56E3ABA0EC97E9 /* ChatComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 874A9A7974A91992677B5D87 /* ChatComposerView.swift */; };
+		1AAEB49927B80532BF5E975F /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4CDE5B77E6D19B4937F72188 /* AppIntents.framework */; };
 		1BE37E3F059E34A54BF38F2D /* WorkDTOsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A476B6116DB9BFEC85BB4F8 /* WorkDTOsTests.swift */; };
 		20F126DBA7764F86C58C9AC3 /* WorkPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E89C714E854FCBD5ED8F5C2 /* WorkPreferences.swift */; };
 		20FA5C88F39905D69B4BBBAB /* SpaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28FD5E298A65926D24163F0F /* SpaceDetailView.swift */; };
@@ -19,6 +23,7 @@
 		2DD311D7AC67C2AB81B594B3 /* ChatStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */; };
 		2E3DAE58C3A03206BFD8B59F /* ChatRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC24FCBE52EF22930D480569 /* ChatRootView.swift */; };
 		2F49B65793B31BE8B7D7B386 /* ChatStore+Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ABE4866DC7EF519E336C279 /* ChatStore+Voice.swift */; };
+		342CA0D26C88501B806C5882 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D794DE456ADFD63F00BE685F /* WidgetKit.framework */; };
 		37D3574EAB3C50105E9493B7 /* MarkdownSanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C1555DECEB849FCC88DFA21 /* MarkdownSanitizer.swift */; };
 		388A85DA7C85FA65223A9582 /* RuneWeaverAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */; };
 		389E0A9FD3CA8CA4E731786C /* PlaybookDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D756C8FE6D5B9BA148CCF200 /* PlaybookDetailView.swift */; };
@@ -28,49 +33,80 @@
 		3ECE2DA7A3A3855FB0BC8C51 /* RuneWeaveriOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 616001F1CE9F5AB338E3AADE /* RuneWeaveriOSApp.swift */; };
 		40F1BC3A61ECD2E609ED6C4C /* ChatThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490C355F3E951708F19BC973 /* ChatThreadView.swift */; };
 		438B3711BCC44B5214BE2C29 /* RuneWeaverAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */; };
+		452347F091152716EC7C3C31 /* PairingPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = E12AC8FF6B782415B6338ABB /* PairingPayload.swift */; };
 		46E80F6F7555002E13B6D535 /* ScheduleDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1A9E76BB0916074A6F0CD9 /* ScheduleDetailView.swift */; };
+		4F470D1F8416D6F77C5DB0A7 /* RuneWeaverAPIClient+Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = DED4E4D37950168E60AB407C /* RuneWeaverAPIClient+Push.swift */; };
+		58D39E18AF2E17F3EBDE5046 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3F2FB0227F285DEB418A208E /* SwiftUI.framework */; };
 		5A5E35B94F2E6826B9CCCDB6 /* VoiceModeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1A73A76E8DEC52C48956F4 /* VoiceModeSheet.swift */; };
+		5D39F92F7EE16A68351F8DF6 /* KeychainMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDFB734F474D9D418B247FF /* KeychainMigrationTests.swift */; };
 		5F8D259CBC88B141886DD6C3 /* GoalsListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85E747BBA8F62DBA6D3442A7 /* GoalsListSection.swift */; };
 		64492D59B97064ACDB17FD40 /* ChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17A5FE58FB5859E87B39A87 /* ChatStore.swift */; };
 		647BF5711CEB4315C6C46825 /* PairingPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */; };
 		65E7013162C644BF47AA1D30 /* DeviceLayoutClassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */; };
+		67909565591966528EBCA53D /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E21A65D7A56EAF049A88ACFE /* ActivityKit.framework */; };
 		6930EF03F3A6701A9921E8B1 /* ChatSidebarPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B869F9717A1F155D182EA6C /* ChatSidebarPreferences.swift */; };
+		70BA8376EEFD88E9216EFEDC /* WeaverRunActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ACAFFC6476A9C8F7A66114B /* WeaverRunActivityAttributes.swift */; };
+		775CDA8FB2F2A7F4A66FD957 /* WeaverRunActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ACAFFC6476A9C8F7A66114B /* WeaverRunActivityAttributes.swift */; };
 		79D54F073EF498DB28E80379 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AD6FCB9EA89BE7E93594DDA /* QRScannerView.swift */; };
+		7BBBC3022441985A350B2EBB /* RuneWeaverWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D497AEE431B5D61729D6C6C5 /* RuneWeaverWidgetBundle.swift */; };
 		7BFBD9D3EAA373C24444E60E /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F635A5884721B636C843596 /* PairingView.swift */; };
 		7D9B51050D0924F5BF445564 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */; };
+		7FECA4B9EF113511506C172D /* AppStore+PushAndLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A8413980B94C39A2BD82DD6 /* AppStore+PushAndLinks.swift */; };
 		865FA416EB14D3AD89A8BB52 /* ChatStore+Cache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034805A172C1400C7D50A9AA /* ChatStore+Cache.swift */; };
 		87E86426460352C6EA798233 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6065840227321254DDA1833D /* SessionListView.swift */; };
 		89B719FC268E22A686BA22EF /* ChatDTOAndWSFrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */; };
 		8D166055773B5F74C311DE6B /* RuneWeaverWebSocketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965624726B2DE66566E8AC8B /* RuneWeaverWebSocketClient.swift */; };
 		8E5B2CB9795E13BD76BE90E4 /* SpaceEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23BFAFF1A9E682FCB9439773 /* SpaceEditorSheet.swift */; };
+		8EE23356376B72ABA55B243F /* WidgetSnapshotAndDeepLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B0839E4376723033B80A8E7 /* WidgetSnapshotAndDeepLinkTests.swift */; };
 		907730DE78B69C3FAEF0B1AE /* CachedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E6B7EBBE27CE919B27031 /* CachedModels.swift */; };
+		91B8DA3D4976BF8B55E54558 /* RuneWeaverWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B4253020E6A4A2445679E0E0 /* RuneWeaverWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		95C237F3CE9BC67284356F00 /* PushNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80920F0AE8F568FE226D2E5 /* PushNotificationManager.swift */; };
+		9AB0CF5DE9F62B0F85B80977 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150AFB945876164CD2CE8732 /* WidgetSnapshot.swift */; };
+		9ACB8C13C5C97AA21037CC98 /* SnapshotHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52051F3F90929A3FE206A528 /* SnapshotHelper.swift */; };
 		9B35C50764EED6BE2783A273 /* ScheduleEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55382E4EA469BD1C0243A51B /* ScheduleEditorSheet.swift */; };
+		A126C31E8D80808EC84ABA4F /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29369F80BC6D9F28CD8B2554 /* LiveActivityManager.swift */; };
 		A187D0E1375DAEF66B05552E /* GoalDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3806D21B60AECEC5FC06296 /* GoalDetailView.swift */; };
 		A2618EDFDE6D6F4964A872BC /* VoiceDictationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 232A4B469F7AE0CD8BA07229 /* VoiceDictationService.swift */; };
 		A34BD3198BC64BC006389727 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = B020F6FFBCB07092F0F0C0F8 /* Textual */; };
 		A6FA5EAC8D6DC6834913F21F /* PairingPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = E12AC8FF6B782415B6338ABB /* PairingPayload.swift */; };
 		A956556841D59AC7A968DED0 /* PlaybookEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8238F452C99B931991C764A1 /* PlaybookEditorSheet.swift */; };
+		B85A10C2C0C92FDCC9140CC8 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */; };
+		B86CB209DDD01192C198C270 /* WeaverRunLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F73F3E5B602D9A2AEE0D42B /* WeaverRunLiveActivity.swift */; };
 		B96861B1114485748C003B87 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 489727E1FCB3AED12E2E7D8D /* InboxView.swift */; };
 		BA39A4FA548C85BD71F99CE5 /* RuneWeaverTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */; };
 		BC8657476F78EDB2BEAD8211 /* SchedulesAndWaitsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC694A7509035710EE0834F4 /* SchedulesAndWaitsSection.swift */; };
+		BE8D1339415E24D7B25A5A57 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4CDE5B77E6D19B4937F72188 /* AppIntents.framework */; };
 		C44DD84B74806B3FF465EFD2 /* WorkDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 460001F5EE9B0E27CAB3D7EE /* WorkDTOs.swift */; };
 		C473AB8AF3A9F719E1EB8F8F /* SpacesListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72A3BD351482F8EA6E82B1B /* SpacesListSection.swift */; };
 		C924384B97AB15A542CF1CDD /* DeviceLayoutClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107E486AB9545BDC204C5E0E /* DeviceLayoutClass.swift */; };
 		D9B4008EA050BB1E41F35C86 /* AppStoreAndCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA7AE1CB3B0120EB6D793A31 /* AppStoreAndCacheTests.swift */; };
+		DB6121D38BBF9FA4F6EC3731 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28AF86B531F52B11F6E262F4 /* NotificationService.swift */; };
+		DD00064FD2F78FB1455455ED /* PushSettingsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80AC89A75E6D0D76C69E7456 /* PushSettingsCard.swift */; };
 		DD3320EE9DAB41A2DD962155 /* VoicePlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2808C3671DEBB52415E0D942 /* VoicePlaybackService.swift */; };
+		DFB10324F85192092196814C /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150AFB945876164CD2CE8732 /* WidgetSnapshot.swift */; };
 		E25422A953648D1FD9556D01 /* ServerDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C340969236E98C398AE7E0D5 /* ServerDTOs.swift */; };
 		E36332DE4A372147FDBA1C9F /* AutomationsListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E73623A5C2493EB889E3B3E /* AutomationsListSection.swift */; };
 		E5E637794928DACF02110E79 /* MessageBubbleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0C0DB26A2A8D32ED736A7A /* MessageBubbleView.swift */; };
 		E78ED4D1DEFD68CB5AFEA674 /* PlaybooksListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E69C573442E6DA1BF18DD2 /* PlaybooksListSection.swift */; };
 		EC069854BF185F8D4BBB7C0F /* RuneWeaverAPIClient+Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */; };
 		EE9231B14ACC6419088A7E82 /* GoalEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DBCA682BEA6E2A6C55ADA9 /* GoalEditorSheet.swift */; };
+		F4D3E9627FCC35D8F77F4C45 /* PushNotificationManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F2117431308894F347FD6F /* PushNotificationManagerTests.swift */; };
 		F5074B21C9EB4347FC9664BB /* RuneWeaverAPIClient+Work.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB687F84FFBD5E1D6DBDBD7 /* RuneWeaverAPIClient+Work.swift */; };
 		F619214CF784CF6F2F532838 /* WorkRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46657C0F424E2B611B549388 /* WorkRootView.swift */; };
+		F76FD6351CB669F8E46D79C5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 02CA851518F0F087E274C80C /* Assets.xcassets */; };
 		F9DC514A7405405E9FE77EAA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E46341C3E5965C5F2E48CF /* HomeView.swift */; };
 		FAA4F2C3DF8454F9036C1FA6 /* VoicePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085337D68104289A5FA26BB6 /* VoicePreferences.swift */; };
+		FFDD243FD9DCDA905CFEC796 /* RuneWeaveriOSScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03DED019D52756116E86C024 /* RuneWeaveriOSScreenshots.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		23F32779D8ADE06A263CFFF4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BC093C675A5C833B95F5E9EC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 28C275AA355E416A4F50FCE8;
+			remoteInfo = RuneWeaverNotificationService;
+		};
 		4D6F85335D124E3D5433A7F9 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = BC093C675A5C833B95F5E9EC /* Project object */;
@@ -78,18 +114,55 @@
 			remoteGlobalIDString = B0E9FEEE2455265FC9DB3EAD;
 			remoteInfo = RuneWeaveriOS;
 		};
+		692852CD2463F27D6C522401 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BC093C675A5C833B95F5E9EC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B0E9FEEE2455265FC9DB3EAD;
+			remoteInfo = RuneWeaveriOS;
+		};
+		B2AF61ABA3DAF97E963C3D02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BC093C675A5C833B95F5E9EC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F6111649230A827044D0347C;
+			remoteInfo = RuneWeaverWidgetExtension;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		359FD801592A7BB47644020B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				025D0CF1ED0B48002F8ADA12 /* RuneWeaverNotificationService.appex in Embed Foundation Extensions */,
+				91B8DA3D4976BF8B55E54558 /* RuneWeaverWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		02CA851518F0F087E274C80C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		034805A172C1400C7D50A9AA /* ChatStore+Cache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatStore+Cache.swift"; sourceTree = "<group>"; };
+		03DED019D52756116E86C024 /* RuneWeaveriOSScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaveriOSScreenshots.swift; sourceTree = "<group>"; };
 		085337D68104289A5FA26BB6 /* VoicePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePreferences.swift; sourceTree = "<group>"; };
 		107E486AB9545BDC204C5E0E /* DeviceLayoutClass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLayoutClass.swift; sourceTree = "<group>"; };
+		150AFB945876164CD2CE8732 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		1ACAFFC6476A9C8F7A66114B /* WeaverRunActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeaverRunActivityAttributes.swift; sourceTree = "<group>"; };
 		1AEC4C85CD229C3F5EE7C797 /* AdaptiveRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveRootView.swift; sourceTree = "<group>"; };
 		232A4B469F7AE0CD8BA07229 /* VoiceDictationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationService.swift; sourceTree = "<group>"; };
 		23BFAFF1A9E682FCB9439773 /* SpaceEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceEditorSheet.swift; sourceTree = "<group>"; };
+		27F2117431308894F347FD6F /* PushNotificationManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationManagerTests.swift; sourceTree = "<group>"; };
 		2808C3671DEBB52415E0D942 /* VoicePlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePlaybackService.swift; sourceTree = "<group>"; };
+		28AF86B531F52B11F6E262F4 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		28FD5E298A65926D24163F0F /* SpaceDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceDetailView.swift; sourceTree = "<group>"; };
+		29369F80BC6D9F28CD8B2554 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		2B0839E4376723033B80A8E7 /* WidgetSnapshotAndDeepLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotAndDeepLinkTests.swift; sourceTree = "<group>"; };
+		2F73F3E5B602D9A2AEE0D42B /* WeaverRunLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeaverRunLiveActivity.swift; sourceTree = "<group>"; };
 		341E6B7EBBE27CE919B27031 /* CachedModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachedModels.swift; sourceTree = "<group>"; };
 		3ABE4866DC7EF519E336C279 /* ChatStore+Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatStore+Voice.swift"; sourceTree = "<group>"; };
 		3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPayloadTests.swift; sourceTree = "<group>"; };
@@ -97,19 +170,26 @@
 		3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverAPIClient.swift; sourceTree = "<group>"; };
 		3DB687F84FFBD5E1D6DBDBD7 /* RuneWeaverAPIClient+Work.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RuneWeaverAPIClient+Work.swift"; sourceTree = "<group>"; };
 		3E89C714E854FCBD5ED8F5C2 /* WorkPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkPreferences.swift; sourceTree = "<group>"; };
+		3F2FB0227F285DEB418A208E /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		412A474067A9DA3A7F0CC1C9 /* WorkStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkStoreTests.swift; sourceTree = "<group>"; };
 		460001F5EE9B0E27CAB3D7EE /* WorkDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkDTOs.swift; sourceTree = "<group>"; };
 		46657C0F424E2B611B549388 /* WorkRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkRootView.swift; sourceTree = "<group>"; };
 		489727E1FCB3AED12E2E7D8D /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
 		490C355F3E951708F19BC973 /* ChatThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatThreadView.swift; sourceTree = "<group>"; };
+		4CDE5B77E6D19B4937F72188 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		4E73623A5C2493EB889E3B3E /* AutomationsListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationsListSection.swift; sourceTree = "<group>"; };
+		52051F3F90929A3FE206A528 /* SnapshotHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotHelper.swift; sourceTree = "<group>"; };
 		537FAC33FDAE5D404BECA58A /* WorkStore+Cache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkStore+Cache.swift"; sourceTree = "<group>"; };
 		55382E4EA469BD1C0243A51B /* ScheduleEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditorSheet.swift; sourceTree = "<group>"; };
 		5A476B6116DB9BFEC85BB4F8 /* WorkDTOsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkDTOsTests.swift; sourceTree = "<group>"; };
 		5F0C0DB26A2A8D32ED736A7A /* MessageBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBubbleView.swift; sourceTree = "<group>"; };
 		6065840227321254DDA1833D /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		616001F1CE9F5AB338E3AADE /* RuneWeaveriOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaveriOSApp.swift; sourceTree = "<group>"; };
+		671204C048BF79F1165861E2 /* WeaverNextUpWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeaverNextUpWidget.swift; sourceTree = "<group>"; };
+		68A231865E4BD272EDCBEF73 /* RuneWeaverNotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RuneWeaverNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6B869F9717A1F155D182EA6C /* ChatSidebarPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSidebarPreferences.swift; sourceTree = "<group>"; };
+		7A8413980B94C39A2BD82DD6 /* AppStore+PushAndLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStore+PushAndLinks.swift"; sourceTree = "<group>"; };
+		80AC89A75E6D0D76C69E7456 /* PushSettingsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSettingsCard.swift; sourceTree = "<group>"; };
 		8238F452C99B931991C764A1 /* PlaybookEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybookEditorSheet.swift; sourceTree = "<group>"; };
 		85E747BBA8F62DBA6D3442A7 /* GoalsListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalsListSection.swift; sourceTree = "<group>"; };
 		874A9A7974A91992677B5D87 /* ChatComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerView.swift; sourceTree = "<group>"; };
@@ -120,21 +200,29 @@
 		92DBCA682BEA6E2A6C55ADA9 /* GoalEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalEditorSheet.swift; sourceTree = "<group>"; };
 		965624726B2DE66566E8AC8B /* RuneWeaverWebSocketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverWebSocketClient.swift; sourceTree = "<group>"; };
 		A3E46341C3E5965C5F2E48CF /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		B4253020E6A4A2445679E0E0 /* RuneWeaverWidgetExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RuneWeaverWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B72A3BD351482F8EA6E82B1B /* SpacesListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpacesListSection.swift; sourceTree = "<group>"; };
 		BAF47EA85AC34B8CB2AF5614 /* RuneWeaveriOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RuneWeaveriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverAPIClientTests.swift; sourceTree = "<group>"; };
 		C2E69C573442E6DA1BF18DD2 /* PlaybooksListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybooksListSection.swift; sourceTree = "<group>"; };
 		C340969236E98C398AE7E0D5 /* ServerDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDTOs.swift; sourceTree = "<group>"; };
 		C4AE81C6FFA171386A376D5C /* ChatDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDTOs.swift; sourceTree = "<group>"; };
+		C80920F0AE8F568FE226D2E5 /* PushNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationManager.swift; sourceTree = "<group>"; };
 		CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RuneWeaverAPIClient+Chat.swift"; sourceTree = "<group>"; };
 		CC1A73A76E8DEC52C48956F4 /* VoiceModeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeSheet.swift; sourceTree = "<group>"; };
+		CE3F2D065811E1FDA9E75801 /* RuneWeaveriOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RuneWeaveriOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStoreTests.swift; sourceTree = "<group>"; };
+		D497AEE431B5D61729D6C6C5 /* RuneWeaverWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverWidgetBundle.swift; sourceTree = "<group>"; };
 		D756C8FE6D5B9BA148CCF200 /* PlaybookDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybookDetailView.swift; sourceTree = "<group>"; };
+		D794DE456ADFD63F00BE685F /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLayoutClassTests.swift; sourceTree = "<group>"; };
 		DC24FCBE52EF22930D480569 /* ChatRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRootView.swift; sourceTree = "<group>"; };
+		DCDFB734F474D9D418B247FF /* KeychainMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainMigrationTests.swift; sourceTree = "<group>"; };
 		DD43E9A3B209A93C915E1D13 /* WorkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkStore.swift; sourceTree = "<group>"; };
+		DED4E4D37950168E60AB407C /* RuneWeaverAPIClient+Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RuneWeaverAPIClient+Push.swift"; sourceTree = "<group>"; };
 		E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverTheme.swift; sourceTree = "<group>"; };
 		E12AC8FF6B782415B6338ABB /* PairingPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPayload.swift; sourceTree = "<group>"; };
+		E21A65D7A56EAF049A88ACFE /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
 		E26C7572F8144F4ACF89080C /* RuneWeaveriOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RuneWeaveriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDTOAndWSFrameTests.swift; sourceTree = "<group>"; };
 		EA7AE1CB3B0120EB6D793A31 /* AppStoreAndCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreAndCacheTests.swift; sourceTree = "<group>"; };
@@ -143,14 +231,41 @@
 		F17A5FE58FB5859E87B39A87 /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
 		F3806D21B60AECEC5FC06296 /* GoalDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalDetailView.swift; sourceTree = "<group>"; };
 		F575837380E15FDEA56D5C03 /* WorkStore+Mutations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorkStore+Mutations.swift"; sourceTree = "<group>"; };
+		FED4B857EAD1EAD17DB43E28 /* WeaverStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeaverStatusWidget.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		310B5781B2D2348563210FBE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				342CA0D26C88501B806C5882 /* WidgetKit.framework in Frameworks */,
+				67909565591966528EBCA53D /* ActivityKit.framework in Frameworks */,
+				58D39E18AF2E17F3EBDE5046 /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E0AF64CEB7E82337D12DE41 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BE8D1339415E24D7B25A5A57 /* AppIntents.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		666D918969404F1AC14F14DC /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A34BD3198BC64BC006389727 /* Textual in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5F092599855F2DAD654A220 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1AAEB49927B80532BF5E975F /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -180,8 +295,14 @@
 			isa = PBXGroup;
 			children = (
 				02CA851518F0F087E274C80C /* Assets.xcassets */,
+				995A9B281051F89E60C2F82D /* fastlane */,
+				B6370B67C33F9DE6E7CDEA45 /* NotificationService */,
+				38291E54FFB35A90C8F4277A /* Shared */,
 				A95F07AB5D88AC812EE2186E /* Sources */,
 				84161F899B9A85E63AA81A32 /* Tests */,
+				AC1F00D1D6F52178FFA8432F /* UITests */,
+				D7C5F85E1B8E295C9C07EDA6 /* WidgetExtension */,
+				C966258DE4D76AA567ED95FA /* Frameworks */,
 				3DE1029A00225F24FC7D0744 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -190,9 +311,12 @@
 			isa = PBXGroup;
 			children = (
 				8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */,
+				29369F80BC6D9F28CD8B2554 /* LiveActivityManager.swift */,
 				E12AC8FF6B782415B6338ABB /* PairingPayload.swift */,
+				C80920F0AE8F568FE226D2E5 /* PushNotificationManager.swift */,
 				3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */,
 				CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */,
+				DED4E4D37950168E60AB407C /* RuneWeaverAPIClient+Push.swift */,
 				3DB687F84FFBD5E1D6DBDBD7 /* RuneWeaverAPIClient+Work.swift */,
 				965624726B2DE66566E8AC8B /* RuneWeaverWebSocketClient.swift */,
 			);
@@ -223,11 +347,23 @@
 			path = Work;
 			sourceTree = "<group>";
 		};
+		38291E54FFB35A90C8F4277A /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				1ACAFFC6476A9C8F7A66114B /* WeaverRunActivityAttributes.swift */,
+				150AFB945876164CD2CE8732 /* WidgetSnapshot.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		3DE1029A00225F24FC7D0744 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				BAF47EA85AC34B8CB2AF5614 /* RuneWeaveriOS.app */,
 				E26C7572F8144F4ACF89080C /* RuneWeaveriOSTests.xctest */,
+				CE3F2D065811E1FDA9E75801 /* RuneWeaveriOSUITests.xctest */,
+				68A231865E4BD272EDCBEF73 /* RuneWeaverNotificationService.appex */,
+				B4253020E6A4A2445679E0E0 /* RuneWeaverWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -236,6 +372,7 @@
 			isa = PBXGroup;
 			children = (
 				8F635A5884721B636C843596 /* PairingView.swift */,
+				80AC89A75E6D0D76C69E7456 /* PushSettingsCard.swift */,
 				8AD6FCB9EA89BE7E93594DDA /* QRScannerView.swift */,
 			);
 			path = Pairing;
@@ -266,8 +403,11 @@
 				E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */,
 				D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */,
 				D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */,
+				DCDFB734F474D9D418B247FF /* KeychainMigrationTests.swift */,
 				3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */,
+				27F2117431308894F347FD6F /* PushNotificationManagerTests.swift */,
 				BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */,
+				2B0839E4376723033B80A8E7 /* WidgetSnapshotAndDeepLinkTests.swift */,
 				5A476B6116DB9BFEC85BB4F8 /* WorkDTOsTests.swift */,
 				412A474067A9DA3A7F0CC1C9 /* WorkStoreTests.swift */,
 			);
@@ -280,6 +420,14 @@
 				E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */,
 			);
 			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		995A9B281051F89E60C2F82D /* fastlane */ = {
+			isa = PBXGroup;
+			children = (
+				52051F3F90929A3FE206A528 /* SnapshotHelper.swift */,
+			);
+			path = fastlane;
 			sourceTree = "<group>";
 		};
 		A7456E54B8A00D95731CB805 /* Voice */ = {
@@ -306,6 +454,14 @@
 			path = Sources;
 			sourceTree = "<group>";
 		};
+		AC1F00D1D6F52178FFA8432F /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				03DED019D52756116E86C024 /* RuneWeaveriOSScreenshots.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		B08B63999DBDA9251C95588E /* Features */ = {
 			isa = PBXGroup;
 			children = (
@@ -327,10 +483,41 @@
 			path = Navigation;
 			sourceTree = "<group>";
 		};
+		B6370B67C33F9DE6E7CDEA45 /* NotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				28AF86B531F52B11F6E262F4 /* NotificationService.swift */,
+			);
+			path = NotificationService;
+			sourceTree = "<group>";
+		};
+		C966258DE4D76AA567ED95FA /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				E21A65D7A56EAF049A88ACFE /* ActivityKit.framework */,
+				4CDE5B77E6D19B4937F72188 /* AppIntents.framework */,
+				3F2FB0227F285DEB418A208E /* SwiftUI.framework */,
+				D794DE456ADFD63F00BE685F /* WidgetKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		D7C5F85E1B8E295C9C07EDA6 /* WidgetExtension */ = {
+			isa = PBXGroup;
+			children = (
+				D497AEE431B5D61729D6C6C5 /* RuneWeaverWidgetBundle.swift */,
+				671204C048BF79F1165861E2 /* WeaverNextUpWidget.swift */,
+				2F73F3E5B602D9A2AEE0D42B /* WeaverRunLiveActivity.swift */,
+				FED4B857EAD1EAD17DB43E28 /* WeaverStatusWidget.swift */,
+			);
+			path = WidgetExtension;
+			sourceTree = "<group>";
+		};
 		D7E9A9B3DCA39865FCF233B6 /* App */ = {
 			isa = PBXGroup;
 			children = (
 				EBA29166B1C89C3C2E46BA2D /* AppStore.swift */,
+				7A8413980B94C39A2BD82DD6 /* AppStore+PushAndLinks.swift */,
 				107E486AB9545BDC204C5E0E /* DeviceLayoutClass.swift */,
 				616001F1CE9F5AB338E3AADE /* RuneWeaveriOSApp.swift */,
 			);
@@ -348,6 +535,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		28C275AA355E416A4F50FCE8 /* RuneWeaverNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 46DD74F632CE9CBEC08F8016 /* Build configuration list for PBXNativeTarget "RuneWeaverNotificationService" */;
+			buildPhases = (
+				AEF3D27E5B179A80647FA007 /* Sources */,
+				5E0AF64CEB7E82337D12DE41 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RuneWeaverNotificationService;
+			packageProductDependencies = (
+			);
+			productName = RuneWeaverNotificationService;
+			productReference = 68A231865E4BD272EDCBEF73 /* RuneWeaverNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		6B8949F8A5D4D1E61A5E6843 /* RuneWeaveriOSTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5C68CE70060920D8CE88B35A /* Build configuration list for PBXNativeTarget "RuneWeaveriOSTests" */;
@@ -373,10 +578,13 @@
 				C4A31F9023E8BA7B279B9DA8 /* Sources */,
 				63CC9C6CD4E868DB8CF008F0 /* Resources */,
 				666D918969404F1AC14F14DC /* Frameworks */,
+				359FD801592A7BB47644020B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				0B53931E13D6968215373483 /* PBXTargetDependency */,
+				932A5A354E6D010DAE0E722D /* PBXTargetDependency */,
 			);
 			name = RuneWeaveriOS;
 			packageProductDependencies = (
@@ -385,6 +593,44 @@
 			productName = RuneWeaveriOS;
 			productReference = BAF47EA85AC34B8CB2AF5614 /* RuneWeaveriOS.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CB56CF83F6DCAB87B6F8A33C /* RuneWeaveriOSUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 28980603D60FC26F3E086459 /* Build configuration list for PBXNativeTarget "RuneWeaveriOSUITests" */;
+			buildPhases = (
+				D96BED46ED1EBF18E1191E45 /* Sources */,
+				C5F092599855F2DAD654A220 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				73C9C028B8D2B1A31AF0D8C5 /* PBXTargetDependency */,
+			);
+			name = RuneWeaveriOSUITests;
+			packageProductDependencies = (
+			);
+			productName = RuneWeaveriOSUITests;
+			productReference = CE3F2D065811E1FDA9E75801 /* RuneWeaveriOSUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		F6111649230A827044D0347C /* RuneWeaverWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 504AA4C61C66B78A6D6B7406 /* Build configuration list for PBXNativeTarget "RuneWeaverWidgetExtension" */;
+			buildPhases = (
+				D7A0855969A940B300AC3DE7 /* Sources */,
+				AFACE1DC029534855F8D23A5 /* Resources */,
+				310B5781B2D2348563210FBE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RuneWeaverWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = RuneWeaverWidgetExtension;
+			productReference = B4253020E6A4A2445679E0E0 /* RuneWeaverWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -395,7 +641,20 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					28C275AA355E416A4F50FCE8 = {
+						DevelopmentTeam = LYYD96F2J8;
+						ProvisioningStyle = Automatic;
+					};
 					B0E9FEEE2455265FC9DB3EAD = {
+						DevelopmentTeam = LYYD96F2J8;
+						ProvisioningStyle = Automatic;
+					};
+					CB56CF83F6DCAB87B6F8A33C = {
+						DevelopmentTeam = LYYD96F2J8;
+						ProvisioningStyle = Automatic;
+						TestTargetID = B0E9FEEE2455265FC9DB3EAD;
+					};
+					F6111649230A827044D0347C = {
 						DevelopmentTeam = LYYD96F2J8;
 						ProvisioningStyle = Automatic;
 					};
@@ -419,7 +678,10 @@
 			projectRoot = "";
 			targets = (
 				B0E9FEEE2455265FC9DB3EAD /* RuneWeaveriOS */,
+				28C275AA355E416A4F50FCE8 /* RuneWeaverNotificationService */,
+				F6111649230A827044D0347C /* RuneWeaverWidgetExtension */,
 				6B8949F8A5D4D1E61A5E6843 /* RuneWeaveriOSTests */,
+				CB56CF83F6DCAB87B6F8A33C /* RuneWeaveriOSUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -433,14 +695,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AFACE1DC029534855F8D23A5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F76FD6351CB669F8E46D79C5 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AEF3D27E5B179A80647FA007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B85A10C2C0C92FDCC9140CC8 /* KeychainTokenStore.swift in Sources */,
+				DB6121D38BBF9FA4F6EC3731 /* NotificationService.swift in Sources */,
+				452347F091152716EC7C3C31 /* PairingPayload.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C4A31F9023E8BA7B279B9DA8 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				3AA833F489219B838D3884DC /* AdaptiveRootView.swift in Sources */,
+				7FECA4B9EF113511506C172D /* AppStore+PushAndLinks.swift in Sources */,
 				38B7B0D0E5A023E9CF7C3940 /* AppStore.swift in Sources */,
 				E36332DE4A372147FDBA1C9F /* AutomationsListSection.swift in Sources */,
 				907730DE78B69C3FAEF0B1AE /* CachedModels.swift in Sources */,
@@ -459,6 +740,7 @@
 				F9DC514A7405405E9FE77EAA /* HomeView.swift in Sources */,
 				B96861B1114485748C003B87 /* InboxView.swift in Sources */,
 				7D9B51050D0924F5BF445564 /* KeychainTokenStore.swift in Sources */,
+				A126C31E8D80808EC84ABA4F /* LiveActivityManager.swift in Sources */,
 				37D3574EAB3C50105E9493B7 /* MarkdownSanitizer.swift in Sources */,
 				E5E637794928DACF02110E79 /* MessageBubbleView.swift in Sources */,
 				A6FA5EAC8D6DC6834913F21F /* PairingPayload.swift in Sources */,
@@ -466,8 +748,11 @@
 				389E0A9FD3CA8CA4E731786C /* PlaybookDetailView.swift in Sources */,
 				A956556841D59AC7A968DED0 /* PlaybookEditorSheet.swift in Sources */,
 				E78ED4D1DEFD68CB5AFEA674 /* PlaybooksListSection.swift in Sources */,
+				95C237F3CE9BC67284356F00 /* PushNotificationManager.swift in Sources */,
+				DD00064FD2F78FB1455455ED /* PushSettingsCard.swift in Sources */,
 				79D54F073EF498DB28E80379 /* QRScannerView.swift in Sources */,
 				EC069854BF185F8D4BBB7C0F /* RuneWeaverAPIClient+Chat.swift in Sources */,
+				4F470D1F8416D6F77C5DB0A7 /* RuneWeaverAPIClient+Push.swift in Sources */,
 				F5074B21C9EB4347FC9664BB /* RuneWeaverAPIClient+Work.swift in Sources */,
 				388A85DA7C85FA65223A9582 /* RuneWeaverAPIClient.swift in Sources */,
 				BA39A4FA548C85BD71F99CE5 /* RuneWeaverTheme.swift in Sources */,
@@ -485,12 +770,36 @@
 				5A5E35B94F2E6826B9CCCDB6 /* VoiceModeSheet.swift in Sources */,
 				DD3320EE9DAB41A2DD962155 /* VoicePlaybackService.swift in Sources */,
 				FAA4F2C3DF8454F9036C1FA6 /* VoicePreferences.swift in Sources */,
+				70BA8376EEFD88E9216EFEDC /* WeaverRunActivityAttributes.swift in Sources */,
+				9AB0CF5DE9F62B0F85B80977 /* WidgetSnapshot.swift in Sources */,
 				C44DD84B74806B3FF465EFD2 /* WorkDTOs.swift in Sources */,
 				20F126DBA7764F86C58C9AC3 /* WorkPreferences.swift in Sources */,
 				F619214CF784CF6F2F532838 /* WorkRootView.swift in Sources */,
 				249469907E9CCD661C44A49B /* WorkStore+Cache.swift in Sources */,
 				01521317C9890FA7841984AB /* WorkStore+Mutations.swift in Sources */,
 				39FB7B9E5D343152B2B3B013 /* WorkStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D7A0855969A940B300AC3DE7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7BBBC3022441985A350B2EBB /* RuneWeaverWidgetBundle.swift in Sources */,
+				05203CBF551E85D1BBE7C2B3 /* WeaverNextUpWidget.swift in Sources */,
+				775CDA8FB2F2A7F4A66FD957 /* WeaverRunActivityAttributes.swift in Sources */,
+				B86CB209DDD01192C198C270 /* WeaverRunLiveActivity.swift in Sources */,
+				01742EAA3072A2AB9EBB514E /* WeaverStatusWidget.swift in Sources */,
+				DFB10324F85192092196814C /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D96BED46ED1EBF18E1191E45 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FFDD243FD9DCDA905CFEC796 /* RuneWeaveriOSScreenshots.swift in Sources */,
+				9ACB8C13C5C97AA21037CC98 /* SnapshotHelper.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -502,8 +811,11 @@
 				89B719FC268E22A686BA22EF /* ChatDTOAndWSFrameTests.swift in Sources */,
 				2DD311D7AC67C2AB81B594B3 /* ChatStoreTests.swift in Sources */,
 				65E7013162C644BF47AA1D30 /* DeviceLayoutClassTests.swift in Sources */,
+				5D39F92F7EE16A68351F8DF6 /* KeychainMigrationTests.swift in Sources */,
 				647BF5711CEB4315C6C46825 /* PairingPayloadTests.swift in Sources */,
+				F4D3E9627FCC35D8F77F4C45 /* PushNotificationManagerTests.swift in Sources */,
 				438B3711BCC44B5214BE2C29 /* RuneWeaverAPIClientTests.swift in Sources */,
+				8EE23356376B72ABA55B243F /* WidgetSnapshotAndDeepLinkTests.swift in Sources */,
 				1BE37E3F059E34A54BF38F2D /* WorkDTOsTests.swift in Sources */,
 				05BA280DC868529018DF345A /* WorkStoreTests.swift in Sources */,
 			);
@@ -516,6 +828,21 @@
 			isa = PBXTargetDependency;
 			target = B0E9FEEE2455265FC9DB3EAD /* RuneWeaveriOS */;
 			targetProxy = 4D6F85335D124E3D5433A7F9 /* PBXContainerItemProxy */;
+		};
+		0B53931E13D6968215373483 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 28C275AA355E416A4F50FCE8 /* RuneWeaverNotificationService */;
+			targetProxy = 23F32779D8ADE06A263CFFF4 /* PBXContainerItemProxy */;
+		};
+		73C9C028B8D2B1A31AF0D8C5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B0E9FEEE2455265FC9DB3EAD /* RuneWeaveriOS */;
+			targetProxy = 692852CD2463F27D6C522401 /* PBXContainerItemProxy */;
+		};
+		932A5A354E6D010DAE0E722D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F6111649230A827044D0347C /* RuneWeaverWidgetExtension */;
+			targetProxy = B2AF61ABA3DAF97E963C3D02 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -546,7 +873,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				OTHER_LDFLAGS = "$(inherited) -framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver;
 				PRODUCT_NAME = RuneWeaveriOS;
 				SDKROOT = iphoneos;
@@ -556,6 +882,79 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		436B145D3AA5F3E015A442B1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension/RuneWeaverWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				INFOPLIST_FILE = WidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver.WidgetExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		44C2C908331359D690B6B9BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/RuneWeaverNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				ENABLE_APP_INTENTS_METADATA_EXTRACT = NO;
+				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver.NotificationService;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		47F6CA757623AAD5E3195409 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				ENABLE_APP_INTENTS_METADATA_EXTRACT = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaveriOSUITests;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = RuneWeaveriOS;
+			};
+			name = Release;
 		};
 		4AA94C9D320600BA13C9AC43 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -583,7 +982,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				OTHER_LDFLAGS = "$(inherited) -framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver;
 				PRODUCT_NAME = RuneWeaveriOS;
 				SDKROOT = iphoneos;
@@ -592,6 +990,31 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		6259805BB57387A5971F2FEE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WidgetExtension/RuneWeaverWidgetExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				INFOPLIST_FILE = WidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver.WidgetExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
 		};
 		88DD628B05990BD7E850B4BF /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -650,6 +1073,32 @@
 			};
 			name = Release;
 		};
+		A5263FEFEAD19D0B4C940F92 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/RuneWeaverNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				ENABLE_APP_INTENTS_METADATA_EXTRACT = NO;
+				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaver.NotificationService;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		BD970D2D507503CA7B578B82 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -660,7 +1109,6 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				OTHER_LDFLAGS = "$(inherited) -framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaveriOSTests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -744,7 +1192,6 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				OTHER_LDFLAGS = "$(inherited) -framework AppIntents";
 				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaveriOSTests;
 				SDKROOT = iphoneos;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -754,9 +1201,58 @@
 			};
 			name = Release;
 		};
+		F832611F92DFC6088B7CCB49 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = LYYD96F2J8;
+				ENABLE_APP_INTENTS_METADATA_EXTRACT = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.volcrypt.RuneWeaveriOSUITests;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = RuneWeaveriOS;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		28980603D60FC26F3E086459 /* Build configuration list for PBXNativeTarget "RuneWeaveriOSUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F832611F92DFC6088B7CCB49 /* Debug */,
+				47F6CA757623AAD5E3195409 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		46DD74F632CE9CBEC08F8016 /* Build configuration list for PBXNativeTarget "RuneWeaverNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5263FEFEAD19D0B4C940F92 /* Debug */,
+				44C2C908331359D690B6B9BD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		504AA4C61C66B78A6D6B7406 /* Build configuration list for PBXNativeTarget "RuneWeaverWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6259805BB57387A5971F2FEE /* Debug */,
+				436B145D3AA5F3E015A442B1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		5C68CE70060920D8CE88B35A /* Build configuration list for PBXNativeTarget "RuneWeaveriOSTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
