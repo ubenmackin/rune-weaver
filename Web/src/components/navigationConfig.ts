@@ -7,6 +7,7 @@ import {
   DashboardIcon,
   FolderIcon,
   IndexDiscoverIcon,
+  IndexReadingIcon,
   MemoryIcon,
   RunsIcon,
   SchedulesIcon,
@@ -25,6 +26,7 @@ export type NavTabId =
   | "chat"
   | "approvals"
   | "spaces"
+  | "skills"
   | "goals"
   | "schedules"
   | "runs"
@@ -84,6 +86,7 @@ export const NAV_GROUPS: NavGroupEntry[] = [
     icon: WorkIcon,
     children: [
       { id: "spaces", label: "Spaces", icon: FolderIcon },
+      { id: "skills", label: "Playbooks", icon: IndexReadingIcon },
       { id: "goals", label: "Goals", icon: TargetIcon },
       { id: "schedules", label: "Schedules", icon: SchedulesIcon },
       { id: "runs", label: "Runs", icon: RunsIcon },

@@ -165,6 +165,8 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerRunRoutes(app)
     registerGoalRoutes(app)
     registerSpaceRoutes(app)
+    registerSkillRoutes(app)
+    registerWaitRoutes(app)
     registerBriefingRoutes(app)
     registerIdeaRoutes(app)
     registerWorkspaceRoutes(app)
@@ -726,7 +728,8 @@ private func registerHealthRoute(_ app: Application) {
             degradedReasons: pulseValue.degradedReasons.isEmpty ? nil : pulseValue.degradedReasons,
             infoNotes: pulseValue.infoNotes.isEmpty ? nil : pulseValue.infoNotes,
             remediation: PulseRemediation(pulseValue.remediation),
-            heartbeat: req.application.runeWeaver.schedulerWorker.heartbeatStatus()
+            heartbeat: req.application.runeWeaver.schedulerWorker.heartbeatStatus(),
+            resilience: disclosesBind ? req.application.runeWeaver.resilienceProvider?() : nil
         )
         // Advertise the authoritative turn cap alongside the JSON body so the dashboard prefers the
         // server value over its fallback constant; a header keeps the JSON contract stable while

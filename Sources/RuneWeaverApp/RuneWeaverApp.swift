@@ -19,6 +19,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationDidFinishLaunching(_: Notification) {
+        guard Bundle.main.bundleURL.pathExtension.lowercased() == "app",
+              let bundleID = Bundle.main.bundleIdentifier
+        else { return }
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let duplicates = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != currentPID && !$0.isTerminated }
+        if !duplicates.isEmpty {
+            RuneWeaverLog.app.warning("Duplicate Rune Weaver instance detected; exiting cleanly to avoid port collision.")
+            exit(0)
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if let model {
             if isTerminating || model.isTerminated {
@@ -360,6 +373,35 @@ struct AppMenuView: View {
         }
 
         Divider()
+
+        Menu("Always-On") {
+            if !model.alwaysOnService.isBundled {
+                Text("Requires packaged Rune Weaver.app")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(AlwaysOnMode.allCases, id: \.self) { mode in
+                Button {
+                    model.setAlwaysOnMode(mode)
+                } label: {
+                    if model.alwaysOnMode == mode {
+                        Label(mode.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(mode.displayName)
+                    }
+                }
+            }
+            if model.needsLoginItemApproval {
+                Divider()
+                Button("Open Login Items Settings…") {
+                    model.alwaysOnService.openLoginItemsSettings()
+                }
+            }
+            if let error = model.alwaysOnError {
+                Divider()
+                Text(error)
+                    .foregroundStyle(.secondary)
+            }
+        }
 
         Button("Settings...") {
             model.openSettings()

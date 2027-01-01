@@ -309,8 +309,8 @@ private final class WebhookOutcomeWaitState: Sendable {
 }
 
 /// Waits up to `timeoutSeconds` for the webhook turn; returns `nil` at the deadline without cancelling
-/// the turn, which keeps settling its run row in background. Completion is bridged through a one-shot
-/// continuation because awaiting a non-throwing `Task.value` does not respond to cancellation.
+/// the turn, which keeps settling its run row in background. The deadline fires on a GCD queue (not the
+/// cooperative pool) so executor load cannot delay the 202; the one-shot state ignores late racers.
 private func waitForWebhookOutcome(task: Task<WebhookTurnOutcome, Never>, timeoutSeconds: Int) async -> WebhookTurnOutcome? {
     let state = WebhookOutcomeWaitState()
     return await withTaskCancellationHandler {
@@ -321,9 +321,8 @@ private func waitForWebhookOutcome(task: Task<WebhookTurnOutcome, Never>, timeou
                 let outcome = await task.value
                 state.resume(returning: outcome)
             }
-            // Unstructured deadline: settles the wait with nil while the turn keeps running.
-            Task<Void, Never> {
-                try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds) * 1_000_000_000)
+            // Dispatch owns the deadline so a saturated cooperative pool cannot push the 202 past the timeout.
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + Double(timeoutSeconds)) {
                 state.resume(returning: nil)
             }
         }

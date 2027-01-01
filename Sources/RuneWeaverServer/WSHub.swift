@@ -297,6 +297,36 @@ public actor WSHub {
         await fanOut(text)
     }
 
+    /// Broadcasts that saved `SKILL.md` playbooks changed.
+    public func broadcastSkillsChanged(slug: String? = nil) async {
+        let text: String
+        do {
+            let frame = WSSkillsChangedFrame(slug: slug)
+            let data = try JSONEncoder().encode(frame)
+            guard let encodedText = String(data: data, encoding: .utf8) else { return }
+            text = encodedText
+        } catch {
+            RuneWeaverLog.server.error("WSHub: failed to encode skills_changed frame: \(error.localizedDescription)")
+            return
+        }
+        await fanOut(text)
+    }
+
+    /// Broadcasts that async wait-for-reply workflows changed.
+    public func broadcastWaitsChanged(waitID: UUID? = nil) async {
+        let text: String
+        do {
+            let frame = WSWaitsChangedFrame(waitId: waitID)
+            let data = try JSONEncoder().encode(frame)
+            guard let encodedText = String(data: data, encoding: .utf8) else { return }
+            text = encodedText
+        } catch {
+            RuneWeaverLog.server.error("WSHub: failed to encode waits_changed frame: \(error.localizedDescription)")
+            return
+        }
+        await fanOut(text)
+    }
+
     /// Broadcasts one proactive nudge to every connected socket. Best-effort like every other push:
     /// encoding failures log and drop instead of failing the turn that volunteered the card.
     public func broadcastProactiveMessage(_ frame: WSProactiveMessageFrame) async {

@@ -33,6 +33,7 @@ import RunDetailModal from "./RunDetailModal";
 import SchedulerJobBadges, { describeJobScheduleDetail } from "./SchedulerJobBadges";
 import TabBar from "./TabBar";
 import ScheduleWizardModal from "./ScheduleWizardModal";
+import WaitsSection from "./WaitsSection";
 import WebhooksSection from "./WebhooksSection";
 import Modal from "./Modal";
 import {
@@ -79,7 +80,8 @@ export default function SchedulerManager() {
   const [sends, setSends] = useState<ScheduledSend[]>([]);
   const [sendsLoading, setSendsLoading] = useState(false);
   const [cancellingSendId, setCancellingSendId] = useState<string | null>(null);
-  const [schedulesView, setSchedulesView] = useState<"jobs" | "sends" | "webhooks">("jobs");
+  const [schedulesView, setSchedulesView] = useState<"jobs" | "sends" | "waits" | "webhooks">("jobs");
+  const [waitsCount, setWaitsCount] = useState<number | null>(null);
   const [webhookCount, setWebhookCount] = useState<number | null>(null);
 
   const refreshSends = useCallback(async () => {
@@ -390,12 +392,13 @@ export default function SchedulerManager() {
         tabs={[
           { key: "jobs", label: "Automated jobs", count: jobs.length },
           { key: "sends", label: "Scheduled sends", count: sendsLoading ? null : sends.length },
+          { key: "waits", label: "Waiting", count: waitsCount },
           { key: "webhooks", label: "Webhooks", count: webhookCount },
         ]}
         activeKey={schedulesView}
         onSelect={(key) =>
           setSchedulesView(
-            key === "sends" ? "sends" : key === "webhooks" ? "webhooks" : "jobs",
+            key === "sends" ? "sends" : key === "waits" ? "waits" : key === "webhooks" ? "webhooks" : "jobs",
           )
         }
         ariaLabel="Schedules views"
@@ -700,6 +703,10 @@ export default function SchedulerManager() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {schedulesView === "waits" ? (
+        <WaitsSection onCountChange={setWaitsCount} />
       ) : null}
 
       {schedulesView === "webhooks" ? (

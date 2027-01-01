@@ -28,12 +28,14 @@ describe("navigation contract", () => {
     expect(work.label).toBe("Work");
     expect(work.children.map((child) => child.id)).toEqual([
       "spaces",
+      "skills",
       "goals",
       "schedules",
       "runs",
     ]);
     expect(work.children.map((child) => child.label)).toEqual([
       "Spaces",
+      "Playbooks",
       "Goals",
       "Schedules",
       "Runs",

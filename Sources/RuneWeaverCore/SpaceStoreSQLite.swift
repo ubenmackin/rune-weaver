@@ -225,7 +225,7 @@ import Foundation
                 }
                 let deleted = sqlite3_changes(handle) > 0
                 if deleted {
-                    for table in ["sessions", "goals", "scheduler_jobs", "webhooks"] {
+                    for table in ["sessions", "goals", "scheduler_jobs", "webhooks", "wait_conditions"] {
                         unlinkColumnIfPresent(table: table, spaceID: id, handle: handle)
                     }
                 }

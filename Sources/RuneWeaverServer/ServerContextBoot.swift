@@ -14,6 +14,8 @@ extension ServerContext {
         let bus: ToolBus
         let goalStore: GoalStore
         let spaceStore: SpaceStore
+        let skillStore: SkillStore
+        let waitStore: WaitStore
         let monitorStateStore: MonitorStateStore
         let monitorReportInbox: MonitorReportInbox
         let briefingStore: BriefingStore
@@ -77,6 +79,8 @@ extension ServerContext {
         let indexCoordinator: IndexCoordinator?
         let goalStore: GoalStore
         let spaceStore: SpaceStore
+        let skillStore: SkillStore
+        let waitStore: WaitStore
         let monitorStateStore: MonitorStateStore
         let monitorReportInbox: MonitorReportInbox
         let briefingStore: BriefingStore
@@ -124,6 +128,8 @@ extension ServerContext {
         let resolvedGoalDBPath = config.episodesDBPath ?? MemoryConfig.defaultEpisodesDBPath
         let goalStore = GoalStore(dbPath: resolvedGoalDBPath)
         let spaceStore = SpaceStore(dbPath: goalStore.dbPath)
+        let skillStore = SkillStore()
+        let waitStore = WaitStore(dbPath: goalStore.dbPath)
         let monitorStateStore = MonitorStateStore(dbPath: goalStore.dbPath)
         let monitorReportInbox = MonitorReportInbox()
         let briefingStore = BriefingStore(dbPath: goalStore.dbPath)
@@ -162,6 +168,8 @@ extension ServerContext {
             bus: bus,
             goalStore: goalStore,
             spaceStore: spaceStore,
+            skillStore: skillStore,
+            waitStore: waitStore,
             monitorStateStore: monitorStateStore,
             monitorReportInbox: monitorReportInbox,
             briefingStore: briefingStore,
@@ -217,6 +225,12 @@ extension ServerContext {
         let spaceStore: SpaceStore
         /// Cache invalidation and live broadcast callback fired on Space tool mutations.
         let spaceMutatedNotifier: (@Sendable () async -> Void)?
+        /// Disk-backed store for curated `SKILL.md` playbooks.
+        let skillManager: any SkillManaging
+        /// Cache invalidation and live broadcast callback fired on playbook mutations.
+        let skillMutatedNotifier: (@Sendable () async -> Void)?
+        /// Seam letting `workflow.*` tools arm, list, and cancel wait-for-reply workflows.
+        let waitManager: any WaitConditionManaging
         /// The one policy store for this process, shared by the supervisor
         /// built for `api.request` and the settings policy routes.
         let policyStore: PolicyStore
@@ -262,6 +276,9 @@ extension ServerContext {
             sessionSpaceResolver: args.sessionSpaceResolver,
             spaceStore: args.spaceStore,
             spaceMutatedNotifier: args.spaceMutatedNotifier,
+            skillManager: args.skillManager,
+            skillMutatedNotifier: args.skillMutatedNotifier,
+            waitManager: args.waitManager,
             stagedFilesStore: args.stagedFiles,
             supersededReviewNotifier: args.supersededReviewNotifier,
             fanOutEngine: args.fanOutEngine,
@@ -286,6 +303,7 @@ extension ServerContext {
     ) -> RuntimeEngines {
         let steeringQueue = SteeringQueue()
         let spaceContextBridge = SpaceContextBridge(spaces: args.spaceStore, conversations: args.conversations)
+        let skillContextBridge = SkillContextBridge(skills: args.skillStore)
         let orchestrator = Orchestrator(
             conversations: args.conversations,
             toolBus: args.bus,
@@ -302,7 +320,8 @@ extension ServerContext {
             recallBudgets: args.recallBudgets,
             persona: args.persona,
             mediaStore: args.mediaStore,
-            spaceContextProvider: spaceContextBridge
+            spaceContextProvider: spaceContextBridge,
+            skillContextProvider: skillContextBridge
         )
         // The serving provider doubles as the guarded judge so file mode plus
         // judge travel together from boot instead of defaulting to surfacing all.
@@ -327,6 +346,7 @@ extension ServerContext {
             monitorReportInbox: args.monitorReportInbox,
             briefingStore: args.briefingStore,
             briefingPublishGate: args.briefingPublishGate,
+            waitStore: args.waitStore,
             heartbeatConfig: args.heartbeatConfig
         )
         // Fan-out resolves over the shared orchestrator and run-log store so workers observe the
@@ -525,6 +545,17 @@ extension ServerContext {
                 await memoryEngine.answerCache.invalidateOnMemoryWrite()
                 await hub.broadcastSpacesChanged()
             },
+            skillManager: args.services.skillStore,
+            skillMutatedNotifier: { [memoryEngine = args.memoryEngine, hub = args.services.durable.hub] in
+                await memoryEngine.answerCache.invalidateOnMemoryWrite()
+                await hub.broadcastSkillsChanged()
+            },
+            waitManager: WaitStoreAdapter(
+                store: args.services.waitStore,
+                hub: args.services.durable.hub,
+                toolBus: args.services.bus,
+                goalStore: args.services.goalStore
+            ),
             policyStore: args.policyStore,
             egressSupervisor: egressSupervisor
         ))
@@ -752,7 +783,8 @@ extension ServerContext {
         onboarding: any OnboardingStoring? = nil,
         notificationsConfig: NotificationsConfig = NotificationsConfig(),
         imageGenerator: any ImageGenerating? = nil,
-        mediaStore: MediaStore? = nil
+        mediaStore: MediaStore? = nil,
+        resilienceProvider: (@Sendable () async -> ResilienceSnapshot?)? = nil
     ) async throws -> ServerContext {
         // Single store plus workspace resolve first so supervisor and routes share one instance.
         let (resolvedPolicyStore, resolvedWorkspaceStore) = await resolveMakePolicyWorkspace(
@@ -807,6 +839,7 @@ extension ServerContext {
             securityConfig: securityConfig, recallBudgets: recallBudgets.clamped(), durable: services.durable,
             notifier: webPush.combinedNotifier, indexCoordinator: indexCoordinator,
             goalStore: services.goalStore, spaceStore: services.spaceStore,
+            skillStore: services.skillStore, waitStore: services.waitStore,
             monitorStateStore: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
             briefingStore: services.briefingStore, briefingPublishGate: services.briefingPublishGate,
             goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
@@ -839,6 +872,8 @@ extension ServerContext {
             secrets: secrets, desktopCaptureBridge: desktopCaptureBridge,
             desktopControlBridge: desktopControlBridge, desktopConfig: desktopConfig,
             goals: services.goalStore, spaces: services.spaceStore,
+            skills: services.skillStore, waits: services.waitStore,
+            resilienceProvider: resilienceProvider,
             monitorStates: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
             briefings: services.briefingStore, briefingPublishGate: services.briefingPublishGate,
             goalEngine: services.goalEngine, goalsConfig: goalsConfig,

@@ -5,6 +5,7 @@ import {
   isActiveRunStatus,
   listJobs,
   listScheduledSends,
+  listWaits,
   listWebhooks,
   type HealthResponse,
 } from "../../api";
@@ -29,6 +30,7 @@ interface StripCounts {
   cronJobs: number;
   watchers: number;
   monitors: number;
+  waits: number;
   webhooks: number;
 }
 
@@ -40,6 +42,7 @@ const INITIAL_COUNTS: StripCounts = {
   cronJobs: 0,
   watchers: 0,
   monitors: 0,
+  waits: 0,
   webhooks: 0,
 };
 
@@ -83,11 +86,12 @@ export default function DashboardControlStrip({
   const [counts, setCounts] = useState<StripCounts>(INITIAL_COUNTS);
 
   const refreshCounts = useCallback(async (forceRefresh = false) => {
-    const [runsRes, jobsRes, sendsRes, hooksRes] = await Promise.all([
+    const [runsRes, jobsRes, sendsRes, hooksRes, waitsRes] = await Promise.all([
       getSharedRecentRuns(30, { forceRefresh }).catch(() => []),
       listJobs().catch(() => null),
       listScheduledSends().catch(() => null),
       listWebhooks().catch(() => null),
+      listWaits(false).catch(() => null),
     ]);
 
     const active = (runsRes || []).filter((r) => isActiveRunStatus(r.status));
@@ -115,8 +119,9 @@ export default function DashboardControlStrip({
       (send) => send.status === "queued" || send.status === "sending",
     ).length;
 
+    const waits = (waitsRes?.waits ?? []).filter((wait) => wait.status === "waiting").length;
     const webhooks = (hooksRes?.webhooks ?? []).filter((hook) => hook.enabled).length;
-    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers, monitors, webhooks });
+    setCounts({ activeTasks, subAgents, oneOffs, queuedSends, cronJobs, watchers, monitors, waits, webhooks });
   }, []);
 
   useEffect(() => {
@@ -131,6 +136,7 @@ export default function DashboardControlStrip({
         type === "run_completed" ||
         type === "scheduler_jobs_changed" ||
         type === "scheduled_sends_changed" ||
+        type === "waits_changed" ||
         type === "webhooks_changed" ||
         type === "health_updated" ||
         type === "settings_changed"
@@ -213,6 +219,9 @@ export default function DashboardControlStrip({
         }
         if (counts.watchers > 0) {
           armedParts.push(`${counts.watchers} watcher${counts.watchers === 1 ? "" : "s"}`);
+        }
+        if (counts.waits > 0) {
+          armedParts.push(`${counts.waits} waiting`);
         }
         if (counts.webhooks > 0) {
           armedParts.push(`${counts.webhooks} webhook${counts.webhooks === 1 ? "" : "s"}`);

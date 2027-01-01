@@ -66,6 +66,8 @@ public actor ServerSchedulerWorker {
     let monitorReportInbox: MonitorReportInbox?
     /// Durable store for Dashboard Briefings & Alerts cards.
     let briefingStore: BriefingStore?
+    /// Durable store for async wait-for-reply coordination workflows.
+    let waitStore: WaitStore?
     /// Turn-scoped gate permitting `briefing.publish` strictly during active background runs.
     let briefingPublishGate: BriefingPublishGate?
     /// Live opt-in proactive heartbeat configuration box.
@@ -82,6 +84,7 @@ public actor ServerSchedulerWorker {
     var pendingWakeSweep = false
     var seenPollIDs: [UUID: Set<String>] = [:]
     var lastPollCheck: [UUID: Date] = [:]
+    var lastWaitPoll: [UUID: Date] = [:]
     var lastSkippedGoalDueAt: [UUID: Date] = [:]
     var isStarted = false
 
@@ -100,6 +103,7 @@ public actor ServerSchedulerWorker {
                 monitorReportInbox: MonitorReportInbox? = nil,
                 briefingStore: BriefingStore? = nil,
                 briefingPublishGate: BriefingPublishGate? = nil,
+                waitStore: WaitStore? = nil,
                 heartbeatConfig: HeartbeatConfig = HeartbeatConfig(),
                 heartbeatBox: HeartbeatConfigBox? = nil,
                 acquireSleepAssertion: @escaping SystemSleepAssertion.Acquire = { SystemSleepAssertion.acquire(reason: $0) })
@@ -129,6 +133,7 @@ public actor ServerSchedulerWorker {
         self.monitorReportInbox = monitorReportInbox
         self.briefingStore = briefingStore
         self.briefingPublishGate = briefingPublishGate
+        self.waitStore = waitStore
         self.heartbeatBox = heartbeatBox ?? HeartbeatConfigBox(heartbeatConfig)
         self.acquireSleepAssertion = acquireSleepAssertion
         if let notificationsBox {
@@ -301,6 +306,10 @@ public actor ServerSchedulerWorker {
         // list; a tick that settled nothing leaves panels untouched.
         if didSettleSends {
             await hub.broadcastScheduledSendsChanged()
+        }
+
+        if await evaluateActiveWaits(now: now) {
+            await hub.broadcastWaitsChanged()
         }
 
         // The nightly-or-catch-up index trigger rides the same tick: the coordinator selects

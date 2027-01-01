@@ -108,6 +108,22 @@ public final class AppModel {
     /// Whether a server restart is in flight, so concurrent Retry double-clicks
     /// collapse to a single shutdown+boot sequence instead of racing the bind.
     public var isRestarting: Bool = false
+    /// Active Always-On startup/supervision mode for the menu bar app.
+    public var alwaysOnMode: AlwaysOnMode = .manual
+    /// True when macOS requires the owner to approve the Login Item in System Settings.
+    public var needsLoginItemApproval: Bool = false
+    /// Last Always-On toggle error, shown briefly in the menu bar submenu.
+    public var alwaysOnError: String?
+    /// Timestamp when this model started, backing `/health` uptime.
+    let bootedAt: Date = .init()
+    /// Automatic in-app server recoveries triggered in this process.
+    var serverRestartCount: Int = 0
+    /// Timestamps of recent automatic recoveries for the 10-minute sliding cap.
+    var recentRecoveryDates: [Date] = []
+    /// Most recent automatic recovery instant.
+    var lastServerRecoveryAt: Date?
+    /// Coordinator managing mutually exclusive `SMAppService` vs LaunchAgent modes.
+    public let alwaysOnService: AlwaysOnService
 
     public let notificationManager = AppNotificationManager()
     private let serverRunner = ServerRunnerActor()
@@ -140,6 +156,7 @@ public final class AppModel {
     public init(
         permissionsOnboardingStore: PermissionsOnboardingStore = PermissionsOnboardingStore(),
         searchEnsurer: any SearXNGEnsuring = SearXNGEnsurer.shared,
+        alwaysOnService: AlwaysOnService = AlwaysOnService(),
         onTerminate: @escaping @MainActor @Sendable () -> Void = { NSApplication.shared.terminate(nil) }
     ) {
         // Construction stays side-effect free: the notification center is configured when boot
@@ -148,6 +165,9 @@ public final class AppModel {
         self.permissionsOnboardingStore = permissionsOnboardingStore
         self.hasCompletedPermissionsOnboarding = permissionsOnboardingStore.isCompleted
         self.searchEnsurer = searchEnsurer
+        self.alwaysOnService = alwaysOnService
+        self.alwaysOnMode = alwaysOnService.currentMode()
+        self.needsLoginItemApproval = alwaysOnService.needsLoginItemApproval
         self.onTerminate = onTerminate
         setupNotificationCallbacks()
     }
@@ -288,8 +308,11 @@ extension AppModel {
         try configureRuneWeaver(app, context: context)
 
         let runner = serverRunner
-        serverTask = Task {
+        serverTask = Task { [weak self] in
             await runner.runServer(app: app)
+            await MainActor.run { [weak self] in
+                self?.handleUnexpectedServerExit()
+            }
         }
 
         self.isRunning = true

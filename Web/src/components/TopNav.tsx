@@ -42,6 +42,7 @@ export type Tab =
   | "chat"
   | "approvals"
   | "spaces"
+  | "skills"
   | "goals"
   | "memory"
   | "indexing"
