@@ -6,6 +6,7 @@ IMPROVEMENTS.md
 APPSTOREDESC.txt
 assets/*
 !assets/blanks/
+screenshots/
 
 # -----------------------------------------------------------------------------
 # Opencode

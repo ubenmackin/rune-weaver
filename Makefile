@@ -1,16 +1,21 @@
-# Rune Weaver — unified build entrypoint for the Swift engine and web dashboard.
+# Rune Weaver — unified build entrypoint for the Swift engine, web dashboard, and iOS app.
 #
 # Toolchain:
 #   - Swift 6.4 on macOS 26+ builds, tests, lints, and runs the engine.
 #   - Node.js 20+ with npm is required only at build time to compile the
 #     React + TypeScript + Vite dashboard in Web/ to static files in Web/dist.
 #     There is no runtime Node server; the engine serves Web/dist on loopback.
+#   - Xcode, xcodegen, and yq build, test, and lint the native iOS/iPadOS app in iOS/.
+#     Override defaults with XCODE_SCHEME and XCODE_DESTINATION.
 #
 # Common flows:
-#   make setup            # clean install dependencies for Web and Swift
-#   make build            # Swift engine + dashboard bundle (Web/dist)
-#   make test             # Swift tests + dashboard tests (vitest)
-#   make lint             # Swift style gates + dashboard typecheck, ESLint (TS/CSS), and file budgets
+#   make setup            # clean install dependencies for Web, Swift, and iOS tool hints
+#   make build            # Swift engine + dashboard bundle (Web/dist) + iOS app
+#   make ios-build        # generate iOS .xcodeproj and build (alias for build-ios)
+#   make test             # Swift tests + dashboard tests (vitest) + iOS unit tests
+#   make ios-test         # generate iOS .xcodeproj and run unit test bundle (alias for test-ios)
+#   make lint             # Swift style gates + dashboard checks + strict iOS lint
+#   make ios-lint         # swiftformat --lint + swiftlint --strict in iOS/ (alias for lint-ios)
 #   make audit            # security audit for Web dashboard and Swift dependencies
 #   make run ARGS="chat"  # launch the engine (extra args pass through)
 #   make all              # build + test + lint (default)
@@ -18,11 +23,13 @@
 
 .DEFAULT_GOAL := all
 
-.PHONY: all setup setup-web setup-swift build build-web build-swift test test-web test-swift lint lint-web lint-swift audit audit-web audit-swift run app dmg clean version
+XCODE_DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro
+
+.PHONY: all setup setup-web setup-swift setup-ios build build-web build-swift build-ios ios-build test test-web test-swift test-ios ios-test lint lint-web lint-swift lint-ios ios-lint audit audit-web audit-swift run app dmg clean version
 
 all: build test lint
 
-setup: setup-web setup-swift
+setup: setup-web setup-swift setup-ios
 
 setup-web:
 	cd Web && (if [ -f package-lock.json ]; then npm ci; else npm install; fi)
@@ -32,6 +39,12 @@ setup-swift:
 	@which swiftformat >/dev/null 2>&1 || echo "swiftformat not found: install with 'brew install swiftformat' (required for 'make lint-swift')"
 	@which swiftlint >/dev/null 2>&1 || echo "swiftlint not found: install with 'brew install swiftlint' (required for 'make lint-swift')"
 	@which osv-scanner >/dev/null 2>&1 || which trivy >/dev/null 2>&1 || echo "osv-scanner not found: install with 'brew install osv-scanner' (required for 'make audit-swift')"
+
+setup-ios:
+	@which xcodegen >/dev/null 2>&1 || echo "xcodegen not found: install with 'brew install xcodegen' (required for 'make ios-build' / 'make ios-test')"
+	@which yq >/dev/null 2>&1 || echo "yq not found: install with 'brew install yq' (required for 'make ios-build' / 'make ios-test')"
+	@which swiftformat >/dev/null 2>&1 || echo "swiftformat not found: install with 'brew install swiftformat' (required for 'make ios-lint')"
+	@which swiftlint >/dev/null 2>&1 || echo "swiftlint not found: install with 'brew install swiftlint' (required for 'make ios-lint')"
 
 # Single-source version: stamps the Swift constant from VERSION and syncs the
 # dashboard manifest, so the engine, CLI, /health, and package.json cannot drift.
@@ -58,7 +71,7 @@ version:
 	echo "Stamped Sources/RuneWeaverCore/GeneratedVersion.swift with $$VERSION"; \
 	cd Web && npm version "$$VERSION" --no-git-tag-version --allow-same-version
 
-build: build-web build-swift
+build: build-web build-swift build-ios
 
 build-web:
 	@test -d Web/node_modules || $(MAKE) setup-web
@@ -67,7 +80,16 @@ build-web:
 build-swift: version
 	swift build
 
-test: test-web test-swift
+build-ios:
+	@cd iOS && xcodegen generate && \
+	SCHEME="$(XCODE_SCHEME)"; \
+	if [ -z "$$SCHEME" ]; then SCHEME="$$(yq '.schemes | keys | .[0]' project.yml)"; fi; \
+	if [ -z "$$SCHEME" ] || [ "$$SCHEME" = "null" ]; then echo "Failed to resolve Xcode scheme from iOS/project.yml" >&2; exit 1; fi; \
+	xcodebuild -scheme "$$SCHEME" -destination "$(XCODE_DESTINATION)" build
+
+ios-build: build-ios
+
+test: test-web test-swift test-ios
 
 test-web: export RUNEWEAVER_HERMETIC_TESTS=1
 test-web:
@@ -78,7 +100,18 @@ test-swift: export RUNEWEAVER_HERMETIC_TESTS=1
 test-swift: version
 	RUNEWEAVER_HERMETIC_TESTS=1 swift test
 
-lint: lint-web lint-swift
+test-ios:
+	@cd iOS && xcodegen generate && \
+	SCHEME="$(XCODE_SCHEME)"; \
+	if [ -z "$$SCHEME" ]; then SCHEME="$$(yq '.schemes | keys | .[0]' project.yml)"; fi; \
+	if [ -z "$$SCHEME" ] || [ "$$SCHEME" = "null" ]; then echo "Failed to resolve Xcode scheme from iOS/project.yml" >&2; exit 1; fi; \
+	UNITTEST_PKG="$$(yq '.targets | to_entries[] | select(.value.type == "bundle.unit-test") | .key' project.yml)"; \
+	if [ -z "$$UNITTEST_PKG" ] || [ "$$UNITTEST_PKG" = "null" ]; then echo "Failed to resolve unit-test target from iOS/project.yml" >&2; exit 1; fi; \
+	xcodebuild test -scheme "$$SCHEME" -destination "$(XCODE_DESTINATION)" -only-testing:"$$UNITTEST_PKG"
+
+ios-test: test-ios
+
+lint: lint-web lint-swift lint-ios
 
 # Web lint runs TypeScript compiler checks, ESLint (TS & CSS), and file budget enforcement.
 lint-web:
@@ -87,8 +120,14 @@ lint-web:
 	cd Web && npm run lint
 
 lint-swift:
-	swiftformat --lint .
+	swiftformat --lint Package.swift Sources Tests
 	swiftlint lint
+
+lint-ios:
+	cd iOS && swiftformat --lint .
+	cd iOS && swiftlint lint --strict
+
+ios-lint: lint-ios
 
 audit: audit-web audit-swift
 

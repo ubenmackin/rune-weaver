@@ -93,6 +93,86 @@ APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024
   </g>
 </svg>"""
 
+IOS_APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Rune drop shadow for tactile relief depth -->
+    <filter id="runeShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.6" />
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#a855f7" flood-opacity="0.3" />
+    </filter>
+
+    <!-- Full-bleed base gradient: space-black obsidian to midnight violet -->
+    <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#221d38"/>
+      <stop offset="40%" stop-color="#161324"/>
+      <stop offset="100%" stop-color="#0b0a12"/>
+    </linearGradient>
+
+    <!-- Ambient Magical Core Aura -->
+    <radialGradient id="coreAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#6366f1" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Luminous Rune Glyph Gradient -->
+    <linearGradient id="runeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f3e8ff"/>
+      <stop offset="25%" stop-color="#d8b4fe"/>
+      <stop offset="65%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+
+    <!-- Nexus Center Node Gradient -->
+    <radialGradient id="nexusGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="30%" stop-color="#38bdf8"/>
+      <stop offset="75%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Full-bleed opaque canvas (iOS applies its own squircle mask) -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#bodyGrad)"/>
+
+  <!-- Ambient Magical Aura -->
+  <circle cx="512" cy="512" r="380" fill="url(#coreAura)"/>
+
+  <!-- Hero Weave Cross Emblem (scaled from 24x24 coords) -->
+  <g transform="translate(512, 512) scale(30) translate(-12, -12)" filter="url(#runeShadow)" fill="none" stroke="url(#runeGrad)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="12,4 19.5,12 12,20 4.5,12" />
+    <line x1="12" y1="1" x2="12" y2="23" />
+    <line x1="5" y1="5" x2="19" y2="19" />
+    <line x1="5" y1="19" x2="19" y2="5" />
+    <circle cx="12" cy="12" r="2.2" fill="url(#nexusGrad)" stroke="#0e7490" stroke-width="0.3" />
+    <circle cx="12" cy="12" r="0.7" fill="#ffffff" stroke="none" />
+  </g>
+</svg>"""
+
+
+def generate_ios_icon(root_dir: Path):
+    """Render full-bleed 1024x1024 opaque PNG into iOS/Assets.xcassets/AppIcon.appiconset/."""
+    appicon_dir = root_dir / "iOS" / "Assets.xcassets" / "AppIcon.appiconset"
+    if not appicon_dir.exists():
+        return
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        svg_path = Path(tmpdir) / "iOSAppIcon.svg"
+        raw_png = Path(tmpdir) / "iOSAppIcon.png"
+        svg_path.write_text(IOS_APP_ICON_SVG, encoding="utf-8")
+        subprocess.run(
+            ["sips", "-s", "format", "png", "--resampleHeightWidth", "1024", "1024", str(svg_path), "--out", str(raw_png)],
+            check=True,
+            capture_output=True,
+        )
+        # Flatten onto #0b0a12 RGB so iOS never flags an alpha channel.
+        img = Image.open(raw_png).convert("RGBA")
+        bg = Image.new("RGBA", img.size, (0x0B, 0x0A, 0x12, 255))
+        opaque = Image.alpha_composite(bg, img).convert("RGB")
+        out_path = appicon_dir / "AppIcon.png"
+        opaque.save(out_path, format="PNG")
+        print(f"Created {out_path} (1024x1024 opaque RGB, {out_path.stat().st_size:,} bytes)")
+
 
 def generate():
     root_dir = Path(__file__).resolve().parent.parent
@@ -147,6 +227,7 @@ def generate():
         print(f"Created {icns_path} ({icns_path.stat().st_size:,} bytes)")
 
     print("macOS AppIcon generated successfully.")
+    generate_ios_icon(root_dir)
 
 
 if __name__ == "__main__":
