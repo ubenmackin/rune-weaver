@@ -2,6 +2,7 @@
 
 import Foundation
 import RuneWeaverCore
+import SwiftUI
 
 @MainActor
 extension AppModel {
@@ -9,19 +10,32 @@ extension AppModel {
     static let recoveryWindowSeconds: TimeInterval = 10 * 60
     static let maxRecoveriesPerWindow = 3
 
+    /// Re-reads the live Always-On mode from the service so published state never lags disk/Login Item truth.
+    public func refreshAlwaysOnMode() {
+        alwaysOnMode = alwaysOnService.currentMode()
+        needsLoginItemApproval = alwaysOnService.needsLoginItemApproval
+    }
+
     /// Applies one of the 3 mutually exclusive Always-On modes and refreshes published status.
     public func setAlwaysOnMode(_ mode: AlwaysOnMode) {
         alwaysOnError = nil
         do {
             try alwaysOnService.setMode(mode)
-            alwaysOnMode = alwaysOnService.currentMode()
-            needsLoginItemApproval = alwaysOnService.needsLoginItemApproval
+            refreshAlwaysOnMode()
         } catch {
             alwaysOnError = error.localizedDescription
-            alwaysOnMode = alwaysOnService.currentMode()
-            needsLoginItemApproval = alwaysOnService.needsLoginItemApproval
+            refreshAlwaysOnMode()
             RuneWeaverLog.app.warning("Always-On mode switch to \(mode.rawValue) failed: \(error.localizedDescription)")
         }
+    }
+
+    /// Picker selection for the Always-On submenu; every write routes through
+    /// setAlwaysOnMode so success and failure both re-read live truth.
+    public var alwaysOnModeSelection: Binding<AlwaysOnMode> {
+        Binding(
+            get: { self.alwaysOnMode },
+            set: { self.setAlwaysOnMode($0) }
+        )
     }
 
     /// Read-only resilience telemetry surfaced on `GET /health`.
