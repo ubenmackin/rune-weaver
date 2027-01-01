@@ -379,17 +379,14 @@ struct AppMenuView: View {
                 Text("Requires packaged Rune Weaver.app")
                     .foregroundStyle(.secondary)
             }
-            ForEach(AlwaysOnMode.allCases, id: \.self) { mode in
-                Button {
-                    model.setAlwaysOnMode(mode)
-                } label: {
-                    if model.alwaysOnMode == mode {
-                        Label(mode.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(mode.displayName)
-                    }
+            Picker(selection: model.alwaysOnModeSelection) {
+                ForEach(AlwaysOnMode.allCases, id: \.self) { mode in
+                    Text(mode.displayName).tag(mode)
                 }
+            } label: {
+                EmptyView()
             }
+            .pickerStyle(.inline)
             if model.needsLoginItemApproval {
                 Divider()
                 Button("Open Login Items Settings…") {
@@ -402,6 +399,7 @@ struct AppMenuView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .onAppear { model.refreshAlwaysOnMode() }
 
         Button("Settings...") {
             model.openSettings()
