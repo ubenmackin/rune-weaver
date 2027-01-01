@@ -11,7 +11,6 @@ import {
   parseGoalUpdatedFrame,
   parseRecallDiagnostics,
   parseToolProgress,
-  textContainsPlaceholderForCall,
   toNonNegativeInt,
   type Goal,
   type PermissionRequest,
@@ -39,6 +38,11 @@ import {
   storeParkedFlight,
 } from "./chatHelpers";
 import {
+  applyToolEndToInFlightTurn,
+  commitDoneMessagePreservingHistory,
+  findPendingActionMeta,
+} from "./chatHistoryPreservation";
+import {
   carryHistoryForward,
   contextTokensKey,
   loadSessionTokens,
@@ -59,10 +63,8 @@ import {
   isToolResult,
   normalizeCompletedAtMs,
   removeResumedCallFromMessages,
-  updateToolEndInSegments,
 } from "./chatTimeline";
 import {
-  MAX_MESSAGES,
   type InFlightTurn,
   type MessageItem,
   type ParkedFlight,
@@ -75,6 +77,8 @@ interface UseChatWebSocketHandlerOptions {
   cancelledRef: MutableRefObject<boolean>;
   activeTurnStartMsRef: MutableRefObject<number | null>;
   inFlightTurnRef: MutableRefObject<InFlightTurn | null>;
+  messagesRef: MutableRefObject<MessageItem[]>;
+  messagesSessionIDRef: MutableRefObject<string>;
   sessionGoalIdRef: MutableRefObject<string | null>;
   sessionTokensRef: MutableRefObject<number>;
   sessionBaseRef: MutableRefObject<number>;
@@ -131,6 +135,8 @@ export function useChatWebSocketHandler({
   cancelledRef,
   activeTurnStartMsRef,
   inFlightTurnRef,
+  messagesRef,
+  messagesSessionIDRef,
   sessionGoalIdRef,
   sessionTokensRef,
   sessionBaseRef,
@@ -172,6 +178,35 @@ export function useChatWebSocketHandler({
       const frameSessionID =
         typeof data.sessionID === "string" ? data.sessionID : undefined;
       const frameType = typeof data.type === "string" ? data.type : undefined;
+
+      const updateInFlight = (
+        compute: (prev: InFlightTurn | null) => InFlightTurn | null,
+      ) => {
+        const next = compute(inFlightTurnRef.current);
+        inFlightTurnRef.current = next;
+        setInFlightTurn(next);
+      };
+
+      const updateMessages = (updater: (prev: MessageItem[]) => MessageItem[]) => {
+        const next = updater(messagesRef.current);
+        messagesRef.current = next;
+        messagesSessionIDRef.current = sessionIDRef.current;
+        setMessages(() => next);
+      };
+
+      const ensureLiveTurnActive = () => {
+        if (!pendingRef.current) {
+          pendingRef.current = true;
+          setPending(true);
+        }
+        if (turnSessionIDRef.current == null) {
+          turnSessionIDRef.current = frameSessionID ?? sessionIDRef.current;
+        }
+        if (activeTurnStartMsRef.current == null) {
+          activeTurnStartMsRef.current = Date.now();
+        }
+        armTurnTimeout();
+      };
 
       if (
         frameType === "done" ||
@@ -320,9 +355,7 @@ export function useChatWebSocketHandler({
           next.set(callID, progress);
           return next;
         });
-        if (pendingRef.current && turnSessionIDRef.current != null) {
-          armTurnTimeout();
-        }
+        ensureLiveTurnActive();
         return;
       }
 
@@ -357,8 +390,8 @@ export function useChatWebSocketHandler({
               }
             : {}),
         };
-        setMessages((prev) => removeResumedCallFromMessages(prev, callID));
-        setInFlightTurn((prev) => {
+        updateMessages((prev) => removeResumedCallFromMessages(prev, callID));
+        updateInFlight((prev) => {
           const existing = prev ? prev.toolActions : [];
           const existingSegments = prev ? prev.segments : [];
           const nextActions = existing.some((a) => a.callID === callID)
@@ -371,9 +404,7 @@ export function useChatWebSocketHandler({
             segments: appendToolStartToSegments(existingSegments, started),
           };
         });
-        if (pendingRef.current && turnSessionIDRef.current != null) {
-          armTurnTimeout();
-        }
+        ensureLiveTurnActive();
         return;
       }
 
@@ -401,55 +432,20 @@ export function useChatWebSocketHandler({
         const round = normalizeRoundIndex(
           (data as WSToolEndFrame).roundIndex,
         );
+        const pendingMeta = findPendingActionMeta(messagesRef.current, callID);
         forgetToolCall(callID);
-        setMessages((prev) => removeResumedCallFromMessages(prev, callID));
-        setInFlightTurn((prev) => {
-          if (!prev) return null;
-          const hasMatch = prev.toolActions.some(
-            (action) => action.callID === callID,
-          );
-          let updatedActions = prev.toolActions;
-          if (hasMatch) {
-            updatedActions = prev.toolActions.map((action) =>
-              action.callID === callID
-                ? {
-                    ...action,
-                    result,
-                    ...(round !== undefined ? { roundIndex: round } : {}),
-                  }
-                : action,
-            );
-          } else {
-            const fallbackIndex = prev.toolActions.findIndex(
-              (action) => !action.result && action.toolName === toolName,
-            );
-            if (fallbackIndex !== -1) {
-              updatedActions = prev.toolActions.map((action, index) =>
-                index === fallbackIndex
-                  ? {
-                      ...action,
-                      result,
-                      ...(round !== undefined ? { roundIndex: round } : {}),
-                    }
-                  : action,
-              );
-            }
-          }
-          return {
-            ...prev,
-            toolActions: updatedActions,
-            segments: updateToolEndInSegments(
-              prev.segments,
-              callID,
-              toolName,
-              result,
-              round,
-            ),
-          };
-        });
-        if (pendingRef.current && turnSessionIDRef.current != null) {
-          armTurnTimeout();
-        }
+        updateMessages((prev) => removeResumedCallFromMessages(prev, callID));
+        updateInFlight((prev) =>
+          applyToolEndToInFlightTurn(
+            prev,
+            callID,
+            toolName,
+            result,
+            round ?? pendingMeta?.roundIndex,
+            pendingMeta?.argumentsJSON,
+          ),
+        );
+        ensureLiveTurnActive();
         return;
       }
 
@@ -471,12 +467,11 @@ export function useChatWebSocketHandler({
           ) {
             return;
           }
-          armTurnTimeout();
         }
         const rawDelta: unknown = data.delta;
         const deltaText = typeof rawDelta === "string" ? rawDelta : "";
         if (deltaText) {
-          setInFlightTurn((prev) => {
+          updateInFlight((prev) => {
             const currentText = prev ? prev.text : "";
             const currentHeld = prev ? (prev.held ?? "") : "";
             const currentSegments = prev ? prev.segments : [];
@@ -488,6 +483,7 @@ export function useChatWebSocketHandler({
               segments: appendDeltaToSegments(currentSegments, deltaText),
             };
           });
+          ensureLiveTurnActive();
         }
       } else if (frameType === "reasoning_delta") {
         if (cancelledRef.current) return;
@@ -499,12 +495,11 @@ export function useChatWebSocketHandler({
           ) {
             return;
           }
-          armTurnTimeout();
         }
         const rawDelta: unknown = data.delta;
         const deltaText = typeof rawDelta === "string" ? rawDelta : "";
         if (deltaText) {
-          setInFlightTurn((prev) => ({
+          updateInFlight((prev) => ({
             toolActions: prev ? prev.toolActions : [],
             text: prev ? prev.text : "",
             held: prev ? (prev.held ?? "") : "",
@@ -513,6 +508,7 @@ export function useChatWebSocketHandler({
               deltaText,
             ),
           }));
+          ensureLiveTurnActive();
         }
       } else if (frameType === "approval") {
         const request = mergeApprovalFrame(data);
@@ -686,32 +682,18 @@ export function useChatWebSocketHandler({
           ...(doneRecall ? { recallDiagnostics: doneRecall } : {}),
           ...(doneMedia && doneMedia.length > 0 ? { media: doneMedia } : {}),
         };
-        setMessages((prev) => {
-          const withoutOverlaps = prev.filter((m) => {
-            if (m.role !== "assistant") return true;
-            const overlaps =
-              finalActions.length > 0 &&
-              ((m.toolActions?.some((a) =>
-                finalActions.some(
-                  (fa) => fa.callID && fa.callID === a.callID,
-                ),
-              ) ??
-                false) ||
-                finalActions.some(
-                  (fa) =>
-                    fa.callID &&
-                    textContainsPlaceholderForCall(m.text, fa.callID),
-                ));
-            if (overlaps) return false;
-            return true;
-          });
-          if (isParked) return [...withoutOverlaps, finalMsg].slice(-MAX_MESSAGES);
-          return commitCancelledMessage(withoutOverlaps, finalMsg);
-        });
-        setInFlightTurn(null);
+        updateMessages((prev) =>
+          commitDoneMessagePreservingHistory(
+            prev,
+            finalMsg,
+            finalActions,
+            isParked,
+          ),
+        );
         inFlightTurnRef.current = null;
-        setPending(false);
+        setInFlightTurn(null);
         pendingRef.current = false;
+        setPending(false);
         refreshApprovals();
         if (sessionGoalIdRef.current) {
           getGoal(sessionGoalIdRef.current)
@@ -729,7 +711,7 @@ export function useChatWebSocketHandler({
         pendingNormalRef.current = null;
         const cancelledMsg = buildCancelledMessageItem(inFlightTurnRef.current);
         if (cancelledMsg) {
-          setMessages((prev) => commitCancelledMessage(prev, cancelledMsg));
+          updateMessages((prev) => commitCancelledMessage(prev, cancelledMsg));
         }
         inFlightTurnRef.current = null;
         pendingRef.current = false;
@@ -751,7 +733,7 @@ export function useChatWebSocketHandler({
               if (rejectedSteer) {
                 const rejectedId = rejectedSteer.id;
                 const rejectedText = rejectedSteer.text;
-                setMessages((prev) => prev.filter((m) => m.id !== rejectedId));
+                updateMessages((prev) => prev.filter((m) => m.id !== rejectedId));
                 setInput((prev) =>
                   prev ? `${prev}\n${rejectedText}` : rejectedText,
                 );
@@ -760,7 +742,7 @@ export function useChatWebSocketHandler({
             } else if (pendingNormalRef.current) {
               const rejectedNormal = pendingNormalRef.current;
               pendingNormalRef.current = null;
-              setMessages((prev) =>
+              updateMessages((prev) =>
                 prev.filter((m) => m.id !== rejectedNormal.id),
               );
               setInput((prev) =>
@@ -814,7 +796,7 @@ export function useChatWebSocketHandler({
           errorText: message,
           completedAt: Date.now(),
         };
-        setMessages((prev) => commitCancelledMessage(prev, errorMsg));
+        updateMessages((prev) => commitCancelledMessage(prev, errorMsg));
 
         turnSessionIDRef.current = null;
         activeTurnStartMsRef.current = null;
@@ -940,21 +922,24 @@ export function useChatWebSocketHandler({
         }
         if (
           frameSessionID &&
-          normalizeSessionID(frameSessionID) === normalizeSessionID(sessionIDRef.current) &&
-          data.approved === true
+          normalizeSessionID(frameSessionID) === normalizeSessionID(sessionIDRef.current)
         ) {
-          setPending(true);
-          pendingRef.current = true;
-          activeTurnStartMsRef.current = Date.now();
-          // Resumed turns start without correlation; seed it so run_started validates.
-          if (turnSessionIDRef.current == null && !cancelledRef.current) {
-            turnSessionIDRef.current = frameSessionID;
+          cancelledRef.current = false;
+          if (data.approved === true) {
+            setPending(true);
+            pendingRef.current = true;
+            activeTurnStartMsRef.current = Date.now();
+            // Resumed turns start without correlation; seed it so run_started validates.
+            if (turnSessionIDRef.current == null) {
+              turnSessionIDRef.current = frameSessionID;
+            }
+            armTurnTimeout();
           }
         }
         refreshApprovals();
       }
     },
-    [sessionIDRef, updateParkedFlightFromFrame, sessionGoalIdRef, setSessionGoal, pendingRef, turnSessionIDRef, cancelledRef, sessionBaseRef, setSessionTokens, sessionTokensRef, setContextTokens, armTurnTimeout, setToolProgressByCallID, setInFlightTurn, forgetToolCall, forgetToolCancelMark, setPendingApprovals, setTurnWarnings, clearTurnTimeout, clearAllToolProgress, activeTurnStartMsRef, pendingSteerRef, pendingNormalRef, inputHistoryRef, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, preNameSessionIfFirst, latestPromptRef, inFlightTurnRef, setMessages, setPending, refreshApprovals, setError, setInput, markBackgroundRunning, parkedFlightsRef],
+    [sessionIDRef, updateParkedFlightFromFrame, sessionGoalIdRef, setSessionGoal, pendingRef, turnSessionIDRef, cancelledRef, sessionBaseRef, setSessionTokens, sessionTokensRef, setContextTokens, armTurnTimeout, setToolProgressByCallID, setInFlightTurn, forgetToolCall, forgetToolCancelMark, setPendingApprovals, setTurnWarnings, clearTurnTimeout, clearAllToolProgress, activeTurnStartMsRef, pendingSteerRef, pendingNormalRef, inputHistoryRef, setSessionID, setActiveModel, setContextLimit, setLastTurnTokens, preNameSessionIfFirst, latestPromptRef, inFlightTurnRef, messagesRef, messagesSessionIDRef, setMessages, setPending, refreshApprovals, setError, setInput, markBackgroundRunning, parkedFlightsRef],
   );
 
   return { handleWSMessage };
