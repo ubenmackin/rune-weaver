@@ -120,7 +120,7 @@ export interface ChatViewProps {
   health?: HealthResponse | null;
   // Shell tab selector so the goal drawer can jump to the full Goals surface.
   // Optional so standalone ChatView renders (and tests) stay shell-free.
-  onSelectTab?: (tab: "goals") => void;
+  onSelectTab?: (tab: "goals" | "runs") => void;
   // Shell activation flag for the Chat tab.
   isActive?: boolean;
   initialPrompt?: string | null;

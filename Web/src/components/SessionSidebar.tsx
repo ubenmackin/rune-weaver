@@ -13,26 +13,41 @@ import {
   type RefObject,
 } from "react";
 import {
+  archiveSession,
   deleteSession,
   isActiveRunStatus,
   listSessions,
+  normalizeSpaceColor,
   updateSessionTitle,
   type PermissionRequest,
   type SessionSummary,
   type SpaceSummary,
 } from "../api";
-import SidebarSpacesShelf, { SessionSpaceBadge } from "./chat/SidebarSpacesShelf";
+import SidebarAutomationsPanel from "./chat/SidebarAutomationsPanel";
+import SidebarDisclosureSection from "./chat/SidebarDisclosureSection";
+import SidebarSpacesShelf from "./chat/SidebarSpacesShelf";
 import {
+  getSavedSidebarTab,
+  persistSidebarTab,
+  useSidebarDisclosures,
+  type SidebarTab,
+} from "./chat/sidebarDisclosureState";
+import { HeartbeatIcon, WebhookIcon } from "./chat/sidebarIcons";
+import {
+  buildSessionTree,
+  excludeSpaceSessions,
+  getSessionAncestorKeys,
   groupSessionsByDate,
+  isAutomationSession,
   isFanOutWorkerSession,
   isGoalSession,
+  isHeartbeatSession,
   isScheduledSession,
+  isWebhookSession,
 } from "./chat/sidebarSpaceHelpers";
 import {
-  getSavedEnum,
   isSameSession,
   normalizeSessionID,
-  persistEnum,
   runSessionID,
 } from "../approvalsSession";
 import { useSharedWebSocket } from "../hooks/useSharedWebSocket";
@@ -59,13 +74,14 @@ import Modal from "./Modal";
 // instead of one request per frame.
 const SESSION_REFRESH_COALESCE_MS = 750;
 
-export type SessionFilter = "all" | "chat" | "scheduler";
+export type SessionFilter = SidebarTab;
 
 interface SessionSidebarProps {
   currentSessionID: string;
   onSelectSession: (id: string) => void;
   onNewSession: () => void;
   onNewSessionInSpace?: (spaceId: string) => void;
+  onOpenRuns?: () => void;
   isOpen: boolean;
   onToggleOpen: () => void;
   refreshTrigger?: number;
@@ -84,14 +100,6 @@ interface SessionSidebarProps {
   historyButtonRef?: RefObject<HTMLButtonElement | null>;
 }
 
-function getSavedSessionFilter(): SessionFilter {
-  return getSavedEnum<SessionFilter>(
-    "rw_session_filter",
-    ["all", "chat", "scheduler"],
-    "chat",
-  );
-}
-
 // Resolved props for the presentational view.
 type SessionSidebarViewProps = Omit<
   SessionSidebarProps,
@@ -106,6 +114,7 @@ function SessionSidebarView({
   onSelectSession,
   onNewSession,
   onNewSessionInSpace,
+  onOpenRuns,
   isOpen,
   onToggleOpen,
   refreshTrigger,
@@ -126,7 +135,9 @@ function SessionSidebarView({
     setSpacesById(new Map(loaded.map((s) => [s.id, s])));
   }, []);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<SessionFilter>(getSavedSessionFilter);
+  const [filter, setFilter] = useState<SessionFilter>(getSavedSidebarTab);
+  const [archivingHeartbeats, setArchivingHeartbeats] = useState(false);
+  const disclosures = useSidebarDisclosures();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   // Non-blocking delete confirmation: the pending id renders a true modal.
@@ -421,8 +432,27 @@ function SessionSidebarView({
 
   const handleFilterChange = (nextFilter: SessionFilter) => {
     setFilter(nextFilter);
-    persistEnum("rw_session_filter", nextFilter);
+    persistSidebarTab(nextFilter);
   };
+
+  const handleArchiveHeartbeats = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return;
+    setArchivingHeartbeats(true);
+    try {
+      const results = await Promise.allSettled(ids.map((id) => archiveSession(id)));
+      const archived = new Set<string>();
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          archived.add(ids[index]);
+        }
+      });
+      if (archived.size > 0) {
+        setSessions((prev) => prev.filter((session) => !archived.has(session.id)));
+      }
+    } finally {
+      setArchivingHeartbeats(false);
+    }
+  }, []);
 
   // Optimistic draft timestamp minted once per unseen session in an effect
   // so render stays pure; the memo below only reads the stable value.
@@ -525,72 +555,19 @@ function SessionSidebarView({
   }, [sessions, currentSessionID, hasCurrentSession, draftStamp]);
 
   // Fan-out tree derivation over the filtered candidates.
-  const {
-    candidateSessions,
-    childrenByParent,
-    parentKeyByChildKey,
-    topLevelSessions,
-  } = useMemo(() => {
+  const { childrenByParent, parentKeyByChildKey, topLevelSessions } = useMemo(() => {
     const candidates = activeSessions.filter((session) => {
-      const isScheduled = isScheduledSession(session);
-      if (filter === "chat") return !isScheduled;
-      if (filter === "scheduler") return isScheduled;
-      return true;
+      const isAutomation = isAutomationSession(session);
+      return filter === "chat" ? !isAutomation : isAutomation;
     });
-    const candidateKeys = new Set(
-      candidates.map((session) => normalizeSessionID(session.id)),
-    );
-    const children = new Map<string, SessionSummary[]>();
-    const parents = new Map<string, string>();
-    for (const session of candidates) {
-      const sessionKey = normalizeSessionID(session.id);
-      const parentKey = normalizeSessionID(session.parentSessionID);
-      // An empty or self-referential parent is not nesting; treating it as one
-      // would detach the row from every group.
-      if (!parentKey || parentKey === sessionKey) continue;
-      if (!candidateKeys.has(parentKey)) continue;
-      const siblings = children.get(parentKey);
-      if (siblings) {
-        siblings.push(session);
-      } else {
-        children.set(parentKey, [session]);
-      }
-      parents.set(sessionKey, parentKey);
-    }
-    // Ascending creation order keeps siblings in the order the swarm spawned
-    // them, independent of when each worker last updated.
-    for (const siblings of children.values()) {
-      siblings.sort(
-        (a, b) =>
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-      );
-    }
-    return {
-      candidateSessions: candidates,
-      childrenByParent: children,
-      parentKeyByChildKey: parents,
-      topLevelSessions: candidates.filter(
-        (session) => !parents.has(normalizeSessionID(session.id)),
-      ),
-    };
+    return buildSessionTree(candidates);
   }, [activeSessions, filter]);
 
-  // The active session's entire ancestor chain stays open while its descendant is being viewed, so
-  // switching to a worker (or reloading on one) never hides the row the owner is reading, however
-  // deep the swarm nests.
-  const activeAncestorKeys = useMemo(() => {
-    const ancestors = new Set<string>();
-    const visited = new Set<string>();
-    let key = normalizeSessionID(currentSessionID);
-    while (key.length > 0 && !visited.has(key)) {
-      visited.add(key);
-      const parentKey = parentKeyByChildKey.get(key);
-      if (!parentKey) break;
-      ancestors.add(parentKey);
-      key = parentKey;
-    }
-    return ancestors;
-  }, [parentKeyByChildKey, currentSessionID]);
+  // Keep the active session's ancestor chain open so a viewed worker stays visible.
+  const activeAncestorKeys = useMemo(
+    () => getSessionAncestorKeys(parentKeyByChildKey, currentSessionID),
+    [parentKeyByChildKey, currentSessionID],
+  );
 
   const expandedParentSet = useMemo(() => {
     if (activeAncestorKeys.size === 0) return expandedParentKeys;
@@ -622,12 +599,34 @@ function SessionSidebarView({
     return merged;
   }, [liveRunningIDs, polledRunningIDs, runningSessionIDs]);
 
-  const grouped = groupSessionsByDate(topLevelSessions);
+  const activeSpaceIDs = useMemo(() => new Set(spacesById.keys()), [spacesById]);
+  const runningTopLevelChats = useMemo(
+    () =>
+      filter === "chat"
+        ? topLevelSessions.filter((session) =>
+            backgroundRunning.has(normalizeSessionID(session.id)),
+          )
+        : [],
+    [filter, topLevelSessions, backgroundRunning],
+  );
+  const unfiledTopLevelSessions = useMemo(() => {
+    if (filter !== "chat") return topLevelSessions;
+    const withoutSpaces = excludeSpaceSessions(topLevelSessions, activeSpaceIDs);
+    if (runningTopLevelChats.length === 0) return withoutSpaces;
+    const runningIDs = new Set(
+      runningTopLevelChats.map((session) => normalizeSessionID(session.id)),
+    );
+    return withoutSpaces.filter(
+      (session) => !runningIDs.has(normalizeSessionID(session.id)),
+    );
+  }, [filter, topLevelSessions, activeSpaceIDs, runningTopLevelChats]);
+
+  const grouped = groupSessionsByDate(unfiledTopLevelSessions);
 
   // One row renderer shared by both tree levels.
   const renderSessionRow = (
     session: SessionSummary,
-    { isChild }: { isChild: boolean },
+    { isChild, showInlineSpaceDot = false }: { isChild: boolean; showInlineSpaceDot?: boolean },
   ): ReactElement => {
     const isActive = isSameSession(session.id, currentSessionID);
     const isEditing = editingId === session.id;
@@ -639,6 +638,8 @@ function SessionSidebarView({
     // Background turns keep their badge even while viewed elsewhere so the user can spot a
     // still-running session without opening Runs.
     const isBackgroundRunning = backgroundRunning.has(sessionKey);
+    const inlineSpace =
+      showInlineSpaceDot && session.spaceId ? spacesById.get(session.spaceId) : undefined;
 
     return (
       <Fragment key={session.id}>
@@ -701,6 +702,16 @@ function SessionSidebarView({
                 />
               );
             }
+            if (isHeartbeatSession(session)) {
+              return (
+                <HeartbeatIcon
+                  size={14}
+                  className="session-item-icon heartbeat"
+                  title="Heartbeat check-in"
+                  data-testid="session-heartbeat-icon"
+                />
+              );
+            }
             if (isGoalSession(session)) {
               return (
                 <TargetIcon
@@ -708,6 +719,16 @@ function SessionSidebarView({
                   className="session-item-icon goal"
                   title="Goal run"
                   data-testid="session-goal-icon"
+                />
+              );
+            }
+            if (isWebhookSession(session)) {
+              return (
+                <WebhookIcon
+                  size={14}
+                  className="session-item-icon webhook"
+                  title="Webhook run"
+                  data-testid="session-webhook-icon"
                 />
               );
             }
@@ -767,13 +788,17 @@ function SessionSidebarView({
             </form>
           ) : (
             <>
-              <div className="session-title-stack">
+              <div className="session-title-inline">
+                {inlineSpace ? (
+                  <span
+                    className={`space-dot color-${normalizeSpaceColor(inlineSpace.colorToken)}`}
+                    title={`Space: ${inlineSpace.name}`}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 <span className="session-title" title={session.title}>
                   {session.title}
                 </span>
-                {session.spaceId && spacesById.has(session.spaceId) ? (
-                  <SessionSpaceBadge space={spacesById.get(session.spaceId)!} />
-                ) : null}
               </div>
               {hasChildren ? (
                 <span
@@ -829,13 +854,20 @@ function SessionSidebarView({
     );
   };
 
-  const renderGroup = (label: string, items: SessionSummary[]) => {
+  const renderGroup = (key: string, label: string, items: SessionSummary[]) => {
     if (items.length === 0) return null;
     return (
-      <div className="session-group" key={label}>
-        <div className="session-group-label">{label}</div>
+      <SidebarDisclosureSection
+        key={key}
+        title={label}
+        count={items.length}
+        isOpen={disclosures.isExpanded(key, true)}
+        onToggle={() => disclosures.toggle(key, true)}
+        className="session-group"
+        testId={`session-group-${key.replace(":", "-")}`}
+      >
         {items.map((session) => renderSessionRow(session, { isChild: false }))}
-      </div>
+      </SidebarDisclosureSection>
     );
   };
 
@@ -885,7 +917,7 @@ function SessionSidebarView({
           </button>
         </div>
 
-        {/* Sidebar Filter Tabs (Chats vs Scheduled vs All) */}
+        {/* Sidebar Mode Tabs (Chats vs Automations) */}
         <div className="sidebar-filter-tabs">
           <button
             type="button"
@@ -897,49 +929,66 @@ function SessionSidebarView({
           </button>
           <button
             type="button"
-            className={`sidebar-filter-tab ${filter === "scheduler" ? "active" : ""}`}
-            onClick={() => handleFilterChange("scheduler")}
-            title="Show scheduled background runs"
+            className={`sidebar-filter-tab ${filter === "automations" ? "active" : ""}`}
+            onClick={() => handleFilterChange("automations")}
+            title="Show automated runs, heartbeats, goals, and webhooks"
           >
-            Scheduled
-          </button>
-          <button
-            type="button"
-            className={`sidebar-filter-tab ${filter === "all" ? "active" : ""}`}
-            onClick={() => handleFilterChange("all")}
-            title="Show all sessions"
-          >
-            All
+            Automations
           </button>
         </div>
 
         <div className="sidebar-session-list">
-          <SidebarSpacesShelf
-            sessions={candidateSessions}
-            currentSessionID={currentSessionID}
-            onSelectSession={handleSelectAndMaybeClose}
-            onNewSessionInSpace={onNewSessionInSpace}
-            onSpacesLoaded={handleSpacesLoaded}
-            refreshTrigger={refreshTrigger}
-          />
           {loading && sessions.length === 0 ? (
             <p className="sidebar-muted">Loading history…</p>
           ) : null}
-          {candidateSessions.length === 0 && !loading ? (
-            <p className="sidebar-muted">
-              {filter === "scheduler"
-                ? "No scheduled runs"
-                : filter === "chat"
-                  ? "No chat sessions"
-                  : "No prior sessions"}
-            </p>
-          ) : (
+          {filter === "chat" ? (
             <>
-              {renderGroup("Today", grouped.today)}
-              {renderGroup("Yesterday", grouped.yesterday)}
-              {renderGroup("Previous 7 Days", grouped.lastWeek)}
-              {renderGroup("Older", grouped.older)}
+              {runningTopLevelChats.length > 0 ? (
+                <SidebarDisclosureSection
+                  title="Active Now"
+                  count={runningTopLevelChats.length}
+                  isOpen={disclosures.isExpanded("section:active_now", true)}
+                  onToggle={() => disclosures.toggle("section:active_now", true)}
+                  className="sidebar-active-now"
+                  testId="sidebar-active-now"
+                >
+                  {runningTopLevelChats.map((session) =>
+                    renderSessionRow(session, { isChild: false, showInlineSpaceDot: true }),
+                  )}
+                </SidebarDisclosureSection>
+              ) : null}
+              <SidebarSpacesShelf
+                sessions={topLevelSessions}
+                currentSessionID={currentSessionID}
+                onSelectSession={handleSelectAndMaybeClose}
+                onNewSessionInSpace={onNewSessionInSpace}
+                onSpacesLoaded={handleSpacesLoaded}
+                refreshTrigger={refreshTrigger}
+                isExpanded={disclosures.isExpanded}
+                onToggleDisclosure={disclosures.toggle}
+                runningSessionIDs={backgroundRunning}
+              />
+              {topLevelSessions.length === 0 && !loading ? (
+                <p className="sidebar-muted">No chat sessions</p>
+              ) : (
+                <>
+                  {renderGroup("section:today", "Today", grouped.today)}
+                  {renderGroup("section:yesterday", "Yesterday", grouped.yesterday)}
+                  {renderGroup("section:last_week", "Previous 7 Days", grouped.lastWeek)}
+                  {renderGroup("section:older", "Older", grouped.older)}
+                </>
+              )}
             </>
+          ) : (
+            <SidebarAutomationsPanel
+              sessions={topLevelSessions}
+              renderSessionRow={renderSessionRow}
+              isExpanded={disclosures.isExpanded}
+              onToggleSection={disclosures.toggle}
+              onArchiveHeartbeats={handleArchiveHeartbeats}
+              archivingHeartbeats={archivingHeartbeats}
+              onOpenRuns={onOpenRuns}
+            />
           )}
         </div>
       </aside>

@@ -256,14 +256,14 @@ export default function RecentReports({
   }
 
   const isRoutineQuietRun = (r: RunLogEntry) =>
-    r.kind === "index" || r.kind === "monitor_unchanged" || r.kind === "heartbeat_ok";
+    r.kind === "index" ||
+    r.kind === "monitor_unchanged" ||
+    r.kind === "heartbeat_ok" ||
+    r.kind === "heartbeat";
   const nonIndexReports = reports.filter((r) => !isRoutineQuietRun(r));
-  const visiblePool =
-    reportFilter === "all" || nonIndexReports.length === 0
-      ? reports
-      : nonIndexReports;
+  const hasRoutineRuns = reports.length !== nonIndexReports.length;
+  const visiblePool = reportFilter === "all" ? reports : nonIndexReports;
   const visibleReports = visiblePool.slice(0, 5);
-  const hasRoutineRuns = reports.length !== nonIndexReports.length && nonIndexReports.length > 0;
 
   return (
     <section className="dashboard-section recent-reports-section" aria-label="Recent reports">
@@ -319,7 +319,9 @@ export default function RecentReports({
       ) : visibleReports.length === 0 ? (
         <div className="dashboard-empty-card empty-reports-card">
           <p className="empty-reports-desc">
-            No completed runs recorded yet. Automated and chat runs will report outcomes here.
+            {hasRoutineRuns && reportFilter === "notable"
+              ? "No notable reports yet. Switch to All to inspect routine and heartbeat runs."
+              : "No completed runs recorded yet. Automated and chat runs will report outcomes here."}
           </p>
         </div>
       ) : (

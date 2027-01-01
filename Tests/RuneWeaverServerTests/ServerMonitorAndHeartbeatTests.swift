@@ -188,6 +188,45 @@ struct ServerMonitorAndHeartbeatTests {
     }
 
     @Test
+    func `heartbeat prunes unarchived heartbeat sessions older than 24 hours`() async throws {
+        let harness = try await makeHarness(llm: ScriptedMonitorLLM())
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+
+        let oldHeartbeatID = UUID()
+        let oldChatID = UUID()
+        await harness.conversations.ensureSession(id: oldHeartbeatID, title: "Old heartbeat", source: "heartbeat", overwrite: true)
+        await harness.conversations.ensureSession(id: oldChatID, title: "Regular chat", source: "chat", overwrite: true)
+
+        let futureNow = Date().addingTimeInterval(25 * 60 * 60)
+        await harness.worker.pruneExpiredHeartbeatSessions(
+            now: futureNow,
+            retentionSeconds: ServerSchedulerWorker.heartbeatRetentionWindowSeconds
+        )
+
+        let archivedHeartbeat = await harness.conversations.session(id: oldHeartbeatID)
+        #expect(archivedHeartbeat != nil)
+        #expect(archivedHeartbeat?.isArchived == true)
+        #expect(await harness.conversations.session(id: oldChatID)?.isArchived == false)
+
+        let freshHeartbeatID = UUID()
+        await harness.conversations.ensureSession(id: freshHeartbeatID, title: "Fresh heartbeat", source: "heartbeat", overwrite: true)
+        await harness.worker.pruneExpiredHeartbeatSessions(
+            now: Date(),
+            retentionSeconds: ServerSchedulerWorker.heartbeatRetentionWindowSeconds
+        )
+        #expect(await harness.conversations.session(id: freshHeartbeatID)?.isArchived == false)
+
+        let preservedHeartbeatID = UUID()
+        await harness.conversations.ensureSession(id: preservedHeartbeatID, title: "Just finished heartbeat", source: "heartbeat", overwrite: true)
+        await harness.worker.pruneExpiredHeartbeatSessions(
+            now: Date().addingTimeInterval(25 * 60 * 60),
+            retentionSeconds: ServerSchedulerWorker.heartbeatRetentionWindowSeconds,
+            preservingSessionID: preservedHeartbeatID
+        )
+        #expect(await harness.conversations.session(id: preservedHeartbeatID)?.isArchived == false)
+    }
+
+    @Test
     func `monitor unchanged archives quietly and changed surfaces`() async throws {
         let llm = ScriptedMonitorLLM(replies: ["Checked, no diff."])
         let harness = try await makeHarness(llm: llm)

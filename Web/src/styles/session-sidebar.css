@@ -296,6 +296,185 @@
   padding: 12px 8px;
 }
 
+/* Unified header-as-disclosure sections across Chats and Automations */
+.sidebar-disclosure-section {
+  margin-bottom: 10px;
+}
+
+.sidebar-disclosure-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+}
+
+.sidebar-disclosure-toggle {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.sidebar-disclosure-toggle:hover {
+  color: var(--text-main);
+  background: var(--bg-card);
+}
+
+.sidebar-disclosure-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sidebar-disclosure-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-disclosure-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sidebar-disclosure-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sidebar-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+}
+
+.sidebar-active-now {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-active-now .sidebar-disclosure-toggle {
+  color: var(--status-green);
+}
+
+.session-title-inline {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-item-icon.heartbeat {
+  color: var(--status-amber);
+}
+
+.session-item.active .session-item-icon.heartbeat {
+  color: var(--status-amber);
+}
+
+.session-item-icon.webhook {
+  color: var(--accent-purple-light);
+}
+
+.session-item.active .session-item-icon.webhook {
+  color: var(--accent-purple-light);
+}
+
+.sidebar-automations-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-clear-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.sidebar-clear-btn:hover:not(:disabled) {
+  color: var(--text-main);
+  background: var(--bg-subtle);
+}
+
+.sidebar-clear-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sidebar-heartbeats-show-all {
+  margin: 4px 8px 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+}
+
+.sidebar-heartbeats-show-all:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-focus);
+}
+
+.sidebar-heartbeats-note {
+  padding: 4px 10px 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sidebar-heartbeats-link,
+.sidebar-automations-runs-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent-purple-light);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sidebar-heartbeats-link:hover,
+.sidebar-automations-runs-btn:hover {
+  text-decoration: underline;
+}
+
+.sidebar-automations-footer {
+  margin-top: 8px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+}
+
 
 /* ==========================================================================
    Session History Drawer (max-width 640px / min-width 641px)

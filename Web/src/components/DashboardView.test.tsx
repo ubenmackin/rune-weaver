@@ -624,7 +624,7 @@ describe("RecentReports", () => {
     });
 
     render(<RecentReports onOpenSession={vi.fn()} />);
-
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "All (1)" }));
     await waitFor(() => {
       expect(screen.getByText("Indexed 150 documents")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Inspect Run/i })).toBeInTheDocument();
