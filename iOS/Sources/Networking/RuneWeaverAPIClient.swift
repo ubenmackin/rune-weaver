@@ -43,7 +43,9 @@ actor RuneWeaverAPIClient {
         self.payload = payload
         self.session = session
         self.decoder = FlexibleDateDecoder.makeJSONDecoder()
-        self.encoder = JSONEncoder()
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        self.encoder = enc
     }
 
     func updateCredentials(_ payload: PairingPayload?) {
@@ -101,9 +103,9 @@ actor RuneWeaverAPIClient {
         return res.jobs
     }
 
-    func fetchWaits() async throws -> [WaitConditionDTO] {
+    func fetchWaits(includeResolved: Bool = false) async throws -> [WaitConditionDTO] {
         let res: WaitListResponseDTO = try await get("waits", queryItems: [
-            URLQueryItem(name: "includeResolved", value: "false")
+            URLQueryItem(name: "includeResolved", value: includeResolved ? "true" : "false")
         ])
         return res.waits
     }
@@ -112,8 +114,10 @@ actor RuneWeaverAPIClient {
         _ = try await send(method: "POST", path: "waits/\(id)/cancel", body: Data("{}".utf8))
     }
 
-    func fetchSpaces() async throws -> [SpaceSummaryDTO] {
-        let res: SpacesListResponseDTO = try await get("spaces")
+    func fetchSpaces(includeArchived: Bool = false) async throws -> [SpaceSummaryDTO] {
+        let res: SpacesListResponseDTO = try await get("spaces", queryItems: [
+            URLQueryItem(name: "includeArchived", value: includeArchived ? "true" : "false")
+        ])
         return res.spaces
     }
 

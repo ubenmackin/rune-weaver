@@ -45,6 +45,7 @@ final class AppStore {
     let wsClient: RuneWeaverWebSocketClient
     let modelContext: ModelContext?
     var chatStore: ChatStore
+    var workStore: WorkStore
     private let credentialsStore: any CredentialsStoring
     private var toastTask: Task<Void, Never>?
     private var liveRefreshTask: Task<Void, Never>?
@@ -83,6 +84,7 @@ final class AppStore {
         self.wsClient = wsClient
         self.modelContext = modelContext
         self.chatStore = ChatStore(apiClient: apiClient, wsClient: wsClient, modelContext: modelContext)
+        self.workStore = WorkStore(apiClient: apiClient, modelContext: modelContext)
         self.credentials = credentialsStore.load()
 
         if ProcessInfo.processInfo.arguments.contains("-RuneWeaverScreenshots") {
@@ -140,6 +142,7 @@ final class AppStore {
         spaces = []
         stagedFiles = []
         chatStore.reset()
+        workStore.reset()
         showToast("Disconnected")
     }
 
@@ -196,6 +199,8 @@ final class AppStore {
         applyRefreshResults(batch)
 
         await chatStore.loadSessions(silent: true)
+        await workStore.loadWorkLists(silent: true)
+        workStore.syncCache(jobs: jobs, waits: waits)
         syncCache()
     }
 
@@ -261,8 +266,74 @@ final class AppStore {
             await self?.handleWebSocketEvent(event)
         }
     }
+}
 
-    // MARK: - SwiftData Cache
+private struct RefreshBatch {
+    let approvals: Result<[PermissionRequestDTO], Error>
+    let history: Result<[ApprovalHistoryEntryDTO], Error>
+    let briefings: Result<[BriefingItemDTO], Error>
+    let runs: Result<[RunLogDTO], Error>
+    let jobs: Result<[SchedulerJobDTO], Error>
+    let waits: Result<[WaitConditionDTO], Error>
+    let spaces: Result<[SpaceSummaryDTO], Error>
+    let staged: Result<[StagedFileDTO], Error>
+}
+
+extension AppStore {
+    private func applyRefreshResults(_ batch: RefreshBatch) {
+        var failures: [Error] = []
+        func apply<T>(_ result: Result<T, Error>, assign: (T) -> Void) {
+            switch result {
+            case let .success(value):
+                assign(value)
+            case let .failure(error):
+                failures.append(error)
+            }
+        }
+
+        apply(batch.approvals) { approvals = $0 }
+        apply(batch.history) { approvalHistory = $0 }
+        apply(batch.briefings) { briefings = $0 }
+        apply(batch.runs) { runs = $0 }
+        apply(batch.jobs) { jobs = $0 }
+        apply(batch.waits) { waits = $0 }
+        apply(batch.spaces) { spaces = $0 }
+        apply(batch.staged) { stagedFiles = $0 }
+
+        if let unauthorized = failures.first(where: { error in
+            if case RWAPIError.unauthorized = error { return true }
+            return false
+        }) {
+            lastError = unauthorized.localizedDescription
+        } else if failures.count == 8, let firstFailure = failures.first {
+            lastError = firstFailure.localizedDescription
+        }
+    }
+
+    func openSessionInChat(id: UUID) {
+        selectedTab = .chat
+        Task { await chatStore.openSession(id: id) }
+    }
+
+    @MainActor
+    private func handleWebSocketEvent(_ event: WSIncomingEvent) {
+        switch event {
+        case .connected:
+            isReachable = true
+        case .disconnected:
+            break
+        case .approvalsChanged, .runsChanged, .briefingsChanged, .schedulerJobsChanged,
+             .waitsChanged, .spacesChanged, .goalsChanged, .skillsChanged, .healthUpdated:
+            liveRefreshTask?.cancel()
+            liveRefreshTask = Task { [weak self] in
+                await self?.refreshAll()
+            }
+        case let .chat(chatEvent):
+            chatStore.handle(event: chatEvent)
+        }
+    }
+
+    // MARK: - SwiftData Cache & Fixtures
 
     private func hydrateFromCache() {
         guard let modelContext else { return }
@@ -295,6 +366,8 @@ final class AppStore {
                 )
             }
         }
+        jobs = workStore.cachedJobs()
+        waits = workStore.cachedWaits()
     }
 
     func syncCache() {
@@ -387,72 +460,11 @@ final class AppStore {
                 name: "Disney Trip",
                 summary: "June family trip",
                 status: "active",
-                colorToken: "emerald",
+                colorToken: "green",
                 sessionCount: 3,
                 goalCount: 0,
                 jobCount: 2
             )
         ]
-    }
-}
-
-private struct RefreshBatch {
-    let approvals: Result<[PermissionRequestDTO], Error>
-    let history: Result<[ApprovalHistoryEntryDTO], Error>
-    let briefings: Result<[BriefingItemDTO], Error>
-    let runs: Result<[RunLogDTO], Error>
-    let jobs: Result<[SchedulerJobDTO], Error>
-    let waits: Result<[WaitConditionDTO], Error>
-    let spaces: Result<[SpaceSummaryDTO], Error>
-    let staged: Result<[StagedFileDTO], Error>
-}
-
-extension AppStore {
-    private func applyRefreshResults(_ batch: RefreshBatch) {
-        var failures: [Error] = []
-        func apply<T>(_ result: Result<T, Error>, assign: (T) -> Void) {
-            switch result {
-            case let .success(value):
-                assign(value)
-            case let .failure(error):
-                failures.append(error)
-            }
-        }
-
-        apply(batch.approvals) { approvals = $0 }
-        apply(batch.history) { approvalHistory = $0 }
-        apply(batch.briefings) { briefings = $0 }
-        apply(batch.runs) { runs = $0 }
-        apply(batch.jobs) { jobs = $0 }
-        apply(batch.waits) { waits = $0 }
-        apply(batch.spaces) { spaces = $0 }
-        apply(batch.staged) { stagedFiles = $0 }
-
-        if let unauthorized = failures.first(where: { error in
-            if case RWAPIError.unauthorized = error { return true }
-            return false
-        }) {
-            lastError = unauthorized.localizedDescription
-        } else if failures.count == 8, let firstFailure = failures.first {
-            lastError = firstFailure.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func handleWebSocketEvent(_ event: WSIncomingEvent) {
-        switch event {
-        case .connected:
-            isReachable = true
-        case .disconnected:
-            break
-        case .approvalsChanged, .runsChanged, .briefingsChanged, .schedulerJobsChanged,
-             .waitsChanged, .spacesChanged, .healthUpdated:
-            liveRefreshTask?.cancel()
-            liveRefreshTask = Task { [weak self] in
-                await self?.refreshAll()
-            }
-        case let .chat(chatEvent):
-            chatStore.handle(event: chatEvent)
-        }
     }
 }

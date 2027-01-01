@@ -62,7 +62,7 @@ struct AppStoreAndCacheTests {
                 name: "Disney Trip",
                 summary: "June trip",
                 status: "active",
-                colorToken: "emerald",
+                colorToken: "green",
                 sessionCount: 3,
                 goalCount: 0,
                 jobCount: 1

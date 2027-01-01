@@ -34,6 +34,19 @@ enum RWColors {
     static let dotRed = Color(red: 0xFF / 255, green: 0x45 / 255, blue: 0x3A / 255)
 }
 
+enum RWSpaceColors {
+    static func color(for token: String) -> Color {
+        switch token.lowercased() {
+        case "purple": RWColors.accentViolet
+        case "teal": RWColors.approveGreen
+        case "sky": RWColors.stripeActivity
+        case "amber": RWColors.dotAmber
+        case "green": RWColors.dotGreen
+        default: RWColors.accentViolet
+        }
+    }
+}
+
 /// Shared card chrome with optional 3px leading-edge accent stripe.
 struct RWCardModifier: ViewModifier {
     let accentStripe: Color?
