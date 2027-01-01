@@ -48,6 +48,9 @@ public enum BuiltinToolPlugins {
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
+        briefingPublishGate: BriefingPublishGate? = nil,
+        briefingStore: BriefingStore? = nil,
+        briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -120,6 +123,9 @@ public enum BuiltinToolPlugins {
             goalUpdatedNotifier: goalUpdatedNotifier,
             schedulerManager: schedulerManager,
             monitorReportInbox: monitorReportInbox,
+            briefingPublishGate: briefingPublishGate,
+            briefingStore: briefingStore,
+            briefingPublishedNotifier: briefingPublishedNotifier,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier
@@ -179,6 +185,9 @@ public enum BuiltinToolPlugins {
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
+        briefingPublishGate: BriefingPublishGate? = nil,
+        briefingStore: BriefingStore? = nil,
+        briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -219,6 +228,9 @@ public enum BuiltinToolPlugins {
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
             monitorReportInbox: monitorReportInbox,
+            briefingPublishGate: briefingPublishGate,
+            briefingStore: briefingStore,
+            briefingPublishedNotifier: briefingPublishedNotifier,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier,
@@ -271,6 +283,9 @@ public enum BuiltinToolPlugins {
         scheduledSendBooking: any ScheduledSendBooking? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
+        briefingPublishGate: BriefingPublishGate? = nil,
+        briefingStore: BriefingStore? = nil,
+        briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil,
@@ -320,6 +335,9 @@ public enum BuiltinToolPlugins {
             scheduledSendBooking: scheduledSendBooking,
             schedulerManager: schedulerManager,
             monitorReportInbox: monitorReportInbox,
+            briefingPublishGate: briefingPublishGate,
+            briefingStore: briefingStore,
+            briefingPublishedNotifier: briefingPublishedNotifier,
             sessionSpaceResolver: sessionSpaceResolver,
             spaceStore: spaceStore,
             spaceMutatedNotifier: spaceMutatedNotifier,
@@ -608,6 +626,9 @@ extension BuiltinToolPlugins {
         goalUpdatedNotifier: (@Sendable (Goal, [GoalStep]) async -> Void)? = nil,
         schedulerManager: any SchedulerJobManaging? = nil,
         monitorReportInbox: MonitorReportInbox? = nil,
+        briefingPublishGate: BriefingPublishGate? = nil,
+        briefingStore: BriefingStore? = nil,
+        briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)? = nil,
         sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)? = nil,
         spaceStore: SpaceStore? = nil,
         spaceMutatedNotifier: (@Sendable () async -> Void)? = nil
@@ -643,6 +664,13 @@ extension BuiltinToolPlugins {
         }
         if let monitorReportInbox {
             tools += MonitorTools.makeTools(inbox: monitorReportInbox)
+        }
+        if let briefingPublishGate, let briefingStore {
+            tools += BriefingTools.makeTools(
+                gate: briefingPublishGate,
+                store: briefingStore,
+                onPublished: briefingPublishedNotifier
+            )
         }
         if let spaceStore {
             tools += SpaceTools.makeTools(

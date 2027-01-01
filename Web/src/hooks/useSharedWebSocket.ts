@@ -272,6 +272,11 @@ export interface WSGenericFrame {
 // Kept outside the discriminated union on purpose: an index-signature member
 // would overlap every literal `type` and break narrowing, so unknown event
 // shapes are handled via an explicit `WSGenericFrame` cast instead.
+export interface WSBriefingsChangedFrame {
+  type: "briefings_changed";
+  briefingId?: string | null;
+}
+
 export type WSIncomingFrame =
   | WSStreamDelta
   | WSStreamReasoningDelta
@@ -288,6 +293,7 @@ export type WSIncomingFrame =
   | WSToolCancelMissFrame
   | WSGoalUpdatedFrame
   | WSProactiveMessageFrame
+  | WSBriefingsChangedFrame
   | WSRunFrame
   | WSApprovalLifecycleFrame
   | WSFileAcceptedFrame

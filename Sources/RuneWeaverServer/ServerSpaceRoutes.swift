@@ -18,6 +18,7 @@ public struct SpaceSummaryDTO: Content, Sendable, Equatable {
     public let sessionCount: Int
     public let goalCount: Int
     public let jobCount: Int
+    public let monitorCount: Int
     public let createdAt: Date
     public let updatedAt: Date
 
@@ -27,7 +28,8 @@ public struct SpaceSummaryDTO: Content, Sendable, Equatable {
         checklistTotal: Int = 0,
         sessionCount: Int = 0,
         goalCount: Int = 0,
-        jobCount: Int = 0
+        jobCount: Int = 0,
+        monitorCount: Int = 0
     ) {
         self.id = space.id
         self.name = space.name
@@ -40,6 +42,7 @@ public struct SpaceSummaryDTO: Content, Sendable, Equatable {
         self.sessionCount = sessionCount
         self.goalCount = goalCount
         self.jobCount = jobCount
+        self.monitorCount = monitorCount
         self.createdAt = space.createdAt
         self.updatedAt = space.updatedAt
     }
@@ -87,8 +90,10 @@ public struct SpaceLinkedJobDTO: Content, Sendable, Equatable {
     public let firedAt: Date?
     public let enabled: Bool
     public let createdBy: String
+    public let isMonitor: Bool
+    public let monitorState: MonitorStateSummary?
 
-    public init(_ job: SchedulerJob) {
+    public init(_ job: SchedulerJob, monitorState: MonitorStateSummary? = nil) {
         self.id = job.id
         self.name = job.name
         self.schedule = job.schedule
@@ -96,6 +101,8 @@ public struct SpaceLinkedJobDTO: Content, Sendable, Equatable {
         self.firedAt = job.firedAt
         self.enabled = job.enabled
         self.createdBy = job.createdBy.rawValue
+        self.isMonitor = job.isMonitor
+        self.monitorState = monitorState
     }
 }
 
@@ -163,14 +170,20 @@ private func buildSpaceDetail(space: Space, context: ServerContext) async throws
         let isPlanning = await context.goalEngine.isPlanning(goalID: goal.id)
         goalDTOs.append(GoalDTO(goal: goal, steps: steps, isPlanning: isPlanning))
     }
-    let jobs = await context.scheduler.list().filter { $0.spaceID == space.id }.map(SpaceLinkedJobDTO.init)
+    let monitorMap = await context.monitorStates.allStates()
+    let linkedJobs = await context.scheduler.list().filter { $0.spaceID == space.id }
+    let jobs = linkedJobs.map { job in
+        SpaceLinkedJobDTO(job, monitorState: job.isMonitor ? monitorMap[job.id]?.summary : nil)
+    }
+    let monitorCount = linkedJobs.filter(\.isMonitor).count
     let summary = SpaceSummaryDTO(
         space: space,
         checklistDone: checklistDone,
         checklistTotal: checklistItems.count,
         sessionCount: sessions.count,
         goalCount: goalDTOs.count,
-        jobCount: jobs.count
+        jobCount: jobs.count,
+        monitorCount: monitorCount
     )
     return SpaceDetailDTO(
         space: summary,
@@ -273,6 +286,10 @@ private func registerSpaceCRUDRoutes(on spaces: RoutesBuilder) {
         await context.conversations.unlinkSpace(id)
         try? await context.goals.unlinkSpace(id)
         await context.scheduler.unlinkSpace(id)
+        let unlinkedBriefings = await context.briefings.unlinkSpace(id)
+        if unlinkedBriefings > 0 {
+            await context.hub.broadcastBriefingsChanged()
+        }
         await notifySpacesMutated(context: context, spaceID: id)
         return .noContent
     }
@@ -293,14 +310,17 @@ private func registerSpaceListRoute(on spaces: RoutesBuilder) {
             let counts = try await context.spaces.checklistCounts(spaceID: space.id)
             let sessionCount = sessions.filter { $0.spaceID == space.id }.count
             let goalCount = goals.filter { $0.spaceID == space.id }.count
-            let jobCount = jobs.filter { $0.spaceID == space.id }.count
+            let spaceJobs = jobs.filter { $0.spaceID == space.id }
+            let jobCount = spaceJobs.count
+            let monitorCount = spaceJobs.filter(\.isMonitor).count
             summaries.append(SpaceSummaryDTO(
                 space: space,
                 checklistDone: counts.done,
                 checklistTotal: counts.total,
                 sessionCount: sessionCount,
                 goalCount: goalCount,
-                jobCount: jobCount
+                jobCount: jobCount,
+                monitorCount: monitorCount
             ))
         }
         return SpacesListResponse(spaces: summaries)

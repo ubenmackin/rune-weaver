@@ -25,6 +25,7 @@ import {
 import { finishOnboardingFlow } from "./onboarding/onboardingSchedule";
 import MorningRecommendations from "./dashboard/MorningRecommendations";
 import NeedsActionQueue from "./dashboard/NeedsActionQueue";
+import BriefingsFeed from "./dashboard/BriefingsFeed";
 import WorkingNowStream from "./dashboard/WorkingNowStream";
 import GoalsCockpit from "./dashboard/GoalsCockpit";
 import UpcomingSchedules from "./dashboard/UpcomingSchedules";
@@ -255,7 +256,10 @@ export default function DashboardView({
 }: DashboardViewProps) {
   const [inspectedRun, setInspectedRun] = useState<RunLogEntry | null>(null);
   const [goalsRefreshTrigger, setGoalsRefreshTrigger] = useState(0);
-  const [highlightedSection, setHighlightedSection] = useState<"pulse" | "working" | "coming-up" | null>(null);
+  const [unreadBriefings, setUnreadBriefings] = useState(0);
+  const [highlightedSection, setHighlightedSection] = useState<
+    "pulse" | "working" | "coming-up" | "briefings" | "action" | null
+  >(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -264,7 +268,9 @@ export default function DashboardView({
     };
   }, []);
 
-  function focusDashboardCard(section: "pulse" | "working" | "coming-up") {
+  function focusDashboardCard(
+    section: "pulse" | "working" | "coming-up" | "briefings" | "action",
+  ) {
     const el = document.getElementById(`dashboard-section-${section}`);
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -324,7 +330,9 @@ export default function DashboardView({
         <DashboardPromptBar onSubmitPrompt={handlePromptSubmit} initialPrompt={initialPrompt} attention={promptAttention} />
         <DashboardControlStrip
           health={health}
+          unreadBriefings={unreadBriefings}
           onFocusPulse={() => focusDashboardCard("pulse")}
+          onFocusBriefings={() => focusDashboardCard("briefings")}
           onOpenRuns={() => focusDashboardCard("working")}
           onOpenSchedules={() => focusDashboardCard("coming-up")}
         />
@@ -347,11 +355,28 @@ export default function DashboardView({
             onOnboardingComplete={onOnboardingComplete}
             onFinished={onFinished}
           />
-          <NeedsActionQueue
-            onOpenSession={handleOpenSession}
-            onOpenGoals={() => onSelectTab("goals")}
-            onOpenSchedules={() => onSelectTab("schedules")}
-          />
+          <div
+            id="dashboard-section-action"
+            className={`dashboard-card-anchor${highlightedSection === "action" ? " is-highlighted" : ""}`}
+          >
+            <NeedsActionQueue
+              onOpenSession={handleOpenSession}
+              onOpenGoals={() => onSelectTab("goals")}
+              onOpenSchedules={() => onSelectTab("schedules")}
+            />
+          </div>
+
+          <div
+            id="dashboard-section-briefings"
+            className={`dashboard-card-anchor${highlightedSection === "briefings" ? " is-highlighted" : ""}`}
+          >
+            <BriefingsFeed
+              onOpenSession={handleOpenSession}
+              onOpenSpace={onOpenSpace}
+              onJumpToAction={() => focusDashboardCard("action")}
+              onUnreadCountChange={setUnreadBriefings}
+            />
+          </div>
 
           <div
             id="dashboard-section-working"

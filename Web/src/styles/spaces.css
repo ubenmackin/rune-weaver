@@ -641,3 +641,140 @@ button.space-linked-row:hover {
   box-sizing: border-box;
   margin-top: 4px;
 }
+
+/* Inline schedule & persisted monitor state cards inside SpaceDetailView. */
+.space-monitor-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+}
+
+.space-monitor-card.is-monitor {
+  padding-left: 16px;
+}
+
+.space-monitor-card.is-monitor::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--accent-sky);
+  pointer-events: none;
+}
+
+.space-monitor-card.is-monitor.tone-positive::before {
+  background: var(--status-green);
+}
+
+.space-monitor-card.is-monitor.tone-danger::before {
+  background: var(--status-red);
+}
+
+.space-monitor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.space-monitor-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.space-monitor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-blue);
+  flex-shrink: 0;
+}
+
+/* Schedule-kind cards get a neutral dot so the blue dot reads as monitor-only. */
+.space-monitor-dot.is-schedule {
+  background: var(--text-secondary);
+}
+
+.space-monitor-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.space-monitor-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.space-monitor-badge.tone-positive {
+  color: var(--status-green);
+}
+
+.space-monitor-badge.tone-danger {
+  color: var(--status-red);
+  background: var(--status-red-bg);
+  border-color: var(--status-red-border);
+}
+
+.space-monitor-badge.tone-neutral {
+  color: var(--text-secondary);
+}
+
+.space-monitor-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.space-monitor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.space-monitor-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.space-monitor-chip.tone-danger {
+  color: var(--status-red);
+  background: var(--status-red-bg);
+}
+
+.space-monitor-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.space-monitor-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--status-red);
+}

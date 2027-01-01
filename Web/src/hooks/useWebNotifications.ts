@@ -13,6 +13,7 @@ import {
   getSettings,
   isGoalNeedsInputProactive,
   isIdeaProposedProactive,
+  listBriefings,
   notificationsConfig,
   resolveNotificationsConfig,
 } from "../api";
@@ -170,6 +171,8 @@ export function useWebNotifications(
   const [approvalsBadge, setApprovalsBadge] = useState(0);
   // Owner-attention count for goals parked awaiting input or proposed ideas.
   const [goalsAttention, setGoalsAttention] = useState(0);
+  // Unread Dashboard Briefings count surfaced on the TopNav Bell badge.
+  const [briefingsBadge, setBriefingsBadge] = useState(0);
   // Degraded-tool notices keep their own counter instead of inflating runs
   // or approvals; the bell surfaces the count as an amber badge cleared when
   // the chat view is shown or acknowledged.
@@ -182,6 +185,33 @@ export function useWebNotifications(
   const seenApprovalIDsRef = useRef<Set<string>>(new Set());
   // Decided ids already applied to the badge.
   const consumedDecidedIDsRef = useRef<Set<string>>(new Set());
+
+  const refreshBriefingsBadge = useCallback(() => {
+    listBriefings({ status: "unread", limit: 1 })
+      .then((res) => {
+        if (typeof res?.unreadCount === "number") {
+          setBriefingsBadge(Math.max(0, res.unreadCount));
+        }
+      })
+      .catch(() => {
+        // Best-effort badge sync; failures keep the previous count.
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshBriefingsBadge();
+    const handleFocus = () => {
+      refreshBriefingsBadge();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleFocus);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleFocus);
+      }
+    };
+  }, [refreshBriefingsBadge]);
 
   const handleMessage = useCallback((data: WSIncomingFrame) => {
     if (!data || typeof data !== "object") return;
@@ -281,6 +311,14 @@ export function useWebNotifications(
       if (seenWarningsRef.current.has(message)) return;
       seenWarningsRef.current.add(message);
       setWarningsBadge((prev) => prev + 1);
+    } else if (frameType === "briefings_changed") {
+      refreshBriefingsBadge();
+    } else if (
+      frameType === "proactive_message" &&
+      (frame.kind === "monitor_changed" || frame.kind === "heartbeat_alert")
+    ) {
+      if (!prefsRef.current.schedulerRun) return;
+      refreshBriefingsBadge();
     } else if (isGoalNeedsInputProactive(frame)) {
       if (!prefsRef.current.goalAdvance) return;
       setGoalsAttention((prev) => prev + 1);
@@ -288,7 +326,7 @@ export function useWebNotifications(
       if (!prefsRef.current.ideaProposed) return;
       setGoalsAttention((prev) => prev + 1);
     }
-  }, []);
+  }, [refreshBriefingsBadge]);
 
   useSharedWebSocket(handleMessage);
 
@@ -320,6 +358,10 @@ export function useWebNotifications(
     setGoalsAttention(0);
   }, []);
 
+  const clearBriefingsBadge = useCallback(() => {
+    setBriefingsBadge(0);
+  }, []);
+
   return {
     notificationsEnabled: false,
     permission: "default" as NotificationPermission,
@@ -333,5 +375,7 @@ export function useWebNotifications(
     clearWarningsBadge,
     goalsAttention,
     clearGoalsAttention,
+    briefingsBadge,
+    clearBriefingsBadge,
   };
 }

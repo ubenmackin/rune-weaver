@@ -59,6 +59,7 @@ interface TopNavProps {
   // owns the count so selecting goals can acknowledge it like runs/approvals.
   goalsBadge?: number;
   warningsBadge?: number;
+  briefingsBadge?: number;
   stagedFilesCount?: number;
   onOpenStagedDrawer?: () => void;
   onClearBadges?: () => void;
@@ -72,6 +73,7 @@ export default function TopNav({
   approvalsBadge = 0,
   goalsBadge = 0,
   warningsBadge = 0,
+  briefingsBadge = 0,
   stagedFilesCount = 0,
   onOpenStagedDrawer,
   onClearBadges,
@@ -129,7 +131,9 @@ export default function TopNav({
   // so desktop and mobile never drift; the normalized count feeds both the display string and the
   // owning button's accessible name so fractional inputs announce what they render.
   const normalizedWarnings = normalizeBadgeCount(warningsBadge);
-  const warningsDisplay = formatBadgeCount(normalizedWarnings);
+  const normalizedBriefings = normalizeBadgeCount(briefingsBadge);
+  const bellTotal = normalizedWarnings + normalizedBriefings;
+  const bellDisplay = formatBadgeCount(bellTotal);
 
   // Staged drawer trigger stays always visible (including zero, fetch failure, and reload) so
   // review never waits on the tool path.
@@ -218,6 +222,7 @@ export default function TopNav({
     const warningsCopy = (count: number) =>
       `${count} ${count === 1 ? "warning" : "warnings"} shown in chat.`;
     const count = normalizeBadgeCount(warningsBadge);
+    const briefingsCount = normalizeBadgeCount(briefingsBadge);
     const otherUnread =
       normalizeBadgeCount(runsBadge) +
       normalizeBadgeCount(approvalsBadge) +
@@ -228,6 +233,11 @@ export default function TopNav({
     if (count > 0) {
       onSelectTab("chat");
       pushSuccessToast(warningsCopy(count));
+    } else if (briefingsCount > 0) {
+      onSelectTab("dashboard");
+      pushSuccessToast(
+        `${briefingsCount} unread ${briefingsCount === 1 ? "briefing" : "briefings"} on the Dashboard.`,
+      );
     } else if (otherUnread > 0) {
       pushSuccessToast("Unread badges cleared.");
     } else {
@@ -235,6 +245,7 @@ export default function TopNav({
     }
   }, [
     warningsBadge,
+    briefingsBadge,
     runsBadge,
     approvalsBadge,
     goalsBadge,
@@ -578,26 +589,34 @@ export default function TopNav({
             (desktop alerts live in the macOS Menu Bar app). */}
         <button
           type="button"
-          className={`icon-button top-nav-bell ${normalizedWarnings > 0 ? "active" : ""}`}
+          className={`icon-button top-nav-bell ${bellTotal > 0 ? "active" : ""}`}
           title={
-            normalizedWarnings > 0
-              ? `${normalizedWarnings} unread ${normalizedWarnings === 1 ? "warning" : "warnings"}`
-              : "Alerts"
+            normalizedWarnings > 0 && normalizedBriefings > 0
+              ? `${normalizedWarnings} unread ${normalizedWarnings === 1 ? "warning" : "warnings"}, ${normalizedBriefings} unread ${normalizedBriefings === 1 ? "briefing" : "briefings"}`
+              : normalizedWarnings > 0
+                ? `${normalizedWarnings} unread ${normalizedWarnings === 1 ? "warning" : "warnings"}`
+                : normalizedBriefings > 0
+                  ? `${normalizedBriefings} unread ${normalizedBriefings === 1 ? "briefing" : "briefings"}`
+                  : "Alerts"
           }
           onClick={() => void handleBellClick()}
           aria-label={
-            normalizedWarnings > 0
-              ? `Alerts, ${normalizedWarnings} unread warnings`
-              : "Alerts"
+            normalizedWarnings > 0 && normalizedBriefings > 0
+              ? `Alerts, ${normalizedWarnings} unread warnings and ${normalizedBriefings} unread briefings`
+              : normalizedWarnings > 0
+                ? `Alerts, ${normalizedWarnings} unread warnings`
+                : normalizedBriefings > 0
+                  ? `Alerts, ${normalizedBriefings} unread briefings`
+                  : "Alerts"
           }
         >
           <BellIcon size={16} />
-          {warningsDisplay ? (
+          {bellDisplay ? (
             <span
-              className="nav-badge nav-badge-warning-overlay"
+              className={`nav-badge nav-badge-warning-overlay${normalizedWarnings === 0 ? " nav-badge-briefings" : ""}`}
               aria-hidden="true"
             >
-              {warningsDisplay}
+              {bellDisplay}
             </span>
           ) : null}
         </button>

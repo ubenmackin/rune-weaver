@@ -165,6 +165,7 @@ public func registerRuneWeaverRoutes(_ app: Application) {
     registerRunRoutes(app)
     registerGoalRoutes(app)
     registerSpaceRoutes(app)
+    registerBriefingRoutes(app)
     registerIdeaRoutes(app)
     registerWorkspaceRoutes(app)
     registerSearchRoutes(app)

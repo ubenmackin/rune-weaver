@@ -14,7 +14,7 @@
   flex-direction: column;
   gap: 10px;
   position: relative;
-  overflow: hidden;
+  z-index: 1;
 }
 
 .action-card::before {
@@ -24,6 +24,8 @@
   bottom: 0;
   left: 0;
   width: 4px;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  pointer-events: none;
 }
 
 .action-card.severity-dangerous::before {

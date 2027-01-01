@@ -195,6 +195,12 @@ export default function SpacesManager({
                   <span>{space.sessionCount} chats</span>
                   <span>· {space.goalCount} goals</span>
                   <span>· {space.jobCount} schedules</span>
+                  {(space.monitorCount ?? 0) > 0 ? (
+                    <span>
+                      · {space.monitorCount}{" "}
+                      {space.monitorCount === 1 ? "monitor" : "monitors"}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="space-card-footer">
                   <button type="button" className="btn-link" onClick={() => setSelectedSpaceId(space.id)}>

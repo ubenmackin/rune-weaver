@@ -14,7 +14,9 @@ import { ClockIcon, SearchIcon } from "../icons";
 
 interface DashboardControlStripProps {
   health: HealthResponse | null;
+  unreadBriefings?: number;
   onFocusPulse?: () => void;
+  onFocusBriefings?: () => void;
   onOpenRuns?: () => void;
   onOpenSchedules?: () => void;
 }
@@ -72,7 +74,9 @@ function formatPlannedSummary(counts: StripCounts): string {
 
 export default function DashboardControlStrip({
   health,
+  unreadBriefings = 0,
   onFocusPulse,
+  onFocusBriefings,
   onOpenRuns,
   onOpenSchedules,
 }: DashboardControlStripProps) {
@@ -165,6 +169,22 @@ export default function DashboardControlStrip({
         <span className="control-strip-label">Pulse:</span>
         <span className={`control-strip-value tone-${pulse.tone}`}>{pulse.label}</span>
       </button>
+
+      {onFocusBriefings ? (
+        <button
+          type="button"
+          className="control-strip-pill"
+          onClick={onFocusBriefings}
+        >
+          <span
+            className={`control-strip-dot ${unreadBriefings > 0 ? "tone-purple" : "tone-muted"}`}
+          />
+          <span className="control-strip-label">Briefings:</span>
+          <span className="control-strip-value">
+            {unreadBriefings > 0 ? `${unreadBriefings} unread` : "All read"}
+          </span>
+        </button>
+      ) : null}
 
       <button
         type="button"

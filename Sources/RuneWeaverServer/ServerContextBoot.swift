@@ -16,6 +16,8 @@ extension ServerContext {
         let spaceStore: SpaceStore
         let monitorStateStore: MonitorStateStore
         let monitorReportInbox: MonitorReportInbox
+        let briefingStore: BriefingStore
+        let briefingPublishGate: BriefingPublishGate
         let goalEngine: GoalEngine
         let ideasStore: IdeasStore
         let ideasEngine: IdeasEngine?
@@ -77,6 +79,8 @@ extension ServerContext {
         let spaceStore: SpaceStore
         let monitorStateStore: MonitorStateStore
         let monitorReportInbox: MonitorReportInbox
+        let briefingStore: BriefingStore
+        let briefingPublishGate: BriefingPublishGate
         let goalEngine: GoalEngine
         /// Proactive suggestion engine, or nil when `[ideas]` is disabled.
         let ideasEngine: IdeasEngine?
@@ -122,6 +126,8 @@ extension ServerContext {
         let spaceStore = SpaceStore(dbPath: goalStore.dbPath)
         let monitorStateStore = MonitorStateStore(dbPath: goalStore.dbPath)
         let monitorReportInbox = MonitorReportInbox()
+        let briefingStore = BriefingStore(dbPath: goalStore.dbPath)
+        let briefingPublishGate = BriefingPublishGate()
         // Ideas share the goals database and the serving provider; the engine
         // stays nil while `[ideas]` is disabled so a stock install never spends
         // a background review call.
@@ -158,6 +164,8 @@ extension ServerContext {
             spaceStore: spaceStore,
             monitorStateStore: monitorStateStore,
             monitorReportInbox: monitorReportInbox,
+            briefingStore: briefingStore,
+            briefingPublishGate: briefingPublishGate,
             goalEngine: goalEngine,
             ideasStore: ideasStore,
             ideasEngine: ideasEngine,
@@ -197,6 +205,12 @@ extension ServerContext {
         let schedulerManager: any SchedulerJobManaging?
         /// Turn-scoped inbox receiving `monitor.report` calls strictly during monitor/heartbeat turns.
         let monitorReportInbox: MonitorReportInbox
+        /// Durable store backing Dashboard Briefings & Alerts cards.
+        let briefingStore: BriefingStore
+        /// Turn-scoped gate permitting `briefing.publish` strictly during active background runs.
+        let briefingPublishGate: BriefingPublishGate
+        /// Live broadcast callback fired when a briefing is published during a background turn.
+        let briefingPublishedNotifier: (@Sendable (BriefingItem) async -> Void)?
         /// Resolves the active session's Space for auto-inheritance on `scheduler.create`.
         let sessionSpaceResolver: (@Sendable (UUID) async -> UUID?)?
         /// Durable project Space store backing `space.*` tools.
@@ -242,6 +256,9 @@ extension ServerContext {
             scheduledSendBooking: args.scheduledSendBooking,
             schedulerManager: args.schedulerManager,
             monitorReportInbox: args.monitorReportInbox,
+            briefingPublishGate: args.briefingPublishGate,
+            briefingStore: args.briefingStore,
+            briefingPublishedNotifier: args.briefingPublishedNotifier,
             sessionSpaceResolver: args.sessionSpaceResolver,
             spaceStore: args.spaceStore,
             spaceMutatedNotifier: args.spaceMutatedNotifier,
@@ -308,6 +325,8 @@ extension ServerContext {
             judgeLLM: args.llm,
             monitorStateStore: args.monitorStateStore,
             monitorReportInbox: args.monitorReportInbox,
+            briefingStore: args.briefingStore,
+            briefingPublishGate: args.briefingPublishGate,
             heartbeatConfig: args.heartbeatConfig
         )
         // Fan-out resolves over the shared orchestrator and run-log store so workers observe the
@@ -493,6 +512,11 @@ extension ServerContext {
                 monitorStates: args.services.monitorStateStore
             ),
             monitorReportInbox: args.services.monitorReportInbox,
+            briefingStore: args.services.briefingStore,
+            briefingPublishGate: args.services.briefingPublishGate,
+            briefingPublishedNotifier: { [hub = args.services.durable.hub] item in
+                await hub.broadcastBriefingsChanged(briefingID: item.id)
+            },
             sessionSpaceResolver: { [conversations = args.goals.conversations] sessionID in
                 await conversations.session(id: sessionID)?.spaceID
             },
@@ -760,9 +784,6 @@ extension ServerContext {
                 desktopCapture: desktopCaptureBridge, desktopControl: desktopControlBridge
             )
         )
-        let bootSupervisor = egress.supervisor
-        let resolvedBrowserGateway = egress.gateway
-        let transports = egress.transports
         // One artifact store per process so upload, chat, serving, and the media tools
         // all observe the same index; an injected store roots the artifact directory
         // for callers that isolate it, and the default home root serves production.
@@ -772,15 +793,11 @@ extension ServerContext {
             services: services, conversations: conversations, episodesDBPath: episodesDBPath,
             sovereignLedger: sovereignLedger, secrets: secrets
         )
-        let goalComponents = goalState.goalComponents
-        let dbPath = goalState.dbPath
-        let stagedFilesStore = goalState.stagedFilesStore
-        let resolvedSovereignLedger = goalState.sovereignLedger
         // Execution engines build before tool registration so the fan-out engine can ride the live
         // orchestrator into the fanout.run tool; engine construction is side-effect free, so the
         // earlier position changes nothing else about boot.
         let (activeTurns, webPush) = try await resolveMakePushTurns(
-            secrets: secrets, dbPath: dbPath, notifier: notifier,
+            secrets: secrets, dbPath: goalState.dbPath, notifier: notifier,
             onApprovalRequested: onApprovalRequested, notificationsConfig: notificationsConfig
         )
         let engines = makeExecutionEngines(args: RuntimeEngineArgs(
@@ -791,16 +808,17 @@ extension ServerContext {
             notifier: webPush.combinedNotifier, indexCoordinator: indexCoordinator,
             goalStore: services.goalStore, spaceStore: services.spaceStore,
             monitorStateStore: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
+            briefingStore: services.briefingStore, briefingPublishGate: services.briefingPublishGate,
             goalEngine: services.goalEngine, ideasEngine: services.ideasEngine,
             proactiveConfig: proactiveConfig, heartbeatConfig: heartbeatConfig, fanOutConfig: fanOutConfig,
             activeTurns: activeTurns, persona: persona, mediaStore: resolvedMediaStore
         ))
         let egressSupervisor = try await registerAllTools(ToolRegistrationArgs(
-            services: services, configs: toolConfigs, transports: transports,
-            memoryEngine: memoryEngine, embedder: embedder, goals: goalComponents,
-            stagedFiles: stagedFilesStore, workspaceStore: resolvedWorkspaceStore,
+            services: services, configs: toolConfigs, transports: egress.transports,
+            memoryEngine: memoryEngine, embedder: embedder, goals: goalState.goalComponents,
+            stagedFiles: goalState.stagedFilesStore, workspaceStore: resolvedWorkspaceStore,
             fanOutEngine: engines.fanOutEngine, policyStore: resolvedPolicyStore,
-            secrets: secrets, permissionGate: permissionGate, existingSupervisor: bootSupervisor,
+            secrets: secrets, permissionGate: permissionGate, existingSupervisor: egress.supervisor,
             mediaStore: resolvedMediaStore, imageGenerator: imageGenerator
         ))
 
@@ -815,23 +833,24 @@ extension ServerContext {
             pluginConfig: pluginConfig, toolStates: services.pluginStack.states,
             containersConfig: containersConfig, filesConfig: toolConfigs.files, bashConfig: toolConfigs.bash,
             browserConfig: browserConfig, indexCoordinator: indexCoordinator, indexStore: indexStore,
-            servingLLM: llm, auth: auth, browserGateway: resolvedBrowserGateway,
+            servingLLM: llm, auth: auth, browserGateway: egress.gateway,
             searchTransport: searchTransport, fetchTransport: fetchTransport, apiTransport: apiTransport,
             mediaTransport: mediaTransport, searchEnsurer: searchEnsurer, mediaSecrets: mediaSecrets,
             secrets: secrets, desktopCaptureBridge: desktopCaptureBridge,
             desktopControlBridge: desktopControlBridge, desktopConfig: desktopConfig,
             goals: services.goalStore, spaces: services.spaceStore,
             monitorStates: services.monitorStateStore, monitorReportInbox: services.monitorReportInbox,
+            briefings: services.briefingStore, briefingPublishGate: services.briefingPublishGate,
             goalEngine: services.goalEngine, goalsConfig: goalsConfig,
             ideas: services.ideasStore, ideasEngine: services.ideasEngine, ideasConfig: ideasConfig,
-            proactiveConfig: proactiveConfig, heartbeatConfig: heartbeatConfig, stagedFiles: stagedFilesStore, fanOut: engines.fanOutEngine,
+            proactiveConfig: proactiveConfig, heartbeatConfig: heartbeatConfig, stagedFiles: goalState.stagedFilesStore, fanOut: engines.fanOutEngine,
             policyStore: resolvedPolicyStore, egressSupervisor: egressSupervisor,
             mediaConfig: toolConfigs.media, emailConfig: toolConfigs.email,
             llmServerURLs: toolConfigs.llmServerURLs, workspaceConfig: workspaceConfig,
             workspaceStore: resolvedWorkspaceStore, notifier: webPush.combinedNotifier,
-            persona: persona, watchdog: watchdog, sovereignLedger: resolvedSovereignLedger,
-            onboarding: onboarding ?? OnboardingStore(dbPath: dbPath),
-            approvalDecisions: ApprovalDecisionLogStore(dbPath: dbPath),
+            persona: persona, watchdog: watchdog, sovereignLedger: goalState.sovereignLedger,
+            onboarding: onboarding ?? OnboardingStore(dbPath: goalState.dbPath),
+            approvalDecisions: ApprovalDecisionLogStore(dbPath: goalState.dbPath),
             pushSubscriptions: webPush.subscriptions, webPushSender: webPush.sender,
             mediaStore: resolvedMediaStore
         )
