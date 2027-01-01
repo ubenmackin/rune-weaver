@@ -27,15 +27,22 @@ enum RWAPIError: Error, LocalizedError, Sendable {
 
 /// Actor-isolated REST client with injectable `URLSession` for unit testing.
 actor RuneWeaverAPIClient {
-    private var payload: PairingPayload?
-    private let session: URLSession
-    private let decoder: JSONDecoder
-    private let encoder: JSONEncoder
+    var payload: PairingPayload?
+    let session: URLSession
+    let decoder: JSONDecoder
+    let encoder: JSONEncoder
 
-    init(payload: PairingPayload? = nil, session: URLSession = .shared) {
+    /// Media/voice bytes fetched with the Bearer token must never persist to disk.
+    private static let memoryOnlySession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 0, directory: nil)
+        return URLSession(configuration: config)
+    }()
+
+    init(payload: PairingPayload? = nil, session: URLSession = RuneWeaverAPIClient.memoryOnlySession) {
         self.payload = payload
         self.session = session
-        self.decoder = JSONDecoder()
+        self.decoder = FlexibleDateDecoder.makeJSONDecoder()
         self.encoder = JSONEncoder()
     }
 
@@ -117,7 +124,7 @@ actor RuneWeaverAPIClient {
 
     // MARK: - Transport
 
-    private func get<T: Decodable>(_ path: String, queryItems: [URLQueryItem] = []) async throws -> T {
+    func get<T: Decodable>(_ path: String, queryItems: [URLQueryItem] = []) async throws -> T {
         let data = try await send(method: "GET", path: path, queryItems: queryItems, body: nil)
         do {
             return try decoder.decode(T.self, from: data)
@@ -126,11 +133,13 @@ actor RuneWeaverAPIClient {
         }
     }
 
-    private func send(
+    func send(
         method: String,
         path: String,
         queryItems: [URLQueryItem] = [],
-        body: Data?
+        body: Data?,
+        contentType: String = "application/json",
+        timeoutInterval: TimeInterval = 15
     ) async throws -> Data {
         guard let payload else { throw RWAPIError.notPaired }
         guard var components = URLComponents(url: payload.serverURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
@@ -140,11 +149,11 @@ actor RuneWeaverAPIClient {
             components.queryItems = queryItems
         }
         guard let url = components.url else { throw RWAPIError.invalidURL }
-        var request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: timeoutInterval)
         request.httpMethod = method
         request.setValue("Bearer \(payload.token)", forHTTPHeaderField: "Authorization")
         if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
             request.httpBody = body
         }
 

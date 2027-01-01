@@ -38,6 +38,8 @@
 	<string>Scan pairing QR codes from your Mac Studio to connect Rune Weaver.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Speak to Rune Weaver in Voice Mode.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Transcribe your voice on-device when dictating to Rune Weaver.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

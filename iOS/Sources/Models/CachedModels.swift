@@ -90,12 +90,69 @@ final class CachedSpace {
     }
 }
 
+@Model
+final class CachedSession {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    var spaceID: UUID?
+    var source: String?
+    var messageCount: Int
+    var updatedAt: Date
+    var cachedAt: Date
+
+    init(
+        id: UUID,
+        title: String,
+        spaceID: UUID?,
+        source: String?,
+        messageCount: Int,
+        updatedAt: Date,
+        cachedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.spaceID = spaceID
+        self.source = source
+        self.messageCount = messageCount
+        self.updatedAt = updatedAt
+        self.cachedAt = cachedAt
+    }
+}
+
+@Model
+final class CachedMessage {
+    @Attribute(.unique) var id: UUID
+    var sessionID: UUID
+    var role: String
+    var content: String
+    var reasoning: String?
+    var createdAt: Date
+
+    init(
+        id: UUID,
+        sessionID: UUID,
+        role: String,
+        content: String,
+        reasoning: String? = nil,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.sessionID = sessionID
+        self.role = role
+        self.content = content
+        self.reasoning = reasoning
+        self.createdAt = createdAt
+    }
+}
+
 /// Builds the shared SwiftData container (in-memory for unit tests and previews).
 enum RWModelContainer {
     static let schema = Schema([
         CachedApproval.self,
         CachedBriefing.self,
-        CachedSpace.self
+        CachedSpace.self,
+        CachedSession.self,
+        CachedMessage.self
     ])
 
     @MainActor

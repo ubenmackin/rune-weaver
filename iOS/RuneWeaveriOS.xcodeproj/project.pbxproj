@@ -7,28 +7,47 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		012488310ED52CBAF5874823 /* ChatDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4AE81C6FFA171386A376D5C /* ChatDTOs.swift */; };
+		09F8BD192D56E3ABA0EC97E9 /* ChatComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 874A9A7974A91992677B5D87 /* ChatComposerView.swift */; };
 		2201C2118A5C5634C165FC63 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 02CA851518F0F087E274C80C /* Assets.xcassets */; };
 		2825F70E7F60B3549E8E2654 /* WorkPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C121BD086C18B970AC67BBC6 /* WorkPlaceholderView.swift */; };
+		2DD311D7AC67C2AB81B594B3 /* ChatStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */; };
+		2E3DAE58C3A03206BFD8B59F /* ChatRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC24FCBE52EF22930D480569 /* ChatRootView.swift */; };
+		2F49B65793B31BE8B7D7B386 /* ChatStore+Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ABE4866DC7EF519E336C279 /* ChatStore+Voice.swift */; };
+		37D3574EAB3C50105E9493B7 /* MarkdownSanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C1555DECEB849FCC88DFA21 /* MarkdownSanitizer.swift */; };
 		388A85DA7C85FA65223A9582 /* RuneWeaverAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */; };
 		38B7B0D0E5A023E9CF7C3940 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBA29166B1C89C3C2E46BA2D /* AppStore.swift */; };
 		3AA833F489219B838D3884DC /* AdaptiveRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AEC4C85CD229C3F5EE7C797 /* AdaptiveRootView.swift */; };
 		3ECE2DA7A3A3855FB0BC8C51 /* RuneWeaveriOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 616001F1CE9F5AB338E3AADE /* RuneWeaveriOSApp.swift */; };
+		40F1BC3A61ECD2E609ED6C4C /* ChatThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 490C355F3E951708F19BC973 /* ChatThreadView.swift */; };
 		438B3711BCC44B5214BE2C29 /* RuneWeaverAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */; };
+		5A5E35B94F2E6826B9CCCDB6 /* VoiceModeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1A73A76E8DEC52C48956F4 /* VoiceModeSheet.swift */; };
+		64492D59B97064ACDB17FD40 /* ChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17A5FE58FB5859E87B39A87 /* ChatStore.swift */; };
 		647BF5711CEB4315C6C46825 /* PairingPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */; };
 		65E7013162C644BF47AA1D30 /* DeviceLayoutClassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */; };
+		6930EF03F3A6701A9921E8B1 /* ChatSidebarPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B869F9717A1F155D182EA6C /* ChatSidebarPreferences.swift */; };
 		79D54F073EF498DB28E80379 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AD6FCB9EA89BE7E93594DDA /* QRScannerView.swift */; };
 		7BFBD9D3EAA373C24444E60E /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F635A5884721B636C843596 /* PairingView.swift */; };
 		7D9B51050D0924F5BF445564 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */; };
+		865FA416EB14D3AD89A8BB52 /* ChatStore+Cache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034805A172C1400C7D50A9AA /* ChatStore+Cache.swift */; };
+		87E86426460352C6EA798233 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6065840227321254DDA1833D /* SessionListView.swift */; };
+		89B719FC268E22A686BA22EF /* ChatDTOAndWSFrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */; };
 		8D166055773B5F74C311DE6B /* RuneWeaverWebSocketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965624726B2DE66566E8AC8B /* RuneWeaverWebSocketClient.swift */; };
 		907730DE78B69C3FAEF0B1AE /* CachedModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341E6B7EBBE27CE919B27031 /* CachedModels.swift */; };
+		A2618EDFDE6D6F4964A872BC /* VoiceDictationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 232A4B469F7AE0CD8BA07229 /* VoiceDictationService.swift */; };
+		A34BD3198BC64BC006389727 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = B020F6FFBCB07092F0F0C0F8 /* Textual */; };
 		A6FA5EAC8D6DC6834913F21F /* PairingPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = E12AC8FF6B782415B6338ABB /* PairingPayload.swift */; };
 		B96861B1114485748C003B87 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 489727E1FCB3AED12E2E7D8D /* InboxView.swift */; };
 		BA39A4FA548C85BD71F99CE5 /* RuneWeaverTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */; };
 		C924384B97AB15A542CF1CDD /* DeviceLayoutClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107E486AB9545BDC204C5E0E /* DeviceLayoutClass.swift */; };
 		D9B4008EA050BB1E41F35C86 /* AppStoreAndCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA7AE1CB3B0120EB6D793A31 /* AppStoreAndCacheTests.swift */; };
+		DD3320EE9DAB41A2DD962155 /* VoicePlaybackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2808C3671DEBB52415E0D942 /* VoicePlaybackService.swift */; };
 		E25422A953648D1FD9556D01 /* ServerDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C340969236E98C398AE7E0D5 /* ServerDTOs.swift */; };
-		ECF5BE92D40B1239C6C8A6FB /* ChatPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3116E3164A51E7B5F2DF2EA /* ChatPlaceholderView.swift */; };
+		E36332DE4A372147FDBA1C9F /* AutomationsListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E73623A5C2493EB889E3B3E /* AutomationsListSection.swift */; };
+		E5E637794928DACF02110E79 /* MessageBubbleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0C0DB26A2A8D32ED736A7A /* MessageBubbleView.swift */; };
+		EC069854BF185F8D4BBB7C0F /* RuneWeaverAPIClient+Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */; };
 		F9DC514A7405405E9FE77EAA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E46341C3E5965C5F2E48CF /* HomeView.swift */; };
+		FAA4F2C3DF8454F9036C1FA6 /* VoicePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 085337D68104289A5FA26BB6 /* VoicePreferences.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,13 +62,25 @@
 
 /* Begin PBXFileReference section */
 		02CA851518F0F087E274C80C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		034805A172C1400C7D50A9AA /* ChatStore+Cache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatStore+Cache.swift"; sourceTree = "<group>"; };
+		085337D68104289A5FA26BB6 /* VoicePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePreferences.swift; sourceTree = "<group>"; };
 		107E486AB9545BDC204C5E0E /* DeviceLayoutClass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLayoutClass.swift; sourceTree = "<group>"; };
 		1AEC4C85CD229C3F5EE7C797 /* AdaptiveRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveRootView.swift; sourceTree = "<group>"; };
+		232A4B469F7AE0CD8BA07229 /* VoiceDictationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationService.swift; sourceTree = "<group>"; };
+		2808C3671DEBB52415E0D942 /* VoicePlaybackService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePlaybackService.swift; sourceTree = "<group>"; };
 		341E6B7EBBE27CE919B27031 /* CachedModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachedModels.swift; sourceTree = "<group>"; };
+		3ABE4866DC7EF519E336C279 /* ChatStore+Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatStore+Voice.swift"; sourceTree = "<group>"; };
 		3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPayloadTests.swift; sourceTree = "<group>"; };
+		3C1555DECEB849FCC88DFA21 /* MarkdownSanitizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSanitizer.swift; sourceTree = "<group>"; };
 		3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverAPIClient.swift; sourceTree = "<group>"; };
 		489727E1FCB3AED12E2E7D8D /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
+		490C355F3E951708F19BC973 /* ChatThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatThreadView.swift; sourceTree = "<group>"; };
+		4E73623A5C2493EB889E3B3E /* AutomationsListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationsListSection.swift; sourceTree = "<group>"; };
+		5F0C0DB26A2A8D32ED736A7A /* MessageBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBubbleView.swift; sourceTree = "<group>"; };
+		6065840227321254DDA1833D /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		616001F1CE9F5AB338E3AADE /* RuneWeaveriOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaveriOSApp.swift; sourceTree = "<group>"; };
+		6B869F9717A1F155D182EA6C /* ChatSidebarPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSidebarPreferences.swift; sourceTree = "<group>"; };
+		874A9A7974A91992677B5D87 /* ChatComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatComposerView.swift; sourceTree = "<group>"; };
 		8AD6FCB9EA89BE7E93594DDA /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTokenStore.swift; sourceTree = "<group>"; };
 		8F635A5884721B636C843596 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
@@ -58,21 +89,39 @@
 		BAF47EA85AC34B8CB2AF5614 /* RuneWeaveriOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RuneWeaveriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverAPIClientTests.swift; sourceTree = "<group>"; };
 		C121BD086C18B970AC67BBC6 /* WorkPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkPlaceholderView.swift; sourceTree = "<group>"; };
-		C3116E3164A51E7B5F2DF2EA /* ChatPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPlaceholderView.swift; sourceTree = "<group>"; };
 		C340969236E98C398AE7E0D5 /* ServerDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDTOs.swift; sourceTree = "<group>"; };
+		C4AE81C6FFA171386A376D5C /* ChatDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDTOs.swift; sourceTree = "<group>"; };
+		CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RuneWeaverAPIClient+Chat.swift"; sourceTree = "<group>"; };
+		CC1A73A76E8DEC52C48956F4 /* VoiceModeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeSheet.swift; sourceTree = "<group>"; };
+		D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStoreTests.swift; sourceTree = "<group>"; };
 		D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLayoutClassTests.swift; sourceTree = "<group>"; };
+		DC24FCBE52EF22930D480569 /* ChatRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRootView.swift; sourceTree = "<group>"; };
 		E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneWeaverTheme.swift; sourceTree = "<group>"; };
 		E12AC8FF6B782415B6338ABB /* PairingPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingPayload.swift; sourceTree = "<group>"; };
 		E26C7572F8144F4ACF89080C /* RuneWeaveriOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RuneWeaveriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDTOAndWSFrameTests.swift; sourceTree = "<group>"; };
 		EA7AE1CB3B0120EB6D793A31 /* AppStoreAndCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreAndCacheTests.swift; sourceTree = "<group>"; };
 		EBA29166B1C89C3C2E46BA2D /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		F17A5FE58FB5859E87B39A87 /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		666D918969404F1AC14F14DC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A34BD3198BC64BC006389727 /* Textual in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		001812B9391FC75F730A61CA /* Models */ = {
 			isa = PBXGroup;
 			children = (
 				341E6B7EBBE27CE919B27031 /* CachedModels.swift */,
+				C4AE81C6FFA171386A376D5C /* ChatDTOs.swift */,
 				C340969236E98C398AE7E0D5 /* ServerDTOs.swift */,
 			);
 			path = Models;
@@ -102,6 +151,7 @@
 				8C2D26331AF156071773E8ED /* KeychainTokenStore.swift */,
 				E12AC8FF6B782415B6338ABB /* PairingPayload.swift */,
 				3C7DBBF7DEA03BFC8B070AB2 /* RuneWeaverAPIClient.swift */,
+				CB40493D691AA91ED9D2D1A2 /* RuneWeaverAPIClient+Chat.swift */,
 				965624726B2DE66566E8AC8B /* RuneWeaverWebSocketClient.swift */,
 			);
 			path = Networking;
@@ -136,7 +186,17 @@
 		8306B8F35A6005AB035C90A0 /* Chat */ = {
 			isa = PBXGroup;
 			children = (
-				C3116E3164A51E7B5F2DF2EA /* ChatPlaceholderView.swift */,
+				4E73623A5C2493EB889E3B3E /* AutomationsListSection.swift */,
+				874A9A7974A91992677B5D87 /* ChatComposerView.swift */,
+				DC24FCBE52EF22930D480569 /* ChatRootView.swift */,
+				6B869F9717A1F155D182EA6C /* ChatSidebarPreferences.swift */,
+				F17A5FE58FB5859E87B39A87 /* ChatStore.swift */,
+				034805A172C1400C7D50A9AA /* ChatStore+Cache.swift */,
+				3ABE4866DC7EF519E336C279 /* ChatStore+Voice.swift */,
+				490C355F3E951708F19BC973 /* ChatThreadView.swift */,
+				3C1555DECEB849FCC88DFA21 /* MarkdownSanitizer.swift */,
+				5F0C0DB26A2A8D32ED736A7A /* MessageBubbleView.swift */,
+				6065840227321254DDA1833D /* SessionListView.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -145,6 +205,8 @@
 			isa = PBXGroup;
 			children = (
 				EA7AE1CB3B0120EB6D793A31 /* AppStoreAndCacheTests.swift */,
+				E316DD104DD7C169AAAC2620 /* ChatDTOAndWSFrameTests.swift */,
+				D3D4FF0B89790F2B7B833B43 /* ChatStoreTests.swift */,
 				D966541683BB8AC01ECC3492 /* DeviceLayoutClassTests.swift */,
 				3AC9CDA578FA6CD6F5E2D1AC /* PairingPayloadTests.swift */,
 				BC45A37A6A802E31FB9302AE /* RuneWeaverAPIClientTests.swift */,
@@ -158,6 +220,17 @@
 				E03762EA181334BD00662F72 /* RuneWeaverTheme.swift */,
 			);
 			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		A7456E54B8A00D95731CB805 /* Voice */ = {
+			isa = PBXGroup;
+			children = (
+				232A4B469F7AE0CD8BA07229 /* VoiceDictationService.swift */,
+				CC1A73A76E8DEC52C48956F4 /* VoiceModeSheet.swift */,
+				2808C3671DEBB52415E0D942 /* VoicePlaybackService.swift */,
+				085337D68104289A5FA26BB6 /* VoicePreferences.swift */,
+			);
+			path = Voice;
 			sourceTree = "<group>";
 		};
 		A95F07AB5D88AC812EE2186E /* Sources */ = {
@@ -180,6 +253,7 @@
 				062386FC7E2494734C3F5A43 /* Home */,
 				EBE42C56BDAD4D0CF4A9B434 /* Inbox */,
 				78E16798048FF9431C8D8730 /* Pairing */,
+				A7456E54B8A00D95731CB805 /* Voice */,
 				1E6CD1CE09F66691363E10C5 /* Work */,
 			);
 			path = Features;
@@ -238,6 +312,7 @@
 			buildPhases = (
 				C4A31F9023E8BA7B279B9DA8 /* Sources */,
 				63CC9C6CD4E868DB8CF008F0 /* Resources */,
+				666D918969404F1AC14F14DC /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -245,6 +320,7 @@
 			);
 			name = RuneWeaveriOS;
 			packageProductDependencies = (
+				B020F6FFBCB07092F0F0C0F8 /* Textual */,
 			);
 			productName = RuneWeaveriOS;
 			productReference = BAF47EA85AC34B8CB2AF5614 /* RuneWeaveriOS.app */;
@@ -274,6 +350,9 @@
 			);
 			mainGroup = 0A568AAE912F4A5158C1DB44;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A1BD02E647F86569A9AD90BC /* XCRemoteSwiftPackageReference "textual" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3DE1029A00225F24FC7D0744 /* Products */;
 			projectDirPath = "";
@@ -303,20 +382,36 @@
 			files = (
 				3AA833F489219B838D3884DC /* AdaptiveRootView.swift in Sources */,
 				38B7B0D0E5A023E9CF7C3940 /* AppStore.swift in Sources */,
+				E36332DE4A372147FDBA1C9F /* AutomationsListSection.swift in Sources */,
 				907730DE78B69C3FAEF0B1AE /* CachedModels.swift in Sources */,
-				ECF5BE92D40B1239C6C8A6FB /* ChatPlaceholderView.swift in Sources */,
+				09F8BD192D56E3ABA0EC97E9 /* ChatComposerView.swift in Sources */,
+				012488310ED52CBAF5874823 /* ChatDTOs.swift in Sources */,
+				2E3DAE58C3A03206BFD8B59F /* ChatRootView.swift in Sources */,
+				6930EF03F3A6701A9921E8B1 /* ChatSidebarPreferences.swift in Sources */,
+				865FA416EB14D3AD89A8BB52 /* ChatStore+Cache.swift in Sources */,
+				2F49B65793B31BE8B7D7B386 /* ChatStore+Voice.swift in Sources */,
+				64492D59B97064ACDB17FD40 /* ChatStore.swift in Sources */,
+				40F1BC3A61ECD2E609ED6C4C /* ChatThreadView.swift in Sources */,
 				C924384B97AB15A542CF1CDD /* DeviceLayoutClass.swift in Sources */,
 				F9DC514A7405405E9FE77EAA /* HomeView.swift in Sources */,
 				B96861B1114485748C003B87 /* InboxView.swift in Sources */,
 				7D9B51050D0924F5BF445564 /* KeychainTokenStore.swift in Sources */,
+				37D3574EAB3C50105E9493B7 /* MarkdownSanitizer.swift in Sources */,
+				E5E637794928DACF02110E79 /* MessageBubbleView.swift in Sources */,
 				A6FA5EAC8D6DC6834913F21F /* PairingPayload.swift in Sources */,
 				7BFBD9D3EAA373C24444E60E /* PairingView.swift in Sources */,
 				79D54F073EF498DB28E80379 /* QRScannerView.swift in Sources */,
+				EC069854BF185F8D4BBB7C0F /* RuneWeaverAPIClient+Chat.swift in Sources */,
 				388A85DA7C85FA65223A9582 /* RuneWeaverAPIClient.swift in Sources */,
 				BA39A4FA548C85BD71F99CE5 /* RuneWeaverTheme.swift in Sources */,
 				8D166055773B5F74C311DE6B /* RuneWeaverWebSocketClient.swift in Sources */,
 				3ECE2DA7A3A3855FB0BC8C51 /* RuneWeaveriOSApp.swift in Sources */,
 				E25422A953648D1FD9556D01 /* ServerDTOs.swift in Sources */,
+				87E86426460352C6EA798233 /* SessionListView.swift in Sources */,
+				A2618EDFDE6D6F4964A872BC /* VoiceDictationService.swift in Sources */,
+				5A5E35B94F2E6826B9CCCDB6 /* VoiceModeSheet.swift in Sources */,
+				DD3320EE9DAB41A2DD962155 /* VoicePlaybackService.swift in Sources */,
+				FAA4F2C3DF8454F9036C1FA6 /* VoicePreferences.swift in Sources */,
 				2825F70E7F60B3549E8E2654 /* WorkPlaceholderView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -326,6 +421,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				D9B4008EA050BB1E41F35C86 /* AppStoreAndCacheTests.swift in Sources */,
+				89B719FC268E22A686BA22EF /* ChatDTOAndWSFrameTests.swift in Sources */,
+				2DD311D7AC67C2AB81B594B3 /* ChatStoreTests.swift in Sources */,
 				65E7013162C644BF47AA1D30 /* DeviceLayoutClassTests.swift in Sources */,
 				647BF5711CEB4315C6C46825 /* PairingPayloadTests.swift in Sources */,
 				438B3711BCC44B5214BE2C29 /* RuneWeaverAPIClientTests.swift in Sources */,
@@ -604,6 +701,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A1BD02E647F86569A9AD90BC /* XCRemoteSwiftPackageReference "textual" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/textual.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B020F6FFBCB07092F0F0C0F8 /* Textual */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1BD02E647F86569A9AD90BC /* XCRemoteSwiftPackageReference "textual" */;
+			productName = Textual;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = BC093C675A5C833B95F5E9EC /* Project object */;
 }

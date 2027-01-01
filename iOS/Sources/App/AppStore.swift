@@ -2,8 +2,20 @@
 
 import Foundation
 import Observation
+import OSLog
 import SwiftData
 import SwiftUI
+
+private let appStoreLogger = Logger(subsystem: "com.volcrypt.RuneWeaver", category: "AppStore")
+
+private func fetchEndpoint<T: Sendable>(_ name: String, operation: () async throws -> T) async -> Result<T, Error> {
+    do {
+        return try await .success(operation())
+    } catch {
+        appStoreLogger.warning("Refresh endpoint \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+        return .failure(error)
+    }
+}
 
 @Observable
 @MainActor
@@ -29,11 +41,13 @@ final class AppStore {
     var stagedFiles: [StagedFileDTO] = []
     var personaColor: String = "violet"
 
+    let apiClient: RuneWeaverAPIClient
+    let wsClient: RuneWeaverWebSocketClient
+    let modelContext: ModelContext?
+    var chatStore: ChatStore
     private let credentialsStore: any CredentialsStoring
-    private let apiClient: RuneWeaverAPIClient
-    private let wsClient: RuneWeaverWebSocketClient
-    private let modelContext: ModelContext?
     private var toastTask: Task<Void, Never>?
+    private var liveRefreshTask: Task<Void, Never>?
 
     var isPaired: Bool { credentials != nil }
 
@@ -68,6 +82,7 @@ final class AppStore {
         self.apiClient = apiClient
         self.wsClient = wsClient
         self.modelContext = modelContext
+        self.chatStore = ChatStore(apiClient: apiClient, wsClient: wsClient, modelContext: modelContext)
         self.credentials = credentialsStore.load()
 
         if ProcessInfo.processInfo.arguments.contains("-RuneWeaverScreenshots") {
@@ -108,7 +123,11 @@ final class AppStore {
     }
 
     func unpair() async {
+        liveRefreshTask?.cancel()
+        liveRefreshTask = nil
         await wsClient.stop()
+        // Purge any media cached during the session lifetime before credentials go away.
+        URLCache.shared.removeAllCachedResponses()
         credentialsStore.clear()
         credentials = nil
         health = nil
@@ -120,7 +139,13 @@ final class AppStore {
         waits = []
         spaces = []
         stagedFiles = []
+        chatStore.reset()
         showToast("Disconnected")
+    }
+
+    func openNewChat(spaceID: UUID? = nil) {
+        chatStore.startNewDraft(spaceID: spaceID)
+        selectedTab = .chat
     }
 
     func handleDeepLink(_ url: URL) async {
@@ -148,24 +173,29 @@ final class AppStore {
             return
         }
 
-        async let approvalsReq = try? apiClient.fetchApprovals()
-        async let historyReq = try? apiClient.fetchApprovalHistory()
-        async let briefingsReq = try? apiClient.fetchBriefings()
-        async let runsReq = try? apiClient.fetchRuns(limit: 20)
-        async let jobsReq = try? apiClient.fetchJobs()
-        async let waitsReq = try? apiClient.fetchWaits()
-        async let spacesReq = try? apiClient.fetchSpaces()
-        async let stagedReq = try? apiClient.fetchStagedFiles()
+        let client = apiClient
+        async let approvalsReq = fetchEndpoint("approvals") { try await client.fetchApprovals() }
+        async let historyReq = fetchEndpoint("approvalHistory") { try await client.fetchApprovalHistory() }
+        async let briefingsReq = fetchEndpoint("briefings") { try await client.fetchBriefings() }
+        async let runsReq = fetchEndpoint("runs") { try await client.fetchRuns(limit: 20) }
+        async let jobsReq = fetchEndpoint("jobs") { try await client.fetchJobs() }
+        async let waitsReq = fetchEndpoint("waits") { try await client.fetchWaits() }
+        async let spacesReq = fetchEndpoint("spaces") { try await client.fetchSpaces() }
+        async let stagedReq = fetchEndpoint("stagedFiles") { try await client.fetchStagedFiles() }
 
-        if let val = await approvalsReq { approvals = val }
-        if let val = await historyReq { approvalHistory = val }
-        if let val = await briefingsReq { briefings = val }
-        if let val = await runsReq { runs = val }
-        if let val = await jobsReq { jobs = val }
-        if let val = await waitsReq { waits = val }
-        if let val = await spacesReq { spaces = val }
-        if let val = await stagedReq { stagedFiles = val }
+        let batch = await RefreshBatch(
+            approvals: approvalsReq,
+            history: historyReq,
+            briefings: briefingsReq,
+            runs: runsReq,
+            jobs: jobsReq,
+            waits: waitsReq,
+            spaces: spacesReq,
+            staged: stagedReq
+        )
+        applyRefreshResults(batch)
 
+        await chatStore.loadSessions(silent: true)
         syncCache()
     }
 
@@ -177,8 +207,10 @@ final class AppStore {
             if let removed {
                 showToast(approved ? "Approved \(removed.toolName)" : "Denied \(removed.toolName)")
             }
-            if let history = try? await apiClient.fetchApprovalHistory() {
-                approvalHistory = history
+            do {
+                approvalHistory = try await apiClient.fetchApprovalHistory()
+            } catch {
+                appStoreLogger.warning("Failed to refresh approval history after decision: \(error.localizedDescription, privacy: .public)")
             }
             syncCache()
         } catch {
@@ -217,7 +249,7 @@ final class AppStore {
     func showToast(_ text: String) {
         toastTask?.cancel()
         toastMessage = text
-        toastTask = Task { @MainActor [weak self] in
+        toastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_200_000_000)
             guard !Task.isCancelled else { return }
             self?.toastMessage = nil
@@ -226,18 +258,7 @@ final class AppStore {
 
     private func startLiveStream(credentials: PairingPayload) async {
         await wsClient.start(payload: credentials) { [weak self] event in
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                switch event {
-                case .connected:
-                    self.isReachable = true
-                case .disconnected:
-                    break
-                case .approvalsChanged, .runsChanged, .briefingsChanged, .schedulerJobsChanged,
-                     .waitsChanged, .spacesChanged, .healthUpdated:
-                    Task { await self.refreshAll() }
-                }
-            }
+            await self?.handleWebSocketEvent(event)
         }
     }
 
@@ -372,5 +393,66 @@ final class AppStore {
                 jobCount: 2
             )
         ]
+    }
+}
+
+private struct RefreshBatch {
+    let approvals: Result<[PermissionRequestDTO], Error>
+    let history: Result<[ApprovalHistoryEntryDTO], Error>
+    let briefings: Result<[BriefingItemDTO], Error>
+    let runs: Result<[RunLogDTO], Error>
+    let jobs: Result<[SchedulerJobDTO], Error>
+    let waits: Result<[WaitConditionDTO], Error>
+    let spaces: Result<[SpaceSummaryDTO], Error>
+    let staged: Result<[StagedFileDTO], Error>
+}
+
+extension AppStore {
+    private func applyRefreshResults(_ batch: RefreshBatch) {
+        var failures: [Error] = []
+        func apply<T>(_ result: Result<T, Error>, assign: (T) -> Void) {
+            switch result {
+            case let .success(value):
+                assign(value)
+            case let .failure(error):
+                failures.append(error)
+            }
+        }
+
+        apply(batch.approvals) { approvals = $0 }
+        apply(batch.history) { approvalHistory = $0 }
+        apply(batch.briefings) { briefings = $0 }
+        apply(batch.runs) { runs = $0 }
+        apply(batch.jobs) { jobs = $0 }
+        apply(batch.waits) { waits = $0 }
+        apply(batch.spaces) { spaces = $0 }
+        apply(batch.staged) { stagedFiles = $0 }
+
+        if let unauthorized = failures.first(where: { error in
+            if case RWAPIError.unauthorized = error { return true }
+            return false
+        }) {
+            lastError = unauthorized.localizedDescription
+        } else if failures.count == 8, let firstFailure = failures.first {
+            lastError = firstFailure.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func handleWebSocketEvent(_ event: WSIncomingEvent) {
+        switch event {
+        case .connected:
+            isReachable = true
+        case .disconnected:
+            break
+        case .approvalsChanged, .runsChanged, .briefingsChanged, .schedulerJobsChanged,
+             .waitsChanged, .spacesChanged, .healthUpdated:
+            liveRefreshTask?.cancel()
+            liveRefreshTask = Task { [weak self] in
+                await self?.refreshAll()
+            }
+        case let .chat(chatEvent):
+            chatStore.handle(event: chatEvent)
+        }
     }
 }

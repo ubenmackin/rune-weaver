@@ -20,6 +20,7 @@ struct PairingView: View {
                     if store.isPaired, let health = store.health {
                         systemDetailsCard(health: health)
                     }
+                    voicePreferencesCard
                     pairingCard
                     if store.isPaired {
                         unpairButton
@@ -103,6 +104,45 @@ struct PairingView: View {
                     ? (heartbeat.inQuietHours == true ? "Quiet hours" : "Active")
                     : "Off"
                 detailRow(label: "Heartbeat", value: state)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .rwCard()
+    }
+
+    private var voicePreferencesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RWSectionLabel(text: "Voice (This Device)")
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Dictation")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(RWColors.textSecondary)
+                Picker("Dictation", selection: $store.chatStore.voicePreferences.sttPreference) {
+                    ForEach(VoiceSTTPreference.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text(store.chatStore.voicePreferences.sttPreference.detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(RWColors.textTertiary)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Spoken Replies")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(RWColors.textSecondary)
+                Picker("Spoken Replies", selection: $store.chatStore.voicePreferences.ttsPreference) {
+                    ForEach(VoiceTTSPreference.allCases) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text(store.chatStore.voicePreferences.ttsPreference.detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(RWColors.textTertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

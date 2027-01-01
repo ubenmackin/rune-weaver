@@ -3,21 +3,35 @@
 import SwiftUI
 
 #if !targetEnvironment(simulator)
-    import AVFoundation
+    import Vision
+    import VisionKit
 #endif
 
 struct QRScannerView: View {
-    let onScan: (String) -> Void
+    let onScan: @MainActor (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var pastedURI = ""
+    @State private var scannerError: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
                 #if targetEnvironment(simulator)
-                    simulatorFallback
+                    manualFallback(
+                        title: "Simulator Camera Unavailable",
+                        message: "Paste a `runeweaver://pair?url=...&token=...` URI from your Mac menu bar to test pairing."
+                    )
                 #else
-                    DeviceQRCameraView(onScan: onScan)
+                    if DataScannerViewController.isSupported,
+                       DataScannerViewController.isAvailable,
+                       scannerError == nil
+                    {
+                        DeviceQRCameraView(
+                            onScan: onScan,
+                            onError: { message in
+                                scannerError = message
+                            }
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -26,11 +40,17 @@ struct QRScannerView: View {
                         .padding(.horizontal, 20)
                         .frame(maxHeight: 360)
 
-                    Text("Point your camera at the Pair iOS App QR code in the Rune Weaver macOS menu bar.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(RWColors.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
+                        Text("Point your camera at the Pair iOS App QR code in the Rune Weaver macOS menu bar.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(RWColors.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 28)
+                    } else {
+                        manualFallback(
+                            title: "Camera Scanner Unavailable",
+                            message: scannerError ?? "Camera QR scanning is unavailable on this device. Paste a `runeweaver://pair?url=...&token=...` URI instead."
+                        )
+                    }
                 #endif
 
                 Spacer()
@@ -49,18 +69,18 @@ struct QRScannerView: View {
         .preferredColorScheme(.dark)
     }
 
-    private var simulatorFallback: some View {
+    private func manualFallback(title: String, message: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "qrcode.viewfinder")
                     .font(.system(size: 22))
                     .foregroundStyle(RWColors.accentViolet)
-                Text("Simulator Camera Unavailable")
+                Text(title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(RWColors.textPrimary)
             }
 
-            Text("Paste a `runeweaver://pair?url=...&token=...` URI from your Mac menu bar to test pairing.")
+            Text(message)
                 .font(.system(size: 12.5))
                 .foregroundStyle(RWColors.textSecondary)
 
@@ -96,77 +116,62 @@ struct QRScannerView: View {
 }
 
 #if !targetEnvironment(simulator)
-    private struct DeviceQRCameraView: UIViewRepresentable {
-        let onScan: (String) -> Void
+    private struct DeviceQRCameraView: UIViewControllerRepresentable {
+        let onScan: @MainActor (String) -> Void
+        let onError: @MainActor (String) -> Void
 
         func makeCoordinator() -> Coordinator {
             Coordinator(onScan: onScan)
         }
 
-        func makeUIView(context: Context) -> CameraPreviewView {
-            let view = CameraPreviewView()
-            let session = AVCaptureSession()
-            context.coordinator.session = session
-
-            guard let device = AVCaptureDevice.default(for: .video),
-                  let input = try? AVCaptureDeviceInput(device: device),
-                  session.canAddInput(input)
-            else { return view }
-
-            session.addInput(input)
-
-            let output = AVCaptureMetadataOutput()
-            if session.canAddOutput(output) {
-                session.addOutput(output)
-                output.setMetadataObjectsDelegate(context.coordinator, queue: .main)
-                output.metadataObjectTypes = [.qr]
+        func makeUIViewController(context: Context) -> DataScannerViewController {
+            let controller = DataScannerViewController(
+                recognizedDataTypes: [.barcode(symbologies: [.qr])],
+                qualityLevel: .balanced,
+                recognizesMultipleItems: false,
+                isGuidanceEnabled: true,
+                isHighlightingEnabled: true
+            )
+            controller.delegate = context.coordinator
+            do {
+                try controller.startScanning()
+            } catch {
+                onError("Could not start QR scanner: \(error.localizedDescription)")
             }
-
-            view.previewLayer?.session = session
-            view.previewLayer?.videoGravity = .resizeAspectFill
-            DispatchQueue.global(qos: .userInitiated).async {
-                session.startRunning()
-            }
-            return view
+            return controller
         }
 
-        func updateUIView(_: CameraPreviewView, context _: Context) {}
+        func updateUIViewController(_: DataScannerViewController, context _: Context) {}
 
-        static func dismantleUIView(_: CameraPreviewView, coordinator: Coordinator) {
-            coordinator.session?.stopRunning()
-        }
-
-        final class CameraPreviewView: UIView {
-            override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-            var previewLayer: AVCaptureVideoPreviewLayer? {
-                layer as? AVCaptureVideoPreviewLayer
-            }
+        static func dismantleUIViewController(_ uiViewController: DataScannerViewController, coordinator _: Coordinator) {
+            uiViewController.stopScanning()
         }
 
         @MainActor
-        final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
-            var session: AVCaptureSession?
+        final class Coordinator: NSObject, DataScannerViewControllerDelegate {
             private var didEmit = false
-            private let onScan: (String) -> Void
+            private let onScan: @MainActor (String) -> Void
 
-            init(onScan: @escaping (String) -> Void) {
+            init(onScan: @escaping @MainActor (String) -> Void) {
                 self.onScan = onScan
             }
 
-            nonisolated func metadataOutput(
-                _: AVCaptureMetadataOutput,
-                didOutput metadataObjects: [AVMetadataObject],
-                from _: AVCaptureConnection
+            func dataScanner(
+                _ dataScanner: DataScannerViewController,
+                didAdd addedItems: [RecognizedItem],
+                allItems _: [RecognizedItem]
             ) {
-                guard let readable = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
-                      readable.type == .qr,
-                      let stringValue = readable.stringValue
-                else { return }
-                Task { @MainActor [weak self] in
-                    guard let self, !self.didEmit else { return }
-                    self.didEmit = true
-                    self.session?.stopRunning()
-                    self.onScan(stringValue)
+                guard !didEmit else { return }
+                for item in addedItems {
+                    if case let .barcode(barcode) = item,
+                       let value = barcode.payloadStringValue,
+                       !value.isEmpty
+                    {
+                        didEmit = true
+                        dataScanner.stopScanning()
+                        onScan(value)
+                        return
+                    }
                 }
             }
         }
