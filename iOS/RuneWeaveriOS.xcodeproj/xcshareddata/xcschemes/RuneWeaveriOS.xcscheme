@@ -63,6 +63,9 @@
             default = "YES"
             reference = "container:Support/TestPlans/RuneWeaveriOS.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:Support/TestPlans/RuneWeaveriOSScreenshots.xctestplan">
+         </TestPlanReference>
       </TestPlans>
       <MacroExpansion>
          <BuildableReference

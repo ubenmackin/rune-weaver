@@ -47,6 +47,7 @@ struct AutomationSessionGroups: Equatable, Sendable {
 /// High-level state of the Voice Mode sheet.
 enum VoicePhase: Equatable, Sendable {
     case idle
+    case starting
     case listening
     case transcribing
     case thinking
@@ -93,10 +94,11 @@ final class ChatStore {
     let modelContext: ModelContext?
     var voicePreferences: VoicePreferencesStore
     var sidebarPreferences: ChatSidebarPreferencesStore
-    let speechRecognizer = OnDeviceSpeechRecognizer()
-    let audioRecorder = VoiceAudioRecorder()
+    var speechRecognizer: any VoiceDictationControlling = OnDeviceSpeechRecognizer()
+    var audioRecorder: any VoiceAudioRecordingControlling = VoiceAudioRecorder()
     let playbackService = VoicePlaybackService()
     var activeDictationUsesMac = false
+    var voiceStartGeneration: UInt64 = 0
     var voiceStatusTask: Task<Void, Never>?
     var sessionsRefreshTask: Task<Void, Never>?
 

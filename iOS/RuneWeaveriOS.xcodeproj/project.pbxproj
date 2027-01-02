@@ -645,6 +645,9 @@
 						DevelopmentTeam = LYYD96F2J8;
 						ProvisioningStyle = Automatic;
 					};
+					6B8949F8A5D4D1E61A5E6843 = {
+						DevelopmentTeam = LYYD96F2J8;
+					};
 					B0E9FEEE2455265FC9DB3EAD = {
 						DevelopmentTeam = LYYD96F2J8;
 						ProvisioningStyle = Automatic;
@@ -1103,6 +1106,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEVELOPMENT_TEAM = LYYD96F2J8;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1186,6 +1190,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
+				DEVELOPMENT_TEAM = LYYD96F2J8;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

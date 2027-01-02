@@ -165,57 +165,85 @@ extension ChatStore {
             await stopAndSendVoice()
             return
         }
+        if voicePhase == .starting {
+            return
+        }
+        voiceStartGeneration &+= 1
+        let generation = voiceStartGeneration
         playbackService.stop()
         voiceTranscript = ""
         voiceReplyCaption = ""
         voiceAudioLevel = 0
-        await refreshVoiceStatus()
+        voicePhase = .starting
+
+        if voiceStatus == nil, voiceStatusTask == nil {
+            voiceStatusTask = Task { [weak self] in
+                await self?.refreshVoiceStatus()
+                self?.voiceStatusTask = nil
+            }
+        }
 
         if voicePreferences.sttPreference == .onDevice {
             let result = await speechRecognizer.start(
                 onTranscript: { [weak self] text in self?.voiceTranscript = text },
                 onLevel: { [weak self] level in self?.voiceAudioLevel = level },
                 onError: { [weak self] message in
-                    guard let self, self.voicePhase == .listening else { return }
+                    guard let self, self.voicePhase == .listening || self.voicePhase == .starting else { return }
+                    _ = self.speechRecognizer.stop()
                     self.voicePhase = .error(message)
                 }
             )
+            guard voiceStartGeneration == generation else {
+                _ = speechRecognizer.stop()
+                return
+            }
             switch result {
             case .started:
                 activeDictationUsesMac = false
                 voicePhase = .listening
+            case .cancelled:
+                if voicePhase == .starting { voicePhase = .idle }
             case .unavailable:
-                await startMacWhisperFallback()
+                await startMacWhisperFallback(generation: generation)
             }
         } else {
-            await startMacWhisperFallback()
+            await startMacWhisperFallback(generation: generation)
         }
     }
 
-    private func startMacWhisperFallback() async {
+    private func startMacWhisperFallback(generation: UInt64) async {
         let result = await audioRecorder.start { [weak self] level in
             self?.voiceAudioLevel = level
+        }
+        guard voiceStartGeneration == generation else {
+            audioRecorder.stopAndDiscard()
+            return
         }
         switch result {
         case .started:
             activeDictationUsesMac = true
             voicePhase = .listening
+        case .cancelled:
+            if voicePhase == .starting { voicePhase = .idle }
         case let .unavailable(reason):
             voicePhase = .error(reason)
         }
     }
 
     func stopAndSendVoice() async {
+        let generation = voiceStartGeneration
         voiceAudioLevel = 0
         if activeDictationUsesMac {
             voicePhase = .transcribing
             do {
-                let audioData = try audioRecorder.stopAndReadData()
+                let audioData = try await audioRecorder.stopAndReadData()
+                guard voiceStartGeneration == generation else { return }
                 guard !audioData.isEmpty else {
                     voicePhase = .error("No audio captured.")
                     return
                 }
                 let result = try await apiClient.transcribeAudio(data: audioData)
+                guard voiceStartGeneration == generation else { return }
                 let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else {
                     voicePhase = .error("Did not catch anything to send.")
@@ -224,6 +252,7 @@ extension ChatStore {
                 voiceTranscript = text
                 await sendMessage(text: text, speakResponse: true)
             } catch {
+                guard voiceStartGeneration == generation else { return }
                 voicePhase = .error(error.localizedDescription)
             }
         } else {
@@ -238,6 +267,7 @@ extension ChatStore {
     }
 
     func interruptVoice() async {
+        voiceStartGeneration &+= 1
         playbackService.stop()
         _ = speechRecognizer.stop()
         audioRecorder.stopAndDiscard()
@@ -248,6 +278,7 @@ extension ChatStore {
     }
 
     func stopVoiceImmediately() {
+        voiceStartGeneration &+= 1
         playbackService.stop()
         _ = speechRecognizer.stop()
         audioRecorder.stopAndDiscard()
