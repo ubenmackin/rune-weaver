@@ -49,6 +49,7 @@ final class AppStore {
     private let credentialsStore: any CredentialsStoring
     private var toastTask: Task<Void, Never>?
     private var liveRefreshTask: Task<Void, Never>?
+    private var lastRefreshAt: Date?
 
     var isPaired: Bool { credentials != nil }
 
@@ -132,6 +133,7 @@ final class AppStore {
         WidgetSnapshotStore.clear()
         liveRefreshTask?.cancel()
         liveRefreshTask = nil
+        lastRefreshAt = nil
         await wsClient.stop()
         // Purge any media cached during the session lifetime before credentials go away.
         URLCache.shared.removeAllCachedResponses()
@@ -183,6 +185,14 @@ final class AppStore {
         }
     }
 
+    func refreshIfStale(minInterval: TimeInterval = 2) async {
+        guard !ProcessInfo.processInfo.arguments.contains("-RuneWeaverScreenshots"), credentials != nil, !isRefreshing else { return }
+        if let lastRefreshAt, Date().timeIntervalSince(lastRefreshAt) < minInterval {
+            return
+        }
+        await refreshAll()
+    }
+
     func refreshAll() async {
         guard credentials != nil, !isRefreshing else { return }
         isRefreshing = true
@@ -207,6 +217,8 @@ final class AppStore {
         async let waitsReq = fetchEndpoint("waits") { try await client.fetchWaits() }
         async let spacesReq = fetchEndpoint("spaces") { try await client.fetchSpaces() }
         async let stagedReq = fetchEndpoint("stagedFiles") { try await client.fetchStagedFiles() }
+        async let sessionsTask: Void = chatStore.loadSessions(silent: true)
+        async let workTask: Void = workStore.loadWorkLists(silent: true)
 
         let batch = await RefreshBatch(
             approvals: approvalsReq,
@@ -218,10 +230,10 @@ final class AppStore {
             spaces: spacesReq,
             staged: stagedReq
         )
+        _ = await (sessionsTask, workTask)
         applyRefreshResults(batch)
+        lastRefreshAt = Date()
 
-        await chatStore.loadSessions(silent: true)
-        await workStore.loadWorkLists(silent: true)
         workStore.syncCache(jobs: jobs, waits: waits)
         syncCache()
         syncWidgetAndLiveActivity()
@@ -344,6 +356,10 @@ extension AppStore {
         switch event {
         case .connected:
             isReachable = true
+            liveRefreshTask?.cancel()
+            liveRefreshTask = Task { [weak self] in
+                await self?.refreshIfStale(minInterval: 1)
+            }
         case .disconnected:
             break
         case .approvalsChanged, .runsChanged, .briefingsChanged, .schedulerJobsChanged,

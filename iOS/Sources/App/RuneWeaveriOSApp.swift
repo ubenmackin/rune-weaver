@@ -6,6 +6,7 @@ import SwiftUI
 @main
 struct RuneWeaveriOSApp: App {
     @UIApplicationDelegateAdaptor(RuneWeaverAppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     private let container: ModelContainer?
     @State private var store: AppStore
 
@@ -26,6 +27,11 @@ struct RuneWeaveriOSApp: App {
                 .onOpenURL { url in
                     Task {
                         await store.handleDeepLink(url)
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        Task { await store.refreshIfStale() }
                     }
                 }
         }

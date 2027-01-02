@@ -157,4 +157,23 @@ struct WorkStoreTests {
         #expect(hydrated.cachedJobs().first?.monitorState?.lastSummary == "Unchanged")
         #expect(hydrated.cachedWaits().first?.id == "wait-1")
     }
+
+    @Test
+    func `WorkDetailSelection maps and matches segments accurately`() {
+        let id = UUID()
+        let cases: [(WorkDetailSelection, WorkHubSegment)] = [
+            (.space(id), .spaces),
+            (.goal(id), .goals),
+            (.schedule(id), .schedules),
+            (.playbook("flight-check"), .playbooks)
+        ]
+
+        for (selection, expected) in cases {
+            #expect(selection.segment == expected)
+            #expect(selection.matches(expected))
+            for other in WorkHubSegment.allCases where other != expected {
+                #expect(!selection.matches(other))
+            }
+        }
+    }
 }

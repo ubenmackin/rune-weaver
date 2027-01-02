@@ -6,6 +6,7 @@ import Textual
 struct PlaybookDetailView: View {
     @Bindable var store: AppStore
     let slug: String
+    var showsNavigationTitle: Bool = true
     let onDeleted: () -> Void
 
     @State private var showEditSheet = false
@@ -19,6 +20,12 @@ struct PlaybookDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !showsNavigationTitle {
+                    Text(doc?.name ?? slug)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(RWColors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let doc {
                     headerCard(doc)
                     bodyCard(doc)
@@ -36,8 +43,7 @@ struct PlaybookDetailView: View {
             .padding(16)
         }
         .background(RWColors.bgMain)
-        .navigationTitle(doc?.name ?? slug)
-        .navigationBarTitleDisplayMode(.inline)
+        .rwDetailNavigationTitle(doc?.name ?? slug, enabled: showsNavigationTitle)
         .task(id: slug) {
             await work.loadSkillDocument(slug: slug)
         }

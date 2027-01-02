@@ -4,19 +4,39 @@ import Foundation
 import SwiftUI
 
 enum HomeFormatting: Sendable {
-    static func notableRecentReports(from runs: [RunLogDTO], limit: Int) -> [RunLogDTO] {
+    static func notableRecentReports(
+        from runs: [RunLogDTO],
+        validSessionIDs: Set<UUID>? = nil,
+        limit: Int
+    ) -> [RunLogDTO] {
         guard limit > 0 else { return [] }
-        return Array(
-            runs.filter { run in
-                guard !run.isActive else { return false }
-                if run.kind.lowercased() == "index" { return false }
-                if run.status.lowercased() == "skipped" { return false }
-                let hasMessage = !run.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let hasResponse = !(run.response?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                return hasMessage || hasResponse
+        var seenSessions = Set<UUID>()
+        var result: [RunLogDTO] = []
+        result.reserveCapacity(limit)
+
+        for run in runs {
+            guard !run.isActive else { continue }
+            if run.kind.lowercased() == "index" { continue }
+            if run.status.lowercased() == "skipped" { continue }
+            if let validSessionIDs,
+               run.kind.lowercased() == "chat",
+               let sessionID = run.sessionID,
+               !validSessionIDs.contains(sessionID)
+            {
+                continue
             }
-            .prefix(limit)
-        )
+            let hasMessage = !run.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasResponse = !(run.response?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            guard hasMessage || hasResponse else { continue }
+            if let sessionID = run.sessionID, !seenSessions.insert(sessionID).inserted {
+                continue
+            }
+            result.append(run)
+            if result.count == limit {
+                break
+            }
+        }
+        return result
     }
 
     static func upcomingJobs(from jobs: [SchedulerJobDTO], limit: Int) -> [SchedulerJobDTO] {

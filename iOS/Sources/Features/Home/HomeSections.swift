@@ -357,7 +357,12 @@ struct HomeRecentReportsSection: View {
     let onSelectReport: (RunLogDTO) -> Void
 
     var body: some View {
-        let reports = HomeFormatting.notableRecentReports(from: store.runs, limit: maxRows)
+        let validSessionIDs = store.chatStore.hasLoadedSessions ? Set(store.chatStore.sessions.map(\.id)) : nil
+        let reports = HomeFormatting.notableRecentReports(
+            from: store.runs,
+            validSessionIDs: validSessionIDs,
+            limit: maxRows
+        )
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 RWSectionLabel(text: "Recent Reports")
@@ -560,10 +565,13 @@ struct HomeSpacesGoalsSection: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(RWColors.textPrimary)
                                 .lineLimit(1)
-                            Text("\(space.sessionCount) chats · \(space.goalCount) goals · \(space.jobCount) sched")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(RWColors.textSecondary)
-                                .lineLimit(1)
+                            Text(
+                                "\(space.sessionCount) \(space.sessionCount == 1 ? "chat" : "chats") · \(space.goalCount) "
+                                    + "\(space.goalCount == 1 ? "goal" : "goals") · \(space.jobCount) sched"
+                            )
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(RWColors.textSecondary)
+                            .lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         Text("Open ›")
@@ -647,91 +655,6 @@ struct HomeSpacesGoalsSection: View {
                 .buttonStyle(.plain)
             }
         }
-    }
-}
-
-struct HomeSystemSection: View {
-    @Bindable var store: AppStore
-
-    private var statusColor: Color {
-        if !store.isPaired || !store.isReachable { return RWColors.dotAmber }
-        return store.health?.isOperational == true ? RWColors.dotGreen : RWColors.dotAmber
-    }
-
-    private var statusLabel: String {
-        if !store.isPaired { return "Not paired" }
-        if !store.isReachable { return "Offline" }
-        return store.health?.isOperational == true ? "Operational" : "Degraded"
-    }
-
-    private var heartbeatText: String {
-        guard let heartbeat = store.health?.heartbeat else { return "—" }
-        guard heartbeat.enabled else { return "Off" }
-        if heartbeat.inQuietHours == true { return "Quiet hours" }
-        if let mins = heartbeat.intervalMinutes { return "Active · \(mins)m" }
-        return "Active"
-    }
-
-    private var resilienceText: String {
-        switch store.health?.resilience?.mode {
-        case "crash_guarded": "Crash-Guarded"
-        case "login_item": "Login Item"
-        case "manual": "Manual"
-        default: "—"
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                RWSectionLabel(text: "System")
-                Spacer()
-                HStack(spacing: 6) {
-                    RWStatusDot(color: statusColor)
-                    Text(statusLabel)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(RWColors.textSecondary)
-                }
-            }
-
-            Button {
-                store.showSystemSheet = true
-            } label: {
-                VStack(spacing: 0) {
-                    systemRow(label: "Model", value: store.health?.model ?? "Auto")
-                    fullRowDivider
-                    systemRow(label: "Heartbeat", value: heartbeatText)
-                    fullRowDivider
-                    systemRow(label: "Always-On", value: resilienceText)
-                    fullRowDivider
-                    systemRow(label: "Staged Edits", value: store.stagedFiles.isEmpty ? "0" : "\(store.stagedFiles.count) pending")
-                }
-                .padding(.horizontal, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .rwCard()
-        }
-    }
-
-    private func systemRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(RWColors.textSecondary)
-            Spacer()
-            Text(value)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(RWColors.textPrimary)
-                .lineLimit(1)
-        }
-        .padding(.vertical, 8)
-    }
-
-    private var fullRowDivider: some View {
-        Rectangle()
-            .fill(RWColors.hairline)
-            .frame(height: 1)
     }
 }
 

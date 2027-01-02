@@ -140,17 +140,19 @@ extension AppStore {
                 updatedAt: "2027-01-01T10:00:00Z"
             )
         ]
-        chatStore.sessions = Self.fixtureSessions(disneyID: disneyID)
-        runs = Self.fixtureRuns(disneyID: disneyID)
+        let fixtureSessions = Self.fixtureSessions(disneyID: disneyID)
+        chatStore.sessions = fixtureSessions
+        chatStore.hasLoadedSessions = true
+        runs = Self.fixtureRuns(chatSessionID: fixtureSessions.first?.id)
     }
 
-    private static func fixtureRuns(disneyID _: UUID) -> [RunLogDTO] {
+    private static func fixtureRuns(chatSessionID: UUID?) -> [RunLogDTO] {
         let iso = ISO8601DateFormatter()
         return [
             RunLogDTO(
                 id: UUID(),
                 jobID: nil,
-                sessionID: nil,
+                sessionID: chatSessionID,
                 goalId: nil,
                 kind: "chat",
                 status: "ok",

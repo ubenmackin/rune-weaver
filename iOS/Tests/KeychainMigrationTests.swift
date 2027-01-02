@@ -69,7 +69,7 @@ struct KeychainMigrationTests {
     @Test
     func `Falls back cleanly to ungrouped Keychain when access group lacks entitlement`() throws {
         let suiteName = "rw-kc-fb-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        _ = try #require(UserDefaults(suiteName: suiteName))
         let fake = FakeKeychainAccess(missingEntitlementForGroup: true)
         let store = KeychainTokenStore(
             accessGroup: KeychainTokenStore.sharedAccessGroup,

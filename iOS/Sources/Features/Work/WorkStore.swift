@@ -19,6 +19,19 @@ enum WorkDetailSelection: Hashable, Sendable {
     case goal(UUID)
     case schedule(UUID)
     case playbook(String)
+
+    var segment: WorkHubSegment {
+        switch self {
+        case .space: .spaces
+        case .goal: .goals
+        case .schedule: .schedules
+        case .playbook: .playbooks
+        }
+    }
+
+    func matches(_ segment: WorkHubSegment) -> Bool {
+        self.segment == segment
+    }
 }
 
 struct GoalGroups: Equatable, Sendable {

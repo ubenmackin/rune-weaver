@@ -5,6 +5,7 @@ import SwiftUI
 struct SpaceDetailView: View {
     @Bindable var store: AppStore
     let spaceID: UUID
+    var showsNavigationTitle: Bool = true
     let onOpenGoal: (UUID) -> Void
     let onOpenSchedule: (UUID) -> Void
     let onDeleted: () -> Void
@@ -28,6 +29,12 @@ struct SpaceDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !showsNavigationTitle {
+                    Text(detail?.space.name ?? "Space")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(RWColors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let detail {
                     actionBar(detail.space)
                     metadataCard
@@ -49,8 +56,7 @@ struct SpaceDetailView: View {
             .padding(16)
         }
         .background(RWColors.bgMain)
-        .navigationTitle(detail?.space.name ?? "Space")
-        .navigationBarTitleDisplayMode(.inline)
+        .rwDetailNavigationTitle(detail?.space.name ?? "Space", enabled: showsNavigationTitle)
         .task(id: spaceID) {
             await work.loadSpaceDetail(id: spaceID)
             syncFields()
@@ -360,7 +366,10 @@ struct SpaceDetailView: View {
         .padding(14)
         .rwCard()
     }
+}
 
+/// Stateless URL guard for Notes & Links rows: only absolute http(s) links qualify.
+extension SpaceDetailView {
     private func validWebURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
