@@ -123,6 +123,7 @@ final class WorkStore {
     var selectedGoalDetail: GoalDetailDTO?
     var selectedSkillDocument: SkillDocumentDTO?
     var activeCreateSheet: WorkCreateSheetKind?
+    var pendingSelection: WorkDetailSelection?
 
     var isLoadingLists = false
     var isLoadingDetail = false
@@ -203,6 +204,7 @@ final class WorkStore {
         selectedGoalDetail = nil
         selectedSkillDocument = nil
         activeCreateSheet = nil
+        pendingSelection = nil
         workError = nil
         advancingGoalID = nil
         runningJobID = nil

@@ -141,6 +141,39 @@ extension AppStore {
             )
         ]
         chatStore.sessions = Self.fixtureSessions(disneyID: disneyID)
+        runs = Self.fixtureRuns(disneyID: disneyID)
+    }
+
+    private static func fixtureRuns(disneyID _: UUID) -> [RunLogDTO] {
+        let iso = ISO8601DateFormatter()
+        return [
+            RunLogDTO(
+                id: UUID(),
+                jobID: nil,
+                sessionID: nil,
+                goalId: nil,
+                kind: "chat",
+                status: "ok",
+                message: "Plan Disney Lightning Lane schedule",
+                timestamp: iso.string(from: Date().addingTimeInterval(-3600 * 5)),
+                response: "Check-ins scheduled 7 days before June 9 and June 14.",
+                totalTokens: 987_000,
+                durationMs: 208_000
+            ),
+            RunLogDTO(
+                id: UUID(),
+                jobID: nil,
+                sessionID: nil,
+                goalId: nil,
+                kind: "scheduler",
+                status: "ok",
+                message: "Morning Inbox Summary",
+                timestamp: iso.string(from: Date().addingTimeInterval(-3600 * 15)),
+                response: "10 new messages triaged; summary sent.",
+                totalTokens: 135_000,
+                durationMs: 557_800
+            )
+        ]
     }
 
     private static func fixtureSpaces(disneyID: UUID) -> [SpaceSummaryDTO] {

@@ -29,12 +29,12 @@ struct AdaptiveRootView: View {
         TabView(selection: $store.selectedTab) {
             Tab(AppTab.home.label, systemImage: AppTab.home.systemImage, value: AppTab.home) {
                 NavigationStack {
-                    homeDestination
-                        .navigationTitle("Weaver")
+                    HomeView(store: store, layout: layout)
+                        .navigationTitle(layout == .duoOuterPortrait ? "" : "Weaver")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbarBackgroundVisibility(.automatic, for: .navigationBar)
                         .toolbar {
-                            sharedToolbar
+                            homeToolbar
                         }
                 }
             }
@@ -114,20 +114,27 @@ struct AdaptiveRootView: View {
         }
     }
 
-    @ViewBuilder
-    private var homeDestination: some View {
-        if layout == .regularLandscape {
-            HStack(spacing: 0) {
-                HomeView(store: store, layout: layout)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                InspectorColumnView(store: store)
-                    .frame(width: 268)
-                    .background(RWColors.bgMain)
-                    .overlay(alignment: .leading) { RWColors.hairline.frame(width: 1) }
+    @ToolbarContentBuilder
+    private var homeToolbar: some ToolbarContent {
+        if layout != .duoOuterPortrait {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    store.showVoicePlaceholder = true
+                } label: {
+                    Image(systemName: "mic.fill")
+                }
+                .accessibilityLabel("Voice Mode")
             }
-            .background(RWColors.bgMain)
-        } else {
-            HomeView(store: store, layout: layout)
+            .axisBehavior(.verticalPreferred)
+        }
+
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                store.showSystemSheet = true
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .accessibilityLabel("System and Pairing")
         }
     }
 
@@ -232,92 +239,5 @@ struct AdaptiveRootView: View {
             .buttonStyle(.plain)
         }
         .padding(.vertical, 6)
-    }
-}
-
-private struct InspectorColumnView: View {
-    @Bindable var store: AppStore
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                RWSectionLabel(text: "Inspector")
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Always-On")
-                        .font(.system(size: 11))
-                        .foregroundStyle(RWColors.textTertiary)
-                    HStack(spacing: 6) {
-                        RWStatusDot(color: store.isReachable ? RWColors.dotGreen : RWColors.dotAmber)
-                        Text(store.health?.resilience?.mode == "crash_guarded" ? "Crash-Guarded" : "Connected")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(RWColors.textPrimary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .rwCard()
-
-                if let top = store.approvals.first {
-                    RWSectionLabel(text: "Top Pending")
-                    ApprovalCardView(
-                        approval: top,
-                        compact: true,
-                        onApproveOnce: {
-                            Task {
-                                await store.decideApproval(
-                                    id: top.id,
-                                    approved: true,
-                                    duration: "thisTime",
-                                    surface: "dashboard"
-                                )
-                            }
-                        },
-                        onApproveAlways: {
-                            Task {
-                                await store.decideApproval(
-                                    id: top.id,
-                                    approved: true,
-                                    duration: "forever",
-                                    surface: "dashboard"
-                                )
-                            }
-                        },
-                        onDeny: {
-                            Task {
-                                await store.decideApproval(
-                                    id: top.id,
-                                    approved: false,
-                                    duration: "thisTime",
-                                    surface: "dashboard"
-                                )
-                            }
-                        },
-                        onAnswer: { ans in
-                            Task { await store.respondToQuestion(id: top.id, answer: ans) }
-                        }
-                    )
-                }
-
-                if let active = store.activeRuns.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            RWStatusDot(color: RWColors.accentViolet)
-                            Text("Active Task")
-                                .font(.system(size: 11))
-                                .foregroundStyle(RWColors.textTertiary)
-                        }
-                        Text(active.message)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(RWColors.textPrimary)
-                            .lineLimit(2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .rwCard(accentStripe: RWColors.stripeActivity)
-                }
-            }
-            .padding(14)
-        }
     }
 }

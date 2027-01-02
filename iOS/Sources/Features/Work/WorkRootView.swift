@@ -33,6 +33,12 @@ struct WorkRootView: View {
                 Task { await work.loadWorkLists(silent: true) }
             }
         }
+        .onAppear {
+            consumePendingSelection()
+        }
+        .onChange(of: work.pendingSelection) { _, _ in
+            consumePendingSelection()
+        }
         .sheet(item: $store.workStore.activeCreateSheet) { kind in
             createSheet(for: kind)
         }
@@ -171,6 +177,12 @@ struct WorkRootView: View {
         } else {
             compactSelection = selection
         }
+    }
+
+    private func consumePendingSelection() {
+        guard let pending = work.pendingSelection else { return }
+        work.pendingSelection = nil
+        selectCreated(pending)
     }
 
     private var emptyDetailCanvas: some View {
