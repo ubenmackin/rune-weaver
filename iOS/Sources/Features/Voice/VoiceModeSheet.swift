@@ -11,7 +11,7 @@ struct VoiceModeSheet: View {
     private var orbMood: WispMood {
         if !store.approvals.isEmpty { return .attention }
         switch chat.voicePhase {
-        case .listening, .transcribing, .thinking, .speaking:
+        case .starting, .listening, .transcribing, .thinking, .speaking:
             return .working
         case .idle, .error:
             return .idle
@@ -21,6 +21,7 @@ struct VoiceModeSheet: View {
     private var phaseLabel: String {
         switch chat.voicePhase {
         case .idle: "Tap to speak"
+        case .starting: "Starting microphone…"
         case .listening: chat.activeDictationUsesMac ? "Listening (Mac Whisper)…" : "Listening (On-Device)…"
         case .transcribing: "Transcribing on Mac…"
         case .thinking: "Thinking…"
@@ -145,16 +146,28 @@ struct VoiceModeSheet: View {
                     Button {
                         Task { await chat.toggleVoiceListening() }
                     } label: {
-                        Image(systemName: chat.voicePhase == .listening ? "arrow.up" : "mic.fill")
-                            .font(.system(size: 24, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 72, height: 72)
-                            .background(
-                                chat.voicePhase == .listening ? RWColors.approveGreen : RWColors.accentViolet,
-                                in: Circle()
-                            )
+                        Group {
+                            if chat.voicePhase == .starting {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: chat.voicePhase == .listening ? "arrow.up" : "mic.fill")
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 72, height: 72)
+                        .background(
+                            chat.voicePhase == .listening ? RWColors.approveGreen : RWColors.accentViolet,
+                            in: Circle()
+                        )
                     }
-                    .accessibilityLabel(chat.voicePhase == .listening ? "Stop and send" : "Start speaking")
+                    .disabled(chat.voicePhase == .starting)
+                    .accessibilityLabel(
+                        chat.voicePhase == .starting
+                            ? "Starting microphone"
+                            : (chat.voicePhase == .listening ? "Stop and send" : "Start speaking")
+                    )
                 }
                 .padding(.bottom, 24)
             }
@@ -195,6 +208,9 @@ struct VoiceModeSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+        .task {
+            await chat.refreshVoiceStatus()
+        }
         .onDisappear {
             chat.stopVoiceImmediately()
         }

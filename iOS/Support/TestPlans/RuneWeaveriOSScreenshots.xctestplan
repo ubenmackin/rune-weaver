@@ -1,0 +1,21 @@
+{
+  "configurations" : [
+    {
+      "id" : "B2C3D4E5-F6A7-4890-91BC-DEF012345678",
+      "name" : "Default Configuration",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {},
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:RuneWeaveriOS.xcodeproj",
+        "identifier" : "CB56CF83F6DCAB87B6F8A33C",
+        "name" : "RuneWeaveriOSUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

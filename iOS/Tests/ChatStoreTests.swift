@@ -32,6 +32,67 @@ private final class ChatStoreMockURLProtocol: URLProtocol {
 }
 
 @MainActor
+private final class FakeSpeechRecognizer: VoiceDictationControlling {
+    private(set) var startCallCount = 0
+    private(set) var stopCallCount = 0
+
+    func start(
+        onTranscript _: @escaping @MainActor (String) -> Void,
+        onLevel _: @escaping @MainActor (CGFloat) -> Void,
+        onError _: @escaping @MainActor (String) -> Void
+    ) async -> VoiceDictationStartResult {
+        startCallCount += 1
+        return .started
+    }
+
+    @discardableResult
+    func stop() -> String {
+        stopCallCount += 1
+        return ""
+    }
+}
+
+@MainActor
+private final class FakeAudioRecorder: VoiceAudioRecordingControlling {
+    private(set) var startCallCount = 0
+    private(set) var stopAndDiscardCallCount = 0
+    private(set) var stopAndReadDataCallCount = 0
+    private(set) var readStarted = false
+    var gatesRead = true
+    private var readContinuation: AsyncStream<Data>.Continuation?
+
+    func start(onLevel _: @escaping @MainActor (CGFloat) -> Void) async -> VoiceDictationStartResult {
+        startCallCount += 1
+        return .started
+    }
+
+    func stopAndReadData() async throws -> Data {
+        stopAndReadDataCallCount += 1
+        guard gatesRead else {
+            readStarted = true
+            return Data([1, 2, 3])
+        }
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        readContinuation = continuation
+        readStarted = true
+        for await data in stream {
+            return data
+        }
+        throw VoiceAudioRecorderError.noRecording
+    }
+
+    func stopAndDiscard() {
+        stopAndDiscardCallCount += 1
+    }
+
+    func releaseRead(data: Data = Data([1, 2, 3])) {
+        readContinuation?.yield(data)
+        readContinuation?.finish()
+        readContinuation = nil
+    }
+}
+
+@MainActor
 struct ChatStoreTests {
     private func makeStore(inMemory: Bool = true) throws -> (ChatStore, ModelContainer) {
         let container = try RWModelContainer.make(inMemory: inMemory)
@@ -42,6 +103,21 @@ struct ChatStoreTests {
             wsClient: RuneWeaverWebSocketClient(),
             modelContext: container.mainContext,
             voicePreferences: VoicePreferencesStore(defaults: defaults)
+        )
+        return (store, container)
+    }
+
+    private func makeMockAPIStore() throws -> (ChatStore, ModelContainer) {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ChatStoreMockURLProtocol.self]
+        let serverURL = try #require(URL(string: "http://10.0.0.2:8080"))
+        let payload = PairingPayload(serverURL: serverURL, token: "tok")
+        let apiClient = RuneWeaverAPIClient(payload: payload, session: URLSession(configuration: config))
+        let container = try RWModelContainer.make(inMemory: true)
+        let store = ChatStore(
+            apiClient: apiClient,
+            wsClient: RuneWeaverWebSocketClient(),
+            modelContext: container.mainContext
         )
         return (store, container)
     }
@@ -348,5 +424,164 @@ struct ChatStoreTests {
 
         let cachedRows = try container.mainContext.fetch(FetchDescriptor<CachedSession>())
         #expect(cachedRows.map(\.id) == [sid])
+    }
+
+    @Test
+    func `VoiceDictationHelpers validates audio input format bounds`() {
+        #expect(!VoiceDictationHelpers.isValidInputFormat(sampleRate: 0, channelCount: 1))
+        #expect(!VoiceDictationHelpers.isValidInputFormat(sampleRate: 48000, channelCount: 0))
+        #expect(!VoiceDictationHelpers.isValidInputFormat(sampleRate: -16000, channelCount: 1))
+        #expect(VoiceDictationHelpers.isValidInputFormat(sampleRate: 48000, channelCount: 1))
+        #expect(VoiceDictationHelpers.isValidInputFormat(sampleRate: 16000, channelCount: 2))
+    }
+
+    @Test
+    func `toggleVoiceListening does not block on slow voice status request`() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ChatStoreMockURLProtocol.self]
+        let serverURL = try #require(URL(string: "http://10.0.0.2:8080"))
+        let payload = PairingPayload(serverURL: serverURL, token: "tok")
+        let apiClient = RuneWeaverAPIClient(payload: payload, session: URLSession(configuration: config))
+        let container = try RWModelContainer.make(inMemory: true)
+        let store = ChatStore(
+            apiClient: apiClient,
+            wsClient: RuneWeaverWebSocketClient(),
+            modelContext: container.mainContext
+        )
+
+        defer {
+            store.voiceStatusTask?.cancel()
+            store.voiceStatusTask = nil
+            ChatStoreMockURLProtocol.handler.withLock { $0 = nil }
+        }
+        ChatStoreMockURLProtocol.handler.withLock {
+            $0 = { req in
+                Thread.sleep(forTimeInterval: 1.5)
+                guard let url = req.url,
+                      let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else {
+                    throw URLError(.badServerResponse)
+                }
+                return (resp, Data("{}".utf8))
+            }
+        }
+
+        let start = ContinuousClock.now
+        await store.toggleVoiceListening()
+        let elapsed = ContinuousClock.now - start
+        #expect(elapsed < .seconds(1))
+        #expect(store.voicePhase != .starting)
+        #expect(store.voiceStatusTask != nil)
+    }
+
+    @Test
+    func `stopVoiceImmediately advances generation and resets starting phase`() throws {
+        let (store, container) = try makeStore()
+        defer { _ = container }
+        let initialGeneration = store.voiceStartGeneration
+        store.voicePhase = .starting
+        store.isVoiceTurnActive = true
+
+        store.stopVoiceImmediately()
+
+        #expect(store.voiceStartGeneration == initialGeneration &+ 1)
+        #expect(store.voicePhase == .idle)
+        #expect(!store.isVoiceTurnActive)
+    }
+
+    @Test
+    func `stopAndSendVoice does not send when generation advances during recorder read`() async throws {
+        let (store, container) = try makeMockAPIStore()
+        defer {
+            _ = container
+            ChatStoreMockURLProtocol.handler.withLock { $0 = nil }
+        }
+        let transcribeEntries = Mutex<Int>(0)
+        ChatStoreMockURLProtocol.handler.withLock {
+            $0 = { req in
+                transcribeEntries.withLock { $0 += 1 }
+                guard let url = req.url,
+                      let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else {
+                    throw URLError(.badServerResponse)
+                }
+                return (resp, Data(#"{"text":"hello from transcribe"}"#.utf8))
+            }
+        }
+
+        let recognizerFake = FakeSpeechRecognizer()
+        let recorderFake = FakeAudioRecorder()
+        store.speechRecognizer = recognizerFake
+        store.audioRecorder = recorderFake
+        store.activeDictationUsesMac = true
+
+        let task = Task { await store.stopAndSendVoice() }
+        for _ in 0 ..< 200 where !recorderFake.readStarted {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(recorderFake.readStarted)
+
+        store.stopVoiceImmediately()
+        recorderFake.releaseRead()
+        await task.value
+
+        #expect(transcribeEntries.withLock { $0 } == 0)
+        #expect(store.messages.isEmpty)
+        #expect(store.voicePhase == .idle)
+    }
+
+    @Test
+    func `stopAndSendVoice does not send when generation advances during transcribe`() async throws {
+        let (store, container) = try makeMockAPIStore()
+        defer {
+            _ = container
+            ChatStoreMockURLProtocol.handler.withLock { $0 = nil }
+        }
+        let transcribeEntries = Mutex<Int>(0)
+        ChatStoreMockURLProtocol.handler.withLock {
+            $0 = { req in
+                transcribeEntries.withLock { $0 += 1 }
+                Thread.sleep(forTimeInterval: 0.5)
+                guard let url = req.url,
+                      let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else {
+                    throw URLError(.badServerResponse)
+                }
+                return (resp, Data(#"{"text":"hello from transcribe"}"#.utf8))
+            }
+        }
+
+        let recognizerFake = FakeSpeechRecognizer()
+        let recorderFake = FakeAudioRecorder()
+        recorderFake.gatesRead = false
+        store.speechRecognizer = recognizerFake
+        store.audioRecorder = recorderFake
+        store.activeDictationUsesMac = true
+
+        let task = Task { await store.stopAndSendVoice() }
+        for _ in 0 ..< 200 where transcribeEntries.withLock({ $0 }) == 0 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(transcribeEntries.withLock { $0 } == 1)
+
+        store.stopVoiceImmediately()
+        await task.value
+
+        #expect(store.messages.isEmpty)
+        #expect(store.voicePhase == .idle)
+    }
+
+    @Test
+    func `Nonisolated callback resumed from background queue does not trap on MainActor`() async {
+        let value = await Self.bridgeBackgroundCallback()
+        #expect(value == 42)
+    }
+
+    private nonisolated static func bridgeBackgroundCallback() async -> Int {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: 42)
+            }
+        }
     }
 }
