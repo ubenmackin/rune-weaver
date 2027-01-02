@@ -156,6 +156,19 @@ final class AppStore {
         selectedTab = .chat
     }
 
+    func openWork(
+        segment: WorkHubSegment,
+        selection: WorkDetailSelection? = nil,
+        createSheet: WorkCreateSheetKind? = nil
+    ) {
+        workStore.preferences.selectedSegment = segment
+        workStore.pendingSelection = selection
+        if let createSheet {
+            workStore.activeCreateSheet = createSheet
+        }
+        selectedTab = .work
+    }
+
     func handleDeepLink(_ url: URL) async {
         if let parsed = RWDeepLink.parse(url) {
             await handleSlice4DeepLink(parsed)
