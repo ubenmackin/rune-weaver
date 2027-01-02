@@ -59,6 +59,7 @@ enum VoicePhase: Equatable, Sendable {
 @MainActor
 final class ChatStore {
     var sessions: [SessionSummaryDTO] = []
+    var hasLoadedSessions = false
     var activeSessionID: UUID?
     var draftSpaceID: UUID?
     var isCompactThreadPresented = false
@@ -204,6 +205,7 @@ final class ChatStore {
         sessionsRefreshTask?.cancel()
         sessionsRefreshTask = nil
         sessions = []
+        hasLoadedSessions = false
         activeSessionID = nil
         draftSpaceID = nil
         messages = []
@@ -222,6 +224,7 @@ final class ChatStore {
         do {
             let fetched = try await apiClient.fetchSessions(includeArchived: false)
             sessions = fetched
+            hasLoadedSessions = true
             syncSessionsToCache()
             sessionsError = nil
         } catch {

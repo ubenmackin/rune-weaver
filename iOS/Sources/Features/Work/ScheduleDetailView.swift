@@ -5,6 +5,7 @@ import SwiftUI
 struct ScheduleDetailView: View {
     @Bindable var store: AppStore
     let jobID: UUID
+    var showsNavigationTitle: Bool = true
     let onDeleted: () -> Void
 
     @State private var showEditSheet = false
@@ -18,6 +19,12 @@ struct ScheduleDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !showsNavigationTitle {
+                    Text(job?.name ?? "Schedule")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(RWColors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let job {
                     actionBar(job)
                     triggerCard(job)
@@ -37,8 +44,7 @@ struct ScheduleDetailView: View {
             .padding(16)
         }
         .background(RWColors.bgMain)
-        .navigationTitle(job?.name ?? "Schedule")
-        .navigationBarTitleDisplayMode(.inline)
+        .rwDetailNavigationTitle(job?.name ?? "Schedule", enabled: showsNavigationTitle)
         .sheet(isPresented: $showEditSheet) {
             if let existing = job {
                 ScheduleEditorSheet(store: store, existing: existing) { _ in

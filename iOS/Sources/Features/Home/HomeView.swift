@@ -40,7 +40,6 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             HomeActivitySection(store: store, isCompact: false)
                             HomeSpacesGoalsSection(store: store)
-                            HomeSystemSection(store: store)
                         }
                         .frame(width: rightColumnWidth)
                     }
@@ -64,6 +63,9 @@ struct HomeView: View {
             proxy.size.width
         } action: { newWidth in
             containerWidth = newWidth
+        }
+        .onAppear {
+            Task { await store.refreshIfStale() }
         }
         .refreshable {
             await store.refreshAll()

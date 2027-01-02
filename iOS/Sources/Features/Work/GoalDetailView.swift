@@ -5,6 +5,7 @@ import SwiftUI
 struct GoalDetailView: View {
     @Bindable var store: AppStore
     let goalID: UUID
+    var showsNavigationTitle: Bool = true
     let onDeleted: () -> Void
 
     @State private var showEditSheet = false
@@ -18,6 +19,12 @@ struct GoalDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !showsNavigationTitle {
+                    Text(detail?.goal.title ?? "Goal")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(RWColors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let detail {
                     headerCard(detail.goal)
                     actionBar(detail.goal)
@@ -42,8 +49,7 @@ struct GoalDetailView: View {
             .padding(16)
         }
         .background(RWColors.bgMain)
-        .navigationTitle(detail?.goal.title ?? "Goal")
-        .navigationBarTitleDisplayMode(.inline)
+        .rwDetailNavigationTitle(detail?.goal.title ?? "Goal", enabled: showsNavigationTitle)
         .task(id: goalID) {
             await work.loadGoalDetail(id: goalID)
         }

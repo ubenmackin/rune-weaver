@@ -84,6 +84,11 @@ struct AdaptiveRootView: View {
             sidebarBottomBar
         }
         .tint(RWColors.accentViolet)
+        .onChange(of: store.selectedTab) { _, newTab in
+            if newTab == .home {
+                Task { await store.refreshIfStale() }
+            }
+        }
         .onGeometryChange(for: ViewportMetrics.self) { proxy in
             ViewportMetrics(
                 size: proxy.size,

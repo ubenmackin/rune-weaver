@@ -25,6 +25,33 @@ struct HomeFormattingTests {
     }
 
     @Test
+    func `notableRecentReports excludes deleted chat sessions and deduplicates by sessionID`() {
+        let liveSession = UUID()
+        let deletedSession = UUID()
+
+        let newestLive = makeRun(kind: "chat", status: "ok", message: "Latest turn", response: "Done.", sessionID: liveSession)
+        let olderLive = makeRun(kind: "chat", status: "ok", message: "Earlier turn", response: "Old.", sessionID: liveSession)
+        let deletedChat = makeRun(kind: "chat", status: "ok", message: "Hi", response: "Happy New Year!", sessionID: deletedSession)
+        let schedRun = makeRun(kind: "scheduler", status: "ok", message: "Morning Summary", response: "Sent.", sessionID: nil)
+        let goalRun = makeRun(kind: "goal", status: "ok", message: "Goal step", response: "Checked.", sessionID: deletedSession)
+
+        let filtered = HomeFormatting.notableRecentReports(
+            from: [deletedChat, newestLive, olderLive, schedRun, goalRun],
+            validSessionIDs: [liveSession],
+            limit: 5
+        )
+        #expect(filtered.map(\.id) == [newestLive.id, schedRun.id, goalRun.id])
+
+        // When validSessionIDs is nil (sessions not yet loaded), chat runs are kept and still deduplicated.
+        let withoutFilter = HomeFormatting.notableRecentReports(
+            from: [deletedChat, newestLive, olderLive],
+            validSessionIDs: nil,
+            limit: 5
+        )
+        #expect(withoutFilter.map(\.id) == [deletedChat.id, newestLive.id])
+    }
+
+    @Test
     func `upcomingJobs excludes disabled and fired one-offs and prioritizes one-offs then monitors`() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let firedOneOff = SchedulerJobDTO(
@@ -193,11 +220,17 @@ struct HomeFormattingTests {
         #expect(store.workStore.activeCreateSheet == .space)
     }
 
-    private func makeRun(kind: String, status: String, message: String, response: String?) -> RunLogDTO {
+    private func makeRun(
+        kind: String,
+        status: String,
+        message: String,
+        response: String?,
+        sessionID: UUID? = nil
+    ) -> RunLogDTO {
         RunLogDTO(
             id: UUID(),
             jobID: nil,
-            sessionID: nil,
+            sessionID: sessionID,
             goalId: nil,
             kind: kind,
             status: status,

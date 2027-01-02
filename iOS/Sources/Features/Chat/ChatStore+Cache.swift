@@ -23,6 +23,9 @@ extension ChatStore {
                 isArchived: false
             )
         }
+        if !sessions.isEmpty {
+            hasLoadedSessions = true
+        }
     }
 
     func syncSessionsToCache() {
